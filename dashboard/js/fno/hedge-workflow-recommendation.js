@@ -163,7 +163,7 @@ function _renderSelectionTable() {
         ? hedgeLabel(a.hedge_type)
         : hedgeLabel(hedgeType(id, hw.instruments[id]?.region, h.allocation_pct));
       const cost = a
-        ? `${_esc(a.strike_label)} &middot; ${Number(a.cost_pct).toFixed(2)}%${a.put_cost_eur != null ? ` (${pSym()}${Number(a.put_cost_eur).toFixed(0)})` : ''}`
+        ? `${_esc(a.strike_label)} &middot; ${Number(a.cost_pct).toFixed(2)}%${a.monthly_cost_eur != null ? ` (${pSym()}${Number(a.monthly_cost_eur).toFixed(0)})` : ''}`
         : '—';
       const sel = hw.selections[id] || 'put_buy';
       const opts = Object.entries(STRATEGY_LABELS)
