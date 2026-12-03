@@ -48,7 +48,7 @@ Current state (verified in code 2026-10-25):
   |---|---|---|
   | `whatineed.*` | What I Need (Invest Game) | `services/retirement_plan_service.py`, `core/retirement_plan.py` |
   | `portfolio.*` | Portfolio Builder | `services/user_portfolio_service.py`, `core/portfolio_optimizer.py`, portfolio analytics (after extraction, §6) |
-  | `fno.*` | FnO | `services/position_value_service.py`, `services/hedge_plan_service.py`, `services/kite_middleware_client.py` |
+  | `fno.*` | FnO | `services/position_value_service.py`, `services/hedge_plan_service.py`, `services/kite_market_data.py`, `services/kite_gateway_client.py` (was `kite_middleware_client.py`, retired F46 P4) |
   | `market.*` | Market data / RITA analysis | `core/technical_analyzer.py`, `core/classifier.py`, market-data reads, `services/data_refresh.py` |
   | `journey.*` | Jarvis (new, P4) | new journey service (ADR-008) |
 

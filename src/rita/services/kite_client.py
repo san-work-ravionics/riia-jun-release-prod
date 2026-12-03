@@ -1,7 +1,8 @@
 """F46 Phase 1 — read-only Kite Connect REST client (direct, plain httpx; no kiteconnect SDK).
 
-Separate from ``kite_middleware_client.py`` (the F39/F42 ``fno-margin-fetch`` client), which is
-unchanged. This module talks to ``settings.integrations.kite_api_base_url`` with the user's own
+The F39/F42 ``fno-margin-fetch`` client (``kite_middleware_client.py``) was retired in F46 Phase 4;
+since F52 the RITA API reaches Kite through ``kite_gateway_client.py`` and this client runs inside
+the ``kite_gateway`` service. This module talks to ``settings.integrations.kite_api_base_url`` with the user's own
 API key and the daily access token from ``KiteSessionFileRepo``.
 
 READ-ONLY by construction:
