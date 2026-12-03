@@ -34,7 +34,9 @@ PUT_CSV_RELPATH = Path("kite") / "put_premiums.csv"
 _CSV_MAX_AGE_DAYS = 10
 _MIN_DAYS_TO_EXPIRY = 20
 # Instrument-name aliases used by Kite NFO master vs. RITA instrument ids.
-_NFO_NAME_ALIAS: dict[str, str] = {"MM": "M&M", "TATAMOTOR": "TATAMOTORS"}
+# TATAMOTOR -> TMPV: after the Tata Motors demerger NSE moved its F&O to the
+# underlying symbol TMPV (Tata Motors Passenger Vehicles) from 2025-10-24; lot size unchanged.
+_NFO_NAME_ALIAS: dict[str, str] = {"MM": "M&M", "TATAMOTOR": "TMPV"}
 
 
 # ── ClientResult ──────────────────────────────────────────────────────────────
