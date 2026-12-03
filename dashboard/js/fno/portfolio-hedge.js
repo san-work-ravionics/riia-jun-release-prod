@@ -31,6 +31,7 @@ let _payoffChart = null;
 // ── Hedge-plan persistence state ──────────────────────────────────────────────
 let _savePlanTimer = null;
 let _savedSelections = {};   // strategy choices restored from the saved plan (F40) — win over seeded defaults
+let _userSelections  = {};   // saved choices + picks made here; only these are autosaved (risk-score defaults are not)
 const _SAVE_DEBOUNCE_MS = 400;
 
 // ── DOM helpers ───────────────────────────────────────────────────────────────
@@ -418,7 +419,7 @@ async function saveHedgePlan() {
       hedged_ids:   [..._state.hedgeChecked],
       coverage:     _state.coverage,
       scenario_tab: _scenarioTab,
-      selections:   { ..._state.selections },
+      selections:   { ..._userSelections },   // never the risk-score defaults; {} -> server keeps the stored ones
       trigger:      'autosave',
       source:       'overview',
     });
@@ -506,6 +507,7 @@ export async function loadPortfolioHedge() {
     _state.hedgeChecked = new Set();
 
     await loadHedgePlan();
+    _userSelections = { ..._savedSelections };
 
     const hedgeData = await _fetchHedge(token);
     _state.apiHedge = hedgeData;
@@ -566,6 +568,7 @@ export function phToggleHedge(id) {
 
 export function phPickStrategy(id, strategy) {
   _state.selections[id] = strategy;
+  _userSelections[id]   = strategy;
   _debouncedSave();
 }
 
