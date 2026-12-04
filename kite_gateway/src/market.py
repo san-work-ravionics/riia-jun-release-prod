@@ -9,6 +9,7 @@ Responses follow the two-field pattern: {"<data_key>": [...], "error": str|null}
 from __future__ import annotations
 
 from datetime import date
+from typing import Optional
 
 import structlog
 from fastapi import APIRouter, Depends, Query
@@ -36,7 +37,8 @@ def gateway_positions(
     """GET /positions — Kite portfolio positions."""
     result = client.positions()
     return JSONResponse(
-        content={"positions": result.data, "error": result.message if not result.ok else None},
+        content={"positions": result.data, "error": (result.message or result.reason) if not result.ok else None,
+                 "reason": result.reason},
         headers=_NO_STORE,
     )
 
@@ -57,7 +59,8 @@ def gateway_quote(
                             headers=_NO_STORE)
     result = client.quote(symbols)
     return JSONResponse(
-        content={"quotes": result.data, "error": result.message if not result.ok else None},
+        content={"quotes": result.data, "error": (result.message or result.reason) if not result.ok else None,
+                 "reason": result.reason},
         headers=_NO_STORE,
     )
 
@@ -70,7 +73,8 @@ def gateway_orders(
     """GET /orders — today's Kite order book."""
     result = client.orders()
     return JSONResponse(
-        content={"orders": result.data, "error": result.message if not result.ok else None},
+        content={"orders": result.data, "error": (result.message or result.reason) if not result.ok else None,
+                 "reason": result.reason},
         headers=_NO_STORE,
     )
 
@@ -83,20 +87,37 @@ def gateway_trades(
     """GET /trades — today's Kite fills."""
     result = client.trades()
     return JSONResponse(
-        content={"trades": result.data, "error": result.message if not result.ok else None},
+        content={"trades": result.data, "error": (result.message or result.reason) if not result.ok else None,
+                 "reason": result.reason},
         headers=_NO_STORE,
     )
 
 
 @market_router.get("/instruments/nfo")
 def gateway_instruments_nfo(
+    names: Optional[str] = Query(default=None, description="Comma-separated underlying names, e.g. NIFTY,BANKNIFTY"),
+    option_only: bool = Query(default=False, description="Keep only CE/PE contracts"),
     _key: None = Depends(_require_gateway_key),
     client: KiteClient = Depends(_client),
 ) -> JSONResponse:
-    """GET /instruments/nfo — NFO instruments master (cached per IST date)."""
+    """GET /instruments/nfo — NFO instruments master (cached per IST date).
+
+    ``names`` / ``option_only`` filter the rows here so a caller that needs a few underlyings
+    does not receive (and parse) the whole NFO master on every call.
+    """
     result = client.instruments_nfo()
+    data = result.data
+    if result.ok and isinstance(data, list) and (names or option_only):
+        wanted = {n.strip() for n in (names or "").split(",") if n.strip()}
+        data = [
+            row for row in data
+            if isinstance(row, dict)
+            and (not wanted or row.get("name") in wanted)
+            and (not option_only or row.get("instrument_type") in ("CE", "PE"))
+        ]
     return JSONResponse(
-        content={"instruments": result.data, "error": result.message if not result.ok else None},
+        content={"instruments": data, "error": (result.message or result.reason) if not result.ok else None,
+                 "reason": result.reason},
         headers=_NO_STORE,
     )
 
@@ -119,7 +140,7 @@ def gateway_historical_day(
         log.warning("gateway.historical_day_error", instrument_token=instrument_token,
                     reason=result.reason)
         return JSONResponse(
-            content={"candles": [], "error": result.message or result.reason},
+            content={"candles": [], "error": result.message or result.reason, "reason": result.reason},
             headers=_NO_STORE,
         )
     return JSONResponse(

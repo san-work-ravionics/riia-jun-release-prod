@@ -29,6 +29,8 @@ from rita.schemas.kite_session import KiteLoginStartResponse, KiteStatusResponse
 from rita.services.kite_client import (
     REASON_KITE_ERROR,
     REASON_NOT_CONFIGURED,
+    REASON_NOT_LOGGED_IN,
+    REASON_TOKEN_EXPIRED,
     REASON_UNREACHABLE,
     KiteResult,
 )
@@ -39,6 +41,20 @@ _ENV_GATEWAY_KEY = "KITE_GATEWAY_KEY"
 _MIN_KEY_CHARS = 32
 _GATEWAY_KEY_HEADER = "X-Kite-Gateway-Key"
 _NO_STORE = {"Cache-Control": "no-store"}
+# Reasons the gateway may pass through in its payload; anything else maps to kite_error.
+_PASS_THROUGH_REASONS = frozenset({REASON_NOT_LOGGED_IN, REASON_TOKEN_EXPIRED,
+                                   REASON_NOT_CONFIGURED, REASON_UNREACHABLE, REASON_KITE_ERROR})
+# Extra seconds on top of the gateway's own Kite download timeout for /instruments/nfo,
+# so RITA never gives up while the gateway is still downloading (and caching) the master.
+_INSTRUMENTS_TIMEOUT_MARGIN_S = 10.0
+
+
+def _payload_failure(payload: dict) -> KiteResult:
+    """KiteResult for a gateway payload that carries an error; keeps the gateway's reason."""
+    reason = payload.get("reason")
+    if reason not in _PASS_THROUGH_REASONS:
+        reason = REASON_KITE_ERROR
+    return KiteResult(data=None, reason=reason, message=payload.get("error"))
 
 
 class KiteGatewayClient:
@@ -56,11 +72,13 @@ class KiteGatewayClient:
         transport: Optional[httpx.BaseTransport] = None,
         *,
         timeout: float = 10.0,
+        instruments_timeout: Optional[float] = None,
     ) -> None:
         self._base_url = gateway_url.rstrip("/")
         self._key = gateway_key
         self._transport = transport
         self._timeout = timeout
+        self._instruments_timeout = max(timeout, instruments_timeout or timeout)
 
     @classmethod
     def from_settings(cls, transport: Optional[httpx.BaseTransport] = None) -> "KiteGatewayClient":
@@ -83,6 +101,7 @@ class KiteGatewayClient:
             gateway_key=key,
             transport=transport,
             timeout=cfg.kite_gateway_timeout_seconds,
+            instruments_timeout=cfg.kite_instruments_timeout_seconds + _INSTRUMENTS_TIMEOUT_MARGIN_S,
         )
 
     # ── Helpers ───────────────────────────────────────────────────────────────
@@ -90,10 +109,10 @@ class KiteGatewayClient:
     def _headers(self) -> dict[str, str]:
         return {_GATEWAY_KEY_HEADER: self._key}
 
-    def _get(self, path: str, **params: object) -> httpx.Response:
+    def _get(self, path: str, _timeout: Optional[float] = None, **params: object) -> httpx.Response:
         """Synchronous GET to the gateway.  Caller handles all exceptions."""
         url = self._base_url + path
-        with httpx.Client(transport=self._transport, timeout=self._timeout) as client:
+        with httpx.Client(transport=self._transport, timeout=_timeout or self._timeout) as client:
             return client.get(url, params={k: v for k, v in params.items() if v is not None},
                               headers=self._headers())
 
@@ -122,7 +141,7 @@ class KiteGatewayClient:
             return KiteResult(data=None, reason=REASON_KITE_ERROR)
         payload = resp.json()
         if payload.get("error"):
-            return KiteResult(data=None, reason=REASON_KITE_ERROR, message=payload["error"])
+            return _payload_failure(payload)
         return KiteResult(data=payload.get("positions"))
 
     def quote(self, symbols: list[str]) -> KiteResult:
@@ -143,7 +162,7 @@ class KiteGatewayClient:
             return KiteResult(data=None, reason=REASON_KITE_ERROR)
         payload = resp.json()
         if payload.get("error"):
-            return KiteResult(data=None, reason=REASON_KITE_ERROR, message=payload["error"])
+            return _payload_failure(payload)
         return KiteResult(data=payload.get("quotes"))
 
     def orders(self) -> KiteResult:
@@ -164,7 +183,7 @@ class KiteGatewayClient:
             return KiteResult(data=None, reason=REASON_KITE_ERROR)
         payload = resp.json()
         if payload.get("error"):
-            return KiteResult(data=None, reason=REASON_KITE_ERROR, message=payload["error"])
+            return _payload_failure(payload)
         return KiteResult(data=payload.get("orders"))
 
     def trades(self) -> KiteResult:
@@ -185,13 +204,26 @@ class KiteGatewayClient:
             return KiteResult(data=None, reason=REASON_KITE_ERROR)
         payload = resp.json()
         if payload.get("error"):
-            return KiteResult(data=None, reason=REASON_KITE_ERROR, message=payload["error"])
+            return _payload_failure(payload)
         return KiteResult(data=payload.get("trades"))
 
-    def instruments_nfo(self) -> KiteResult:
-        """GET /instruments/nfo → KiteResult with data = list of NFO instrument dicts."""
+    def instruments_nfo(
+        self,
+        names: Optional[list[str]] = None,
+        option_only: bool = False,
+    ) -> KiteResult:
+        """GET /instruments/nfo → KiteResult with data = list of NFO instrument dicts.
+
+        ``names`` / ``option_only`` ask the gateway to filter before sending.  Uses the longer
+        instruments timeout: the first call of the day waits for the gateway's Kite download.
+        """
         try:
-            resp = self._get("/instruments/nfo")
+            resp = self._get(
+                "/instruments/nfo",
+                _timeout=self._instruments_timeout,
+                names=",".join(names) if names else None,
+                option_only="true" if option_only else None,
+            )
         except httpx.RequestError as exc:
             log.warning("kite_gateway.unreachable", path="/instruments/nfo",
                         error=type(exc).__name__)
@@ -208,7 +240,7 @@ class KiteGatewayClient:
             return KiteResult(data=None, reason=REASON_KITE_ERROR)
         payload = resp.json()
         if payload.get("error"):
-            return KiteResult(data=None, reason=REASON_KITE_ERROR, message=payload["error"])
+            return _payload_failure(payload)
         return KiteResult(data=payload.get("instruments"))
 
     def historical_day_candles(
@@ -240,7 +272,7 @@ class KiteGatewayClient:
             return KiteResult(data=None, reason=REASON_KITE_ERROR)
         payload = resp.json()
         if payload.get("error"):
-            return KiteResult(data=None, reason=REASON_KITE_ERROR, message=payload["error"])
+            return _payload_failure(payload)
         return KiteResult(data=payload.get("candles"))
 
     # ── Auth ──────────────────────────────────────────────────────────────────

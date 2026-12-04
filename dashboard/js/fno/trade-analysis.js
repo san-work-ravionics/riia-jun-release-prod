@@ -1,8 +1,8 @@
 // ── FnO Trade Analysis (F42 Phase 1) ──────────────────────────────────────────
 // Live Kite orders / trades / positions for NIFTY + BANKNIFTY options.
-// Flow (ADR-001): browser → RITA Experience endpoint → RITA client → fno-margin-fetch.
+// Flow (ADR-001): browser → RITA Experience endpoint → RITA gateway client → Kite gateway.
 // GET /api/v1/experience/fno/trade-analysis/live
-// Kite exposes the current trading day only; history accrues via the middleware snapshot.
+// Kite exposes the current trading day only; past days come from the Console import.
 
 import { api } from './api.js';
 import { setEl } from '../shared/utils.js';
@@ -27,9 +27,12 @@ const _time = v => v == null ? '—' : _esc(String(v).replace('T', ' ').slice(11
 
 function _reasonText(reason, message) {
   if (reason === 'token_expired') {
-    return 'Kite session expired. Log in via the middleware (kite_login.py) and press Refresh.';
+    return 'Kite session expired. Log in to Zerodha on the Manoeuvre page, then press Refresh.';
   }
-  if (reason === 'middleware_unreachable') return 'fno-margin-fetch is not reachable.';
+  if (reason === 'not_logged_in') {
+    return 'Not logged in to Zerodha. Log in on the Manoeuvre page, then press Refresh.';
+  }
+  if (reason === 'unreachable') return 'Kite gateway is not reachable. Press Refresh to retry.';
   return message || 'Live Kite data is unavailable.';
 }
 
@@ -121,7 +124,9 @@ function _render(data) {
   const s = data.snapshot || {};
   setEl('ta-snapshot-info', s.available
     ? `Snapshots: ${_num(s.days_captured)} day(s) captured · ${_esc(s.first_date || '—')} → ${_esc(s.last_date || '—')} · ${_num(s.total_trades)} trades stored`
-    : 'Snapshot status unavailable (middleware not reachable).');
+    : '');
+  const snapEl = document.getElementById('ta-snapshot-info');
+  if (snapEl) snapEl.style.display = s.available ? '' : 'none';  // no snapshot store since the gateway move
 
   const x = data.excluded || {};
   setEl('ta-excluded-note', `Excluded symbols — non-option: ${_num(x.non_option)} · other underlying: ${_num(x.other_underlying)}`

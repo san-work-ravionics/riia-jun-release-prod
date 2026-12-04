@@ -342,10 +342,10 @@ def fetch_instrument_master_nfo() -> ClientResult:
     ``body`` = ``{tradingsymbol: {name, expiry(date), strike, instrument_type, lot_size}}``.
     Fetched via the gateway client.
     """
-    result = KiteGatewayClient.from_settings().instruments_nfo()
+    names = set(get_settings().trade_analysis.underlyings)
+    result = KiteGatewayClient.from_settings().instruments_nfo(names=sorted(names), option_only=True)
     if not result.ok or not isinstance(result.data, list):
         return ClientResult(body=None, reason=result.reason or REASON_KITE_ERROR)
-    names = set(get_settings().trade_analysis.underlyings)
     out: dict[str, dict[str, Any]] = {}
     for inst in result.data:
         if not isinstance(inst, dict) or inst.get("name") not in names:
