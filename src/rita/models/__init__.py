@@ -38,6 +38,7 @@ from .man_group_assignment import ManGroupAssignmentModel
 from .man_pnl_history import ManPnlHistoryModel
 from .man_closed_leg import ManClosedLegModel
 from .man_event import ManEventModel
+from .kite_daily_candle import KiteDailyCandleModel
 
 __all__ = [
     "PositionModel",
@@ -86,4 +87,5 @@ __all__ = [
     "ManPnlHistoryModel",
     "ManClosedLegModel",
     "ManEventModel",
+    "KiteDailyCandleModel",
 ]

@@ -9,5 +9,6 @@ class ExperimentFetchRequest(BaseModel):
 
 
 class ExperimentFetchResponse(BaseModel):
-    rows: int
+    rows: int                 # trading days stored after this fetch
+    added: int = 0            # new trading days this fetch
     file: str

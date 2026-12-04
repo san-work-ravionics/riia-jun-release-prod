@@ -171,7 +171,7 @@ export async function fetchExpData() {
     return;
   }
   if (data.rows != null) {
-    _setEl('exp-fetch-status', `✓ ${data.rows} trading days fetched`);
+    _setEl('exp-fetch-status', `✓ ${data.added ?? 0} new day(s) · ${data.rows} trading days stored`);
     loadExperiment();
   } else {
     _setEl('exp-fetch-status', `✗ ${data.detail || 'Unknown error'}`);
