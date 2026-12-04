@@ -90,10 +90,41 @@ def test_no_body_uses_default_days(client, api_user, tmp_path):
     finally:
         app.dependency_overrides.pop(get_current_user, None)
     assert r.status_code == 200
-    # days=2000 means from_date ~= today - 4000 days
-    call_kwargs = kc_mock.return_value.historical_day_candles.call_args
-    _token, from_date, to_date = call_kwargs[0]
-    assert (to_date - from_date).days >= 1900
+    # Empty table, no shipped CSV: days=2000 means the window starts at today - 4000 days,
+    # fetched in chunks of at most 2000 days (Kite's day-interval limit).
+    calls = [c[0] for c in kc_mock.return_value.historical_day_candles.call_args_list]
+    _token, first_from, _ = calls[0]
+    _token, _, last_to = calls[-1]
+    assert (last_to - first_from).days >= 3900
+    assert all((t - f).days < 2000 for _tok, f, t in calls)
+
+
+# ── Stored history: later calls fetch only from the last stored date ─────────
+
+def test_second_call_fetches_only_from_last_stored_date(client, api_user, tmp_path):
+    from datetime import date
+
+    from rita.auth import get_current_user
+    from rita.main import app
+    app.dependency_overrides[get_current_user] = lambda: api_user
+    try:
+        with patch(_SETTINGS) as ms:
+            ms.return_value.data.input_dir = str(tmp_path)
+            with patch(_KCF, return_value=_client(candles=[_candle("2026-11-02"), _candle("2026-11-03")])):
+                r1 = client.post(_ENDPOINT, json={"days": 30})
+            with patch(_KCF, return_value=_client(candles=[_candle("2026-11-03"), _candle("2026-11-04")])) as kc2:
+                r2 = client.post(_ENDPOINT, json={"days": 30})
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    assert r1.status_code == 200 and r2.status_code == 200
+    calls = kc2.return_value.historical_day_candles.call_args_list
+    assert len(calls) == 1
+    _token, from_date, to_date = calls[0][0]
+    assert from_date == date(2026, 11, 3)          # last stored day, fetched again
+    body = r2.json()
+    assert body["rows"] == 3 and body["added"] == 1
+    lines = (tmp_path / "NIFTY" / "nifty_experiment_daily.csv").read_text().splitlines()
+    assert len(lines) == 4                         # header + 3 stored days
 
 
 # ── Explicit days param ───────────────────────────────────────────────────────
