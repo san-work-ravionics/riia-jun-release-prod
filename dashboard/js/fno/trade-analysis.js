@@ -137,19 +137,35 @@ function _renderFailure(text) {
   _render({ available: false, message: text, history_note: '', kpis: null });
 }
 
+// Live Kite feed: one request at a time. Opening the Live Kite tab, Refresh and the filters all
+// load it; while it runs the feed title says so (the first call of the day can take ~30 s).
+let _liveInFlight = null;
+
+function _loadLive() {
+  if (_liveInFlight) return _liveInFlight;
+  const state = document.getElementById('ta-live-state');
+  if (state) { state.textContent = '— loading live Kite data…'; state.style.color = ''; }
+  _liveInFlight = (async () => {
+    try {
+      const qs = new URLSearchParams({ underlying: _und, include_closed: String(_includeClosed) });
+      if (_month) qs.set('expiry_month', _month);
+      const data = await api(`${_PATH}?${qs.toString()}`);
+      if (!data) { _renderFailure('Trade Analysis could not be loaded.'); return; }
+      _render(data);
+    } catch (e) {
+      _renderFailure('Trade Analysis could not be loaded.');
+    } finally {
+      _liveInFlight = null;
+    }
+  })();
+  return _liveInFlight;
+}
+
 export async function loadTradeAnalysis() {
   taInitTabs();  // idempotent; restores the remembered tab
   loadImportPanel();  // F42 P2 — independent of the live Kite feed; never throws
   loadAnalyticsPanels().catch(() => {});  // F42 P3 — six analytics panels, each fails on its own
-  try {
-    const qs = new URLSearchParams({ underlying: _und, include_closed: String(_includeClosed) });
-    if (_month) qs.set('expiry_month', _month);
-    const data = await api(`${_PATH}?${qs.toString()}`);
-    if (!data) { _renderFailure('Trade Analysis could not be loaded.'); return; }
-    _render(data);
-  } catch (e) {
-    _renderFailure('Trade Analysis could not be loaded.');
-  }
+  return _loadLive();
 }
 
 // Current page filters (read by the P3 analytics module so it reuses the same selectors).
@@ -191,6 +207,8 @@ export function taSwitchTab(tab) {
   try { localStorage.setItem(_TA_TAB_KEY, active); } catch (e) { /* storage unavailable: tab simply is not remembered */ }
   // Charts drawn while their tab was hidden need a resize once visible.
   window.dispatchEvent(new Event('resize'));
+  // Opening Live Kite fetches today's feed (shares a request already running).
+  if (active === 'live') _loadLive();
 }
 
 export function taInitTabs() {
