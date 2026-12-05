@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
-from kite_gateway.src.config import get_gateway_key, get_post_login_redirect
+from kite_gateway.src.config import get_callback_path, get_gateway_key, get_post_login_redirect
 from kite_gateway.src.session import (
     KiteClient,
     KiteSessionService,
@@ -68,6 +68,7 @@ def _get_service() -> KiteSessionService:
     return KiteSessionService(
         client=KiteClient.from_settings(),
         nonces=_NONCE_STORE,
+        callback_path=get_callback_path(),
     )
 
 

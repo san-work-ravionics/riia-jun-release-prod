@@ -123,13 +123,16 @@ class KiteSessionService:
         client: KiteClient,
         nonces: LoginNonceStore = _DEFAULT_NONCES,
         redirect_url_loader: Callable[[], Optional[str]] = load_kite_redirect_url,
+        callback_path: Optional[str] = None,
     ) -> None:
         cfg = get_settings().integrations
         self._client = client
         self._nonces = nonces
         self._load_redirect_url = redirect_url_loader
         self._ttl = cfg.kite_login_state_ttl_seconds
-        self._callback_path = cfg.kite_callback_path
+        # The public path the Kite redirect URL must point at. RITA's own callback by default;
+        # the F52 gateway passes its path (/kite/auth/callback behind nginx).
+        self._callback_path = callback_path or cfg.kite_callback_path
 
     @classmethod
     def from_settings(cls) -> "KiteSessionService":
