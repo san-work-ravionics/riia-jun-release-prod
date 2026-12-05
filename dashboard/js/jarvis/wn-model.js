@@ -2,7 +2,7 @@
 // its own saved plan (its own inflation, risk and return assumptions, in its own currency) and its own
 // instruments; each held instrument is measured against its own region's plan.
 import { fmtMoney, isNum, locationName } from './format.js?v=3';
-import { t } from './copy.js?v=26';
+import { t } from './copy.js?v=27';
 
 export const LOC_KEYS = ['europe', 'india', 'us'];
 const REGION_ORDER = ['India', 'US', 'EU', 'Other'];      // as the RITA Overview

@@ -180,6 +180,13 @@ canvas{display:block;}
 .jv-wn-region.sel{border-color:var(--build);}
 .jv-wn-tile-held{cursor:pointer;}
 .jv-wn-tile-held.sel{outline:2px solid var(--build);outline-offset:-1px;}
+.jv-wn-det-title{font-family:var(--fm);font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--t2);margin:16px 0 6px;}
+.jv-wn-det-title:first-child{margin-top:4px;}
+.jv-wn-det-scroll{overflow-x:auto;border:1px solid var(--border);border-radius:var(--r);}
+.jv-wn-det-scroll .jv-table td.num{text-align:right;white-space:nowrap;}
+.jv-wn-det-region{white-space:nowrap;background:var(--surface2);}
+.jv-wn-det-first td{border-top:1.5px solid var(--border);}
+.jv-wn-det-scroll .jv-table th.jv-wn-det-months{text-align:center;border-left:1px solid var(--border);}
 @media(max-width:1100px){.card-row{grid-template-columns:repeat(2,1fr);}.jv-wn-pair{grid-template-columns:1fr;}}
 @media(max-width:700px){.card-row{grid-template-columns:1fr;}}
 .jv-wn-commentary{font-size:13px;line-height:1.6;color:var(--t2);min-height:3.2em;white-space:pre-wrap;}
@@ -856,7 +863,7 @@ canvas{display:block;}
     <img id="chart-modal-img" style="width:100%;max-height:88vh;display:block;border-radius:4px;object-fit:contain;" />
   </div>
 </div>
-<script type="module" src="./js/jarvis/main.js?v=18"></script>
+<script type="module" src="./js/jarvis/main.js?v=20"></script>
 <script>fetch('/health').then(r=>r.json()).then(d=>{document.querySelectorAll('.app-ver').forEach(e=>e.textContent='v'+d.version)}).catch(()=>{})</script>
 </body>
 </html>

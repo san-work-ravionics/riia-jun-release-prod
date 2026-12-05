@@ -10,7 +10,7 @@
 // Data shaping is in wn-model.js, the chart in wn-plots.js.
 import { api } from '../shared/api.js';
 import { loadGeography, loadEurRates, toEur, allInstruments } from './regions.js?v=5';
-import { t } from './copy.js?v=26';
+import { t } from './copy.js?v=27';
 import { fmtMoney, fmtRate, fmtDate, fmtNum, isNum, locationName } from './format.js?v=3';
 import { esc } from './esc.js?v=3';
 import { loadPortfolio } from './portfolio.js?v=5';
@@ -106,113 +106,104 @@ function _select(change) {
   _renderPlots();
 }
 
-// ── 5. details: one block per region, in that region's own currency ──────────────
+// ── 4. details: two tables, all regions, each region in its own currency ─────────
+//   1. Plan by region — one row per region
+//   2. Investment types — one row per region × type: plan amounts and progress since the portfolio save, then
+//      one column per month: actual / target (cumulative since the save)
 
-const _ASSETS = [
-  { key: 'idx', copyKey: 'wn.label.idx' },
-  { key: 'eq',  copyKey: 'wn.label.eq'  },
-  { key: 'com', copyKey: 'wn.label.com' },
-  { key: 'alt', copyKey: 'wn.label.alt' },
-];
+const _BUCKETS = ['idx', 'eq', 'com', 'alt'];
+const _dash = '—';
+const _rate = v => (isNum(v) ? fmtRate(v) : _dash);
+const _money = (v, ccy) => (isNum(v) ? fmtMoney(v, ccy) : _dash);
+const _signCls = v => (!isNum(v) ? '' : v < 0 ? 'neg' : v > 0 ? 'pos' : '');
 
-function _monthlyHtml(breakdowns, LABEL) {
-  return breakdowns.filter(b => (b.monthly || []).length).map(b => {
-    const rows = b.monthly.map(m => {
-      const chip = m.atRisk === true ? `<span class="jv-badge warn">${t('wn.bucket.at_risk')}</span>`
-        : m.atRisk === false ? `<span class="jv-badge ok">${t('wn.bucket.on_pace')}</span>`
-        : `<span class="jv-muted">${t('wn.bucket.no_data')}</span>`;
-      return `<tr><td>${esc(fmtDate(m.month))}</td>
-        <td class="num">${isNum(m.target) ? fmtRate(m.target) : '—'}</td>
-        <td class="num ${m.actual < 0 ? 'neg' : m.actual > 0 ? 'pos' : ''}">${isNum(m.actual) ? fmtRate(m.actual) : '—'}</td>
-        <td>${chip}</td></tr>`;
-    }).join('');
-    return `<div class="sec-label">${esc(LABEL[b.key] || b.key)} — ${t('wn.bucket.monthly.title')}</div>
-      <table class="jv-table jv-table-sm"><thead><tr><th>${t('wn.bucket.monthly.col.month')}</th>
-      <th class="num">${t('wn.bucket.monthly.col.target')}</th><th class="num">${t('wn.bucket.monthly.col.actual')}</th>
-      <th>${t('wn.bucket.monthly.col.status')}</th></tr></thead><tbody>${rows}</tbody></table>`;
-  }).join('');
+function _statusHtml(atRisk) {
+  if (atRisk === true) return `<span class="jv-badge warn">${esc(t('wn.bucket.at_risk'))}</span> <a class="jv-wn-hedge-cta" href="/dashboard/fno.html">${esc(t('wn.bucket.review_hedge'))}</a>`;
+  if (atRisk === false) return `<span class="jv-badge ok">${esc(t('wn.bucket.on_pace'))}</span>`;
+  return `<span class="jv-muted">${esc(t('wn.bucket.no_data'))}</span>`;
 }
 
-function _bucketsHtml(breakdowns, ccy) {
-  if (!breakdowns || !breakdowns.length) return '';
-  const LABEL = { idx: t('wn.label.idx'), eq: t('wn.label.eq'), com: t('wn.label.com'), alt: t('wn.label.alt') };
-  const rows = breakdowns.map(b => {
-    const chips = (b.instruments || []).map(i => `<span class="jv-hold-chip"><b class="mono">${esc(i.instrumentId)}</b>${isNum(i.allocationPct) ? ' ' + fmtNum(i.allocationPct, 0) + '%' : ''}</span>`).join('');
-    const statusChip = b.atRisk === true
-      ? `<span class="jv-badge warn">${t('wn.bucket.at_risk')}</span> <a class="jv-wn-hedge-cta" href="/dashboard/fno.html">${t('wn.bucket.review_hedge')}</a>`
-      : b.atRisk === false
-        ? `<span class="jv-badge ok">${t('wn.bucket.on_pace')}</span>`
-        : `<span class="jv-muted">${t('wn.bucket.no_data')}</span>`;
-    return `<tr>
-      <td><b>${LABEL[b.key] || b.key}</b><div class="jv-hold-chips">${chips}</div></td>
-      <td class="num">${isNum(b.monthlyTarget) ? fmtMoney(b.monthlyTarget, ccy) + '/mo' : '—'}</td>
-      <td class="num">${isNum(b.targetToDate) ? fmtRate(b.targetToDate) : '—'}</td>
-      <td class="num">${isNum(b.ytdReturn) ? fmtRate(b.ytdReturn) : '—'}</td>
-      <td class="num ${b.gap < 0 ? 'neg' : b.gap > 0 ? 'pos' : ''}">${isNum(b.gap) ? fmtRate(b.gap) : '—'}</td>
-      <td>${statusChip}</td>
+const _regionCell = (rp, n) => `<td rowspan="${n}" class="jv-wn-det-region"><b>${esc(locationName(rp.loc))}</b> <span class="jv-muted">${esc(rp.ccy)}</span></td>`;
+
+function _planTable() {
+  const rows = S.regions.map(rp => {
+    const inp = rp.plan.inputs;
+    const r = rp.base.result;
+    const ccy = rp.ccy;
+    const pts = (r && r.withInvesting && r.withInvesting.points) || [];
+    const nowPoint = pts.find(p => p.age === inp.now);
+    const planned = nowPoint ? nowPoint.portfolio : null;
+    const actual = rp.pf && rp.pf.perf && rp.pf.perf.money ? rp.pf.perf.money.value_now : null;
+    const gap = isNum(actual) && isNum(planned) ? actual - planned : null;
+    return `<tr>${_regionCell(rp, 1)}
+      <td class="num">${_money(r && r.atRet && r.atRet.monthly, ccy)}</td>
+      <td class="num">${_money(rp.base.waterfall && rp.base.waterfall.portfolioValue, ccy)}</td>
+      <td class="num">${_money(planned, ccy)}</td>
+      <td class="num">${_money(actual, ccy)}</td>
+      <td class="num ${_signCls(gap)}">${_money(gap, ccy)}</td>
+      <td>${rp.plan.updatedAt ? esc(fmtDate(rp.plan.updatedAt)) : _dash} <a href="investgame-app.html">${esc(t('wn.trk.edit'))}</a></td>
     </tr>`;
   }).join('');
-  return `<table class="jv-table"><thead><tr>
-      <th>${t('wn.bucket.col.bucket')}</th><th class="num">${t('wn.bucket.col.monthly')}</th>
-      <th class="num">${t('wn.bucket.col.target_ytd')}</th><th class="num">${t('wn.bucket.col.actual_ytd')}</th>
-      <th class="num">${t('wn.bucket.col.gap')}</th><th>${t('wn.bucket.col.instruments')}</th>
-    </tr></thead><tbody>${rows}</tbody></table>${_monthlyHtml(breakdowns, LABEL)}`;
+  return `<table class="jv-table jv-table-sm"><thead><tr>
+      <th>${esc(t('wn.det.col.region'))}</th><th class="num">${esc(t('wn.trk.kpi.need'))}</th>
+      <th class="num">${esc(t('wn.trk.kpi.port_ret'))}</th><th class="num">${esc(t('wn.trk.kpi.planned'))}</th>
+      <th class="num">${esc(t('wn.trk.kpi.actual'))}</th><th class="num">${esc(t('wn.trk.kpi.track_gap'))}</th>
+      <th>${esc(t('wn.det.col.saved'))}</th>
+    </tr></thead><tbody>${rows}</tbody></table>`;
 }
 
-function _kpi(labelKey, value, cls = '') {
-  return `<div class="kpi kpi-sm"><div class="kpi-label">${esc(t(labelKey))}</div><div class="kpi-value ${cls}">${esc(value)}</div></div>`;
+// one month cell: actual (green on pace / red at risk) / target, both cumulative since the save
+function _monthCell(m) {
+  if (!m) return `<td class="num">${_dash}</td>`;
+  const cls = m.atRisk === true ? 'neg' : m.atRisk === false ? 'pos' : '';
+  return `<td class="num"><span class="${cls}">${_rate(m.actual)}</span> <span class="jv-muted">/ ${_rate(m.target)}</span></td>`;
 }
 
-function _regionDetailsHtml(rp) {
-  const inp = rp.plan.inputs;
-  const r = rp.base.result;
-  const wf = rp.base.waterfall;
-  const ccy = rp.ccy;
-  const atRet = r && r.atRet;
-  const pts = (r && r.withInvesting && r.withInvesting.points) || [];
-  const nowPoint = pts.find(p => p.age === inp.now);
-  const plannedNow = nowPoint ? nowPoint.portfolio : null;
-  const actualNow = rp.pf && rp.pf.perf && rp.pf.perf.money ? rp.pf.perf.money.value_now : null;
-  const gap = isNum(actualNow) && isNum(plannedNow) ? actualNow - plannedNow : null;
-  const assetMap = {};
-  ((r && r.assets) || []).forEach(a => { assetMap[a.key] = a; });
-
-  const assetRows = _ASSETS.map(({ key, copyKey }) => {
-    const monthly = inp[key + 'Monthly'];
-    const rate = inp[key + 'Rate'];
-    const info = assetMap[key];
-    return `<tr><td>${t(copyKey)}</td>
-      <td class="num">${monthly != null ? fmtMoney(monthly, ccy) + '/mo' : '—'}</td>
-      <td class="num">${rate != null ? fmtRate(rate) : '—'}</td>
-      <td class="num">${info ? fmtMoney(info.value, ccy) : '—'}</td></tr>`;
+function _typesTable() {
+  // months: the union of every region × type's month ends (ISO dates sort as text)
+  const months = [...new Set(S.regions.flatMap(rp => rp.breakdowns.flatMap(b => (b.monthly || []).map(m => m.month))))].sort();
+  const rows = S.regions.map(rp => {
+    const inp = rp.plan.inputs;
+    const ccy = rp.ccy;
+    const assets = new Map((((rp.base.result || {}).assets) || []).map(a => [a.key, a]));
+    const bd = new Map(rp.breakdowns.map(b => [b.key, b]));
+    return _BUCKETS.map((key, n) => {
+      const b = bd.get(key);
+      const insts = b ? (b.instruments || []).map(i => `<span class="mono">${esc(i.instrumentId)}</span>`
+        + (isNum(i.allocationPct) ? ` <span class="jv-muted">${fmtNum(i.allocationPct, 0)}%</span>` : '')).join(', ') : '';
+      const byMonth = new Map(((b && b.monthly) || []).map(m => [m.month, m]));
+      return `<tr${n === 0 ? ' class="jv-wn-det-first"' : ''}>${n === 0 ? _regionCell(rp, _BUCKETS.length) : ''}
+        <td>${esc(t(`wn.label.${key}`))}</td>
+        <td class="num">${isNum(inp[key + 'Monthly']) ? fmtMoney(inp[key + 'Monthly'], ccy) + '/mo' : _dash}</td>
+        <td class="num">${_rate(inp[key + 'Rate'])}</td>
+        <td class="num">${_money(assets.get(key) && assets.get(key).value, ccy)}</td>
+        <td class="num">${_rate(b && b.targetToDate)}</td>
+        <td class="num ${_signCls(b && b.ytdReturn)}">${_rate(b && b.ytdReturn)}</td>
+        <td class="num ${_signCls(b && b.gap)}">${_rate(b && b.gap)}</td>
+        <td>${b ? _statusHtml(b.atRisk) : _dash}</td>
+        <td>${insts || _dash}</td>
+        ${months.map(mo => _monthCell(byMonth.get(mo))).join('')}
+      </tr>`;
+    }).join('');
   }).join('');
-
-  return `<div class="jv-wn-region-block">
-    <div class="sec-label">${esc(t('wn.details.region', { region: locationName(rp.loc), ccy }))}
-      <a href="investgame-app.html" style="margin-left:10px;font-weight:400">${esc(t('wn.trk.edit'))}</a></div>
-    <div class="kpi-row-4">
-      ${_kpi('wn.trk.kpi.need', atRet ? fmtMoney(atRet.monthly, ccy) : '—')}
-      ${_kpi('wn.trk.kpi.ret', inp.ret != null ? `Age ${inp.ret}` : '—')}
-      ${_kpi('wn.trk.kpi.years', inp.ret != null && inp.now != null ? String(inp.ret - inp.now) : '—')}
-      ${_kpi('wn.trk.kpi.port_ret', fmtMoney(wf && wf.portfolioValue, ccy))}
-    </div>
-    <div class="kpi-row-3">
-      ${_kpi('wn.trk.kpi.planned', plannedNow != null ? fmtMoney(plannedNow, ccy) : '—')}
-      ${_kpi('wn.trk.kpi.actual', actualNow != null ? fmtMoney(actualNow, ccy) : '—')}
-      ${_kpi('wn.trk.kpi.track_gap', gap != null ? fmtMoney(gap, ccy) : '—', gap != null ? (gap >= 0 ? 'pos' : 'neg') : '')}
-    </div>
-    ${_bucketsHtml(rp.breakdowns, ccy)}
-    <table class="jv-table" style="margin-top:12px"><thead><tr>
-      <th>${t('wn.trk.col.asset')}</th><th class="num">${t('wn.trk.col.monthly')}</th>
-      <th class="num">${t('wn.trk.col.rate')}</th><th class="num">${t('wn.trk.col.atret')}</th>
-    </tr></thead><tbody>${assetRows}</tbody></table>
-    <p class="jv-muted">${rp.plan.updatedAt ? esc(t('wn.trk.saved', { date: fmtDate(rp.plan.updatedAt) })) : ''}</p>
-  </div>`;
+  // two header rows: the month columns sit under one "Month by month" heading
+  const fixed = [
+    ['wn.det.col.region', ''], ['wn.det.col.type', ''], ['wn.trk.col.monthly', 'num'], ['wn.trk.col.rate', 'num'],
+    ['wn.trk.col.atret', 'num'], ['wn.bucket.col.target_ytd', 'num'], ['wn.bucket.col.actual_ytd', 'num'],
+    ['wn.bucket.col.gap', 'num'], ['wn.det.col.status', ''], ['wn.det.col.instruments', ''],
+  ];
+  const span = months.length ? ' rowspan="2"' : '';
+  const head1 = fixed.map(([k, cls]) => `<th${span}${cls ? ` class="${cls}"` : ''}>${esc(t(k))}</th>`).join('')
+    + (months.length ? `<th colspan="${months.length}" class="jv-wn-det-months">${esc(t('wn.det.months'))}</th>` : '');
+  const head2 = months.length ? `<tr>${months.map(mo => `<th class="num">${esc(fmtDate(mo))}</th>`).join('')}</tr>` : '';
+  return `<table class="jv-table jv-table-sm"><thead><tr>${head1}</tr>${head2}</thead><tbody>${rows}</tbody></table>`;
 }
 
 function _renderDetails() {
   const box = $('jv-wn-details-body');
-  if (box) box.innerHTML = S.regions.map(_regionDetailsHtml).join('');
+  if (!box) return;
+  const block = (titleKey, body) => `<div class="jv-wn-det-title">${esc(t(titleKey))}</div><div class="jv-wn-det-scroll">${body}</div>`;
+  box.innerHTML = block('wn.det.plan', _planTable()) + block('wn.det.types', _typesTable());
 }
 
 // ── load ─────────────────────────────────────────────────────────────────────────

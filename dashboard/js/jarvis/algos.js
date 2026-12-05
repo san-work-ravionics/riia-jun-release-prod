@@ -3,7 +3,7 @@
 // initAlgos()  — called once at boot to attach the delegated listener on jv-view-algos.
 
 import { api } from '../shared/api.js';
-import { t } from './copy.js?v=26';
+import { t } from './copy.js?v=27';
 
 const _byId = id => document.getElementById(id);
 const _esc = s => String(s)
