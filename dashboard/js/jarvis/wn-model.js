@@ -1,8 +1,8 @@
 // Jarvis — What I Need: pure data shaping (no DOM, no fetch).  The page is the OVERALL view: every region has
 // its own saved plan (its own inflation, risk and return assumptions, in its own currency) and its own
 // instruments; here each region is measured against its own plan and the regions are then added together in EUR.
-import { fmtMoney, fmtPctPoint, isNum, locationName } from './format.js?v=3';
-import { t } from './copy.js?v=22';
+import { fmtMoney, isNum, locationName } from './format.js?v=3';
+import { t } from './copy.js?v=23';
 
 export const LOC_KEYS = ['europe', 'india', 'us'];
 
@@ -91,58 +91,41 @@ export function regionModel(geoList, held) {
     .filter(r => r.tiles.length);
 }
 
-// ── Daily / Weekly / Monthly: the 8 panels ───────────────────────────────────────
+// ── Daily / Weekly / Monthly: current return % against expected % ────────────────
 
-const _sign = v => (!isNum(v) ? '' : v >= 0 ? 'pos' : 'neg');
+// The six investment types of the row on the page, left to right.
+export const TYPES = ['overall', 'invest', ...BUCKETS];
 
-// held: heldInstruments(); geoList: allInstruments(geo); period: daily|weekly|monthly;
-// regionWeight: { loc: EUR value of that region's portfolio } so a big region counts more than a small one
-// (instruments are weighted by their allocation inside the region).  Returns 8 panels {id, label, value, sub, cls}.
-export function periodPanels(held, geoList, period, regionWeight = {}) {
+// held: heldInstruments() (already narrowed to the selected region); geoList: allInstruments(geo);
+// period: daily|weekly|monthly; regionWeight: { loc: EUR value of that region's portfolio } so a big region counts
+// more than a small one (instruments are weighted by their allocation inside the region).
+// Expected = the bucket's yearly target rate pro-rated to the period's trading days.  All values in percent points.
+// Returns { types: { overall|invest|idx|eq|com|alt: {ret, target} }, instruments: [{id, loc, bucket, ret, target}] }.
+// Portfolio and Investment are both measured on the holdings (the saved portfolio holds only investments).
+export function periodReturns(held, geoList, period, regionWeight = {}) {
   const cfg = PERIODS[period] || PERIODS.daily;
   const geoById = new Map((geoList || []).map(g => [_id(g.id), g]));
-  const mine = held.map(h => {
+  const rows = held.map(h => {
     const g = geoById.get(h.id);
     return {
-      ...h,
-      ret: g && isNum(g[cfg.field]) ? g[cfg.field] : null,                       // percent points
+      id: h.id, loc: h.loc, bucket: h.bucket, alloc: h.alloc,
+      ret: g && isNum(g[cfg.field]) ? g[cfg.field] : null,
       target: isNum(h.targetRate) ? (h.targetRate * 100 * cfg.days) / TRADING_DAYS : null,
     };
   });
-  const measured = mine.filter(h => isNum(h.ret) && isNum(h.target));
-  const useAlloc = measured.length > 0 && measured.every(h => isNum(h.alloc) && h.alloc > 0);
-  const useRegion = useAlloc && measured.every(h => isNum(regionWeight[h.loc]) && regionWeight[h.loc] > 0);
-  const wt = h => (useAlloc ? h.alloc * (useRegion ? regionWeight[h.loc] : 1) : 1);
-  const den = measured.reduce((s, h) => s + wt(h), 0);
-  const avg = f => (den > 0 ? measured.reduce((s, h) => s + wt(h) * f(h), 0) / den : null);
-
-  const ret = avg(h => h.ret);
-  const target = avg(h => h.target);
-  const gap = isNum(ret) && isNum(target) ? ret - target : null;
-  const ranked = measured.slice().sort((a, b) => b.ret - a.ret);
-  const best = ranked[0];
-  const worst = ranked[ranked.length - 1];
-  const ahead = measured.filter(h => h.ret >= h.target).length;
-  const buckets = new Map();
-  mine.forEach(h => { if (h.atRisk === true || h.atRisk === false) buckets.set(`${h.loc}:${h.bucket}`, h.atRisk); });
-  const nRisk = [...buckets.values()].filter(Boolean).length;
-
-  return [
-    { id: 'ret',    label: t('wn.panel.ret'),    value: fmtPctPoint(ret, 2),    sub: t('wn.panel.sub.weighted'), cls: _sign(ret) },
-    { id: 'target', label: t('wn.panel.target'), value: fmtPctPoint(target, 2), sub: t('wn.panel.sub.prorated'), cls: '' },
-    { id: 'gap',    label: t('wn.panel.gap'),    value: fmtPctPoint(gap, 2),    sub: t('wn.panel.sub.gap'), cls: _sign(gap) },
-    { id: 'status', label: t('wn.panel.status'),
-      value: gap === null ? t('wn.panel.nodata') : gap >= 0 ? t('wn.panel.on_track') : t('wn.panel.behind'),
-      sub: t('wn.panel.sub.measured', { n: measured.length, m: mine.length }), cls: _sign(gap) },
-    { id: 'best',   label: t('wn.panel.best'),   value: best ? fmtPctPoint(best.ret) : '—',   sub: best ? best.id : '',   cls: best ? _sign(best.ret) : '' },
-    { id: 'worst',  label: t('wn.panel.worst'),  value: worst ? fmtPctPoint(worst.ret) : '—', sub: worst ? worst.id : '', cls: worst ? _sign(worst.ret) : '' },
-    { id: 'ahead',  label: t('wn.panel.ahead'),
-      value: measured.length ? `${ahead} / ${measured.length}` : '—', sub: t('wn.panel.sub.holdings'),
-      cls: measured.length ? (ahead * 2 >= measured.length ? 'pos' : 'neg') : '' },
-    { id: 'risk',   label: t('wn.panel.risk'),
-      value: buckets.size ? `${nRisk} / ${buckets.size}` : '—', sub: t('wn.panel.sub.ytd'),
-      cls: buckets.size ? (nRisk === 0 ? 'pos' : 'neg') : '' },
-  ];
+  const agg = list => {
+    const measured = list.filter(h => isNum(h.ret) && isNum(h.target));
+    const useAlloc = measured.length > 0 && measured.every(h => isNum(h.alloc) && h.alloc > 0);
+    const useRegion = useAlloc && measured.every(h => isNum(regionWeight[h.loc]) && regionWeight[h.loc] > 0);
+    const wt = h => (useAlloc ? h.alloc * (useRegion ? regionWeight[h.loc] : 1) : 1);
+    const den = measured.reduce((s, h) => s + wt(h), 0);
+    const avg = f => (den > 0 ? measured.reduce((s, h) => s + wt(h) * f(h), 0) / den : null);
+    return { ret: avg(h => h.ret), target: avg(h => h.target) };
+  };
+  const all = agg(rows);
+  const types = { overall: all, invest: all };
+  BUCKETS.forEach(k => { types[k] = agg(rows.filter(r => r.bucket === k)); });
+  return { types, instruments: rows };
 }
 
 // ── Agent commentary (deterministic, from the same numbers) ──────────────────────

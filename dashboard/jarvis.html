@@ -173,14 +173,27 @@ canvas{display:block;}
 .ms-tab:hover{color:var(--text);}
 .ms-tab.active{color:var(--build);border-bottom-color:var(--build);}
 .kpi-value.neu{color:var(--run);}
-.jv-wn-kpis{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;margin-bottom:14px;}
-.jv-wn-kpis .kpi{padding:10px 12px;}
-@media(max-width:1100px){.card-row{grid-template-columns:repeat(2,1fr);}.jv-wn-kpis{grid-template-columns:repeat(4,1fr);}}
-@media(max-width:700px){.card-row{grid-template-columns:1fr;}.jv-wn-kpis{grid-template-columns:repeat(2,1fr);}}
+.jv-wn-split{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,1fr);gap:12px;margin-bottom:16px;align-items:start;}
+.jv-wn-six{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;}
+.jv-wn-plot{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r);padding:8px 8px 6px;cursor:pointer;}
+.jv-wn-plot:hover{border-color:var(--t4);}
+.jv-wn-plot.sel{border-color:var(--build);}
+.jv-wn-plot .chart-title{font-size:11px;margin-bottom:4px;}
+.jv-wn-side{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r);padding:4px 10px 10px;font-size:12px;}
+.jv-wn-side-lbl{font-family:var(--fm);font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--t3);margin:8px 0 4px;}
+.jv-wn-chips{display:flex;flex-wrap:wrap;gap:4px;}
+.jv-wn-chip{border:1px solid var(--border);background:transparent;border-radius:3px;padding:2px 8px;font-size:11px;cursor:pointer;color:var(--t2);}
+.jv-wn-chip.sel{border-color:var(--build);color:var(--build);font-weight:600;}
+.jv-wn-line{display:flex;justify-content:space-between;align-items:baseline;gap:6px;width:100%;border:none;background:transparent;padding:3px 4px;border-radius:3px;cursor:pointer;font-size:12px;text-align:left;color:var(--text);}
+.jv-wn-line:hover{background:var(--cream,rgba(0,0,0,.04));}
+.jv-wn-line.sel{background:var(--run-bg);font-weight:600;}
+.jv-wn-line .v{font-family:var(--fm);font-size:10px;white-space:nowrap;color:var(--t3);}
+.jv-wn-line .v .pos{color:var(--build);} .jv-wn-line .v .neg{color:var(--danger);}
+@media(max-width:1100px){.card-row{grid-template-columns:repeat(2,1fr);}.jv-wn-split{grid-template-columns:1fr;}.jv-wn-six{grid-template-columns:repeat(3,minmax(0,1fr));}}
+@media(max-width:700px){.card-row{grid-template-columns:1fr;}.jv-wn-six{grid-template-columns:repeat(2,minmax(0,1fr));}}
 .jv-wn-commentary{font-size:13px;line-height:1.6;color:var(--t2);min-height:3.2em;white-space:pre-wrap;}
 .jv-wn-tile-off{opacity:.55;}
 .jv-wn-tile-held{border-color:var(--run);}
-.jv-wn-plot-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;}
 .jv-wn-details>summary{cursor:pointer;font-weight:600;font-size:13px;margin-bottom:10px;}
 .jv-badge{display:inline-flex;align-items:center;font-family:var(--fm);font-size:9px;font-weight:500;text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:3px;border:1px solid var(--warn-bd);background:var(--warn-bg);color:var(--warn);}
 .jv-list{list-style:none;font-size:12px;color:var(--t2);}
@@ -718,7 +731,6 @@ canvas{display:block;}
     <div class="page-hdr">
       <div>
         <div class="page-title" data-copy="wn.title"></div>
-        <div class="page-sub" data-copy="wn.sub"></div>
       </div>
       <button type="button" id="jv-wn-refresh" class="btn btn-ghost btn-sm" data-copy="wn.refresh"></button>
     </div>
@@ -743,16 +755,18 @@ canvas{display:block;}
         <div id="jv-wn-commentary" style="font-size:13px;color:var(--text);line-height:1.6;white-space:pre-wrap"></div>
       </div>
 
-      <!-- 3. Daily / Weekly / Monthly tabs + 8 tiles (RITA timeframe tabs and signal strip) -->
-      <div id="jv-wn-period-tabs" style="display:flex;align-items:center;gap:4px;margin-bottom:18px;border-bottom:1.5px solid var(--border);padding-bottom:0">
+      <!-- 3. Daily / Weekly / Monthly tabs -->
+      <div id="jv-wn-period-tabs" style="display:flex;align-items:center;gap:4px;margin-bottom:14px;border-bottom:1.5px solid var(--border);padding-bottom:0">
         <button type="button" class="ms-tab active" data-period="daily" data-copy="wn.period.daily"></button>
         <button type="button" class="ms-tab" data-period="weekly" data-copy="wn.period.weekly"></button>
         <button type="button" class="ms-tab" data-period="monthly" data-copy="wn.period.monthly"></button>
       </div>
-      <div id="jv-wn-panels" class="jv-wn-kpis"></div>
 
-      <!-- 4. plan vs reality charts -->
-      <div id="jv-wn-plots"></div>
+      <!-- 4. six plots (80%) | region · investment type · instruments, return vs expected (20%) -->
+      <div class="jv-wn-split">
+        <div id="jv-wn-plots" class="jv-wn-six"></div>
+        <aside id="jv-wn-side" class="jv-wn-side"></aside>
+      </div>
 
       <!-- 5. plan and bucket details -->
       <details class="card jv-wn-details">
@@ -861,7 +875,7 @@ canvas{display:block;}
     <img id="chart-modal-img" style="width:100%;max-height:88vh;display:block;border-radius:4px;object-fit:contain;" />
   </div>
 </div>
-<script type="module" src="./js/jarvis/main.js?v=14"></script>
+<script type="module" src="./js/jarvis/main.js?v=15"></script>
 <script>fetch('/health').then(r=>r.json()).then(d=>{document.querySelectorAll('.app-ver').forEach(e=>e.textContent='v'+d.version)}).catch(()=>{})</script>
 </body>
 </html>

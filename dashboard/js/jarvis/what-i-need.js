@@ -3,24 +3,29 @@
 // regions are added together in EUR.  Layout, top to bottom (as the RITA Overview):
 //   1. regions, each with its instruments — yearly target and achieved instead of a bullish/bearish signal
 //   2. agent commentary
-//   3. Daily / Weekly / Monthly tabs, 8 panels with green / red indicators
-//   4. plan-vs-reality line charts (overall, investment, one per investment type), all regions in EUR
+//   3. Daily / Weekly / Monthly tabs
+//   4. one row: six small plan-vs-reality plots (Portfolio, Investment, Index, Equity, Commodities, Alternate) on
+//      the left 80%; on the right 20% the region selection, then each investment type and the instruments of the
+//      selected type with current return % against expected % for the period.  Clicking a plot or a type line
+//      selects that type; clicking an instrument draws its line bold in its type's plot.
 //   5. each region's plan and bucket details (collapsed)
 // Data shaping is in wn-model.js, charts in wn-plots.js.
 import { api } from '../shared/api.js';
 import { loadGeography, loadEurRates, toEur, allInstruments } from './regions.js?v=5';
-import { t } from './copy.js?v=22';
-import { fmtMoney, fmtRate, fmtDate, fmtNum, isNum, locationName } from './format.js?v=3';
+import { t } from './copy.js?v=23';
+import { fmtMoney, fmtRate, fmtDate, fmtNum, fmtPctPoint, isNum, locationName } from './format.js?v=3';
 import { esc } from './esc.js?v=3';
 import { loadPortfolio } from './portfolio.js?v=5';
 import {
-  LOC_KEYS, buildRegionPlans, regionValueEur, heldInstruments, regionModel, periodPanels, commentaryText, combinedSeries,
-} from './wn-model.js?v=3';
-import { renderPlots, clearPlots } from './wn-plots.js?v=3';
+  LOC_KEYS, TYPES, buildRegionPlans, regionValueEur, heldInstruments, regionModel, periodReturns, commentaryText,
+  combinedSeries,
+} from './wn-model.js?v=4';
+import { renderPlots, clearPlots } from './wn-plots.js?v=4';
 
 let _seq = 0;
 const $ = id => document.getElementById(id);
-const S = { period: 'daily', regions: [], held: [], geoList: [], rates: null };
+// region: 'all' or a location key; type: one of TYPES; inst: a held instrument id or null
+const S = { period: 'daily', region: 'all', type: 'overall', inst: null, regions: [], held: [], geoList: [], rates: null };
 
 const _fx = (v, ccy) => toEur(v, ccy, S.rates);
 
@@ -83,29 +88,56 @@ function _renderCommentary() {
   _typewrite($('jv-wn-commentary'), commentaryText({ regions: S.regions, held: S.held, fx: _fx }));
 }
 
-// ── 3. Daily / Weekly / Monthly panels ───────────────────────────────────────────
+// ── 3 + 4. period tabs, six plots, right side (region · type · instruments) ──────
+
+const _TYPE_KEY = { overall: 'wn.plot.overall', invest: 'wn.plot.invest', idx: 'wn.label.idx', eq: 'wn.label.eq', com: 'wn.label.com', alt: 'wn.label.alt' };
+
+const _selRegions = () => (S.region === 'all' ? S.regions : S.regions.filter(r => r.loc === S.region));
+const _selHeld = () => (S.region === 'all' ? S.held : S.held.filter(h => h.loc === S.region));
+
+// "+0.42% / +0.30%" — return coloured against expected
+function _retHtml(ret, target) {
+  const cls = isNum(ret) && isNum(target) ? (ret >= target ? 'pos' : 'neg') : '';
+  return `<span class="v"><b class="${cls}">${esc(fmtPctPoint(ret, 2))}</b> / ${esc(fmtPctPoint(target, 2))}</span>`;
+}
+
+function _renderSide() {
+  const box = $('jv-wn-side');
+  if (!box) return;
+  const weights = {};
+  _selRegions().forEach(r => { const v = regionValueEur(r, _fx); if (isNum(v)) weights[r.loc] = v; });
+  const pr = periodReturns(_selHeld(), S.geoList, S.period, weights);
+  const regionChips = [{ loc: 'all', name: t('wn.side.all') }, ...S.regions.map(r => ({ loc: r.loc, name: locationName(r.loc) }))]
+    .map(c => `<button type="button" class="jv-wn-chip${S.region === c.loc ? ' sel' : ''}" data-region="${c.loc}">${esc(c.name)}</button>`).join('');
+  const typeLines = TYPES.map(k => `<button type="button" class="jv-wn-line${S.type === k ? ' sel' : ''}" data-type="${k}">
+      <span>${esc(t(_TYPE_KEY[k]))}</span>${_retHtml(pr.types[k].ret, pr.types[k].target)}</button>`).join('');
+  const insts = S.type === 'overall' || S.type === 'invest' ? pr.instruments : pr.instruments.filter(i => i.bucket === S.type);
+  const instLines = insts.length
+    ? insts.map(i => `<button type="button" class="jv-wn-line${S.inst === i.id ? ' sel' : ''}" data-inst="${esc(i.id)}">
+        <span class="mono">${esc(i.id)}${S.region === 'all' ? ` <span class="jv-muted">${esc(locationName(i.loc))}</span>` : ''}</span>${_retHtml(i.ret, i.target)}</button>`).join('')
+    : `<p class="jv-muted">${esc(t('wn.side.none'))}</p>`;
+  box.innerHTML = `<div class="jv-wn-side-lbl">${esc(t('wn.side.region'))}</div><div class="jv-wn-chips">${regionChips}</div>
+    <div class="jv-wn-side-lbl">${esc(t('wn.side.type'))} <span style="float:right">${esc(t('wn.side.head'))}</span></div>${typeLines}
+    <div class="jv-wn-side-lbl">${esc(t('wn.side.inst', { type: t(_TYPE_KEY[S.type]) }))}</div>${instLines}`;
+}
+
+function _renderPlots() {
+  const series = combinedSeries(_selRegions(), _fx);
+  if (!series) { clearPlots(); return; }
+  renderPlots(series, { type: S.type, inst: S.inst });
+}
 
 function _renderPeriod() {
   document.querySelectorAll('#jv-wn-period-tabs button[data-period]').forEach(b => {
     b.classList.toggle('active', b.dataset.period === S.period);
   });
-  const box = $('jv-wn-panels');
-  if (!box) return;
-  const weights = {};
-  S.regions.forEach(r => { const v = regionValueEur(r, _fx); if (isNum(v)) weights[r.loc] = v; });
-  box.innerHTML = periodPanels(S.held, S.geoList, S.period, weights).map(p => `<div class="kpi">
-    <div class="kpi-label">${esc(p.label)}</div>
-    <div class="kpi-value ${p.cls || 'neu'}" style="font-size:16px">${esc(p.value)}</div>
-    <div class="kpi-delta">${esc(p.sub || '')}</div>
-  </div>`).join('');
+  _renderSide();
 }
 
-// ── 4. plots (every region's own plan, added together in EUR) ────────────────────
-
-function _renderPlots() {
-  const series = combinedSeries(S.regions, _fx);
-  if (!series) { clearPlots(); return; }
-  renderPlots(series);
+function _select(change) {
+  Object.assign(S, change);
+  _renderSide();
+  _renderPlots();
 }
 
 // ── 5. details: one block per region, in that region's own currency ──────────────
@@ -272,6 +304,8 @@ export async function loadWhatINeed() {
     S.regions = buildRegionPlans(plans, calcs, pfs);
     S.held = heldInstruments(plans);
     S.geoList = allInstruments(geo);
+    if (S.region !== 'all' && !S.regions.some(r => r.loc === S.region)) S.region = 'all';
+    if (S.inst && !S.held.some(h => h.id === S.inst)) S.inst = null;
     if (!S.regions.length) throw new Error(t('wn.err.load', { message: '' }));
     if (noPlan) noPlan.hidden = true;
     if (content) content.hidden = false;
@@ -290,5 +324,30 @@ export function initWhatINeed() {
     if (!b || !S.regions.length) return;
     S.period = b.dataset.period;
     _renderPeriod();
+  });
+  // a plot in the row selects its investment type
+  const onPlot = e => {
+    const p = e.target.closest('.jv-wn-plot[data-type]');
+    if (!p || !S.regions.length || p.dataset.type === S.type) return;
+    _select({ type: p.dataset.type, inst: null });
+  };
+  $('jv-wn-plots')?.addEventListener('click', onPlot);
+  $('jv-wn-plots')?.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPlot(e); } });
+  // right side: region, investment type, instrument
+  $('jv-wn-side')?.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || !S.regions.length) return;
+    if (b.dataset.region) {
+      const inst = S.inst && S.held.some(h => h.id === S.inst && (b.dataset.region === 'all' || h.loc === b.dataset.region)) ? S.inst : null;
+      _select({ region: b.dataset.region, inst });
+    } else if (b.dataset.type) {
+      if (b.dataset.type !== S.type) _select({ type: b.dataset.type, inst: null });
+    } else if (b.dataset.inst) {
+      const h = S.held.find(x => x.id === b.dataset.inst);
+      if (!h) return;
+      if (S.inst === h.id) { _select({ inst: null }); return; }
+      // Portfolio / Investment show every holding; picking one opens its own type so its line can be drawn
+      _select({ inst: h.id, type: S.type === 'overall' || S.type === 'invest' ? h.bucket : S.type });
+    }
   });
 }
