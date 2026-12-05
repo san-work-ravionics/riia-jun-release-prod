@@ -9,7 +9,7 @@ a request is the ``mcp_calls`` log rows written by the MCP logger in its own ses
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import structlog
@@ -480,8 +480,26 @@ class JarvisPageService:
         except Exception:
             log.exception("jarvis.bucket_breakdown.portfolio_failed", location=location)
             return []
+        plot_start, plot_returns = self._plot_month_returns(instruments, pf.perf, location)
         return compute_bucket_breakdown(instruments, pf.perf, plan_inputs,
-                                        month_returns=self._bucket_month_returns(instruments, pf.perf, location))
+                                        month_returns=self._bucket_month_returns(instruments, pf.perf, location),
+                                        plot_returns=plot_returns, plot_start=plot_start)
+
+    def _plot_month_returns(self, instruments: list[Any], perf: Any, location: str):
+        """What I Need chart: each held instrument's month-end cumulative return over the LAST 12 MONTHS to the
+        latest close (not from the save date, so a recently saved portfolio still shows a year of months).
+        Returns ``(start, returns)``; ``(None, None)`` when unknown.  Never fails the page."""
+        if perf is None or perf.as_of is None or not instruments:
+            return None, None
+        start = perf.as_of - timedelta(days=365)
+        try:
+            from rita.services.portfolio_pnl_service import PortfolioPnlService
+            out = PortfolioPnlService(self._db).month_end_returns(
+                [i.instrument_id for i in instruments], start, perf.as_of)
+            return start, out
+        except Exception:
+            log.exception("jarvis.plot_month_returns_failed", location=location)
+            return None, None
 
     def _bucket_month_returns(self, instruments: list[Any], perf: Any, location: str):
         """Month-end cumulative returns per held instrument; the running month is pinned to the

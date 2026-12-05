@@ -24,7 +24,8 @@ from rita.schemas.jarvis import BucketBreakdownOut, BucketInstrumentOut, BucketM
 log = structlog.get_logger(__name__)
 
 AT_RISK_THRESHOLD = -0.02
-INDEX_INSTRUMENTS = {"NIFTY50", "BANKNIFTY", "NIFTYMIDCAP50", "FINNIFTY", "NIFTY_FIN_SERVICE"}
+INDEX_INSTRUMENTS = {"NIFTY", "NIFTY50", "BANKNIFTY", "NIFTYMIDCAP50", "FINNIFTY", "NIFTY_FIN_SERVICE",
+                     "DJI", "IXIC"}
 COMMODITY_INSTRUMENTS = {"GOLDM", "SILVERM", "GOLD", "SILVER", "CRUDEOIL", "NATURALGAS"}
 ALT_INSTRUMENTS = {"BITCOIN", "ETH", "REIT"}
 TRACKED = ("tracking", "reselect_proposed", "back_to_plan")
@@ -66,9 +67,13 @@ def _monthly_rows(insts: list[Any], series: dict[str, dict[date, float]], rate: 
 
 def compute_bucket_breakdown(instruments: list[Any], perf: Any, plan_inputs: Any,
                              today: date | None = None,
-                             month_returns: dict[str, dict[date, float]] | None = None) -> list[BucketBreakdownOut]:
+                             month_returns: dict[str, dict[date, float]] | None = None,
+                             plot_returns: dict[str, dict[date, float]] | None = None,
+                             plot_start: date | None = None) -> list[BucketBreakdownOut]:
     """``instruments``: items with ``instrument_id``, ``allocation_pct`` and ``ret`` (return over the
-    period).  ``perf``: anything with ``year_start`` and ``as_of`` (or None → calendar year to today)."""
+    period).  ``perf``: anything with ``year_start`` and ``as_of`` (or None → calendar year to today).
+    ``plot_returns`` / ``plot_start``: month-end cumulative returns over the What I Need chart window (the last
+    12 months, independent of the save date); each instrument's ``monthly`` rows come from these."""
     # The target must cover the SAME period as the actual returns (the later of 1 Jan and the
     # portfolio's save date, to the latest close) — not 1 Jan to today.
     if perf is not None and perf.year_start is not None and perf.as_of is not None:
@@ -95,7 +100,12 @@ def compute_bucket_breakdown(instruments: list[Any], perf: Any, plan_inputs: Any
             continue
         insts = bucket_map.get(key, [])
         inst_outs = [
-            BucketInstrumentOut(instrument_id=i.instrument_id, allocation_pct=i.allocation_pct, ytd_return=i.ret)
+            BucketInstrumentOut(
+                instrument_id=i.instrument_id, allocation_pct=i.allocation_pct, ytd_return=i.ret,
+                # one instrument alone: weight 1, so a row without an allocation still has its actual
+                monthly=(_monthly_rows([_Held(i.instrument_id, 1.0, i.ret)], plot_returns, rate, plot_start)
+                         if plot_returns and plot_start else []),
+            )
             for i in insts
         ]
         total_w = sum(i.allocation_pct for i in insts if i.allocation_pct is not None and i.ret is not None)

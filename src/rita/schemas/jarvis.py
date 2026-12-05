@@ -706,13 +706,6 @@ from pydantic.alias_generators import to_camel  # noqa: E402
 _CAMEL = ConfigDict(alias_generator=to_camel, populate_by_name=True, from_attributes=True)
 
 
-class BucketInstrumentOut(BaseModel):
-    model_config = _CAMEL
-    instrument_id: str
-    allocation_pct: float | None = None
-    ytd_return: float | None = None
-
-
 class BucketMonthOut(BaseModel):
     """F45 Phase B: one calendar month of a bucket — cumulative target vs cumulative actual."""
     model_config = _CAMEL
@@ -720,6 +713,16 @@ class BucketMonthOut(BaseModel):
     target: float                    # cumulative, pro-rated annual rate
     actual: float | None = None      # cumulative weighted return; None = no price data that month
     at_risk: bool | None = None
+
+
+class BucketInstrumentOut(BaseModel):
+    model_config = _CAMEL
+    instrument_id: str
+    allocation_pct: float | None = None
+    ytd_return: float | None = None
+    # What I Need chart: the instrument's own month-end rows over the LAST 12 MONTHS — its cumulative return vs
+    # the bucket's rate pro-rated from the window start (not from the save date)
+    monthly: list[BucketMonthOut] = []
 
 
 class BucketBreakdownOut(BaseModel):

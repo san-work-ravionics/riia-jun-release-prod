@@ -7,7 +7,7 @@
 // ensureDevToken(true) → one retry). The only window binding is closeChartModal (modal markup).
 import { ensureDevToken } from '../shared/dev-auth.js';
 import { closeChartModal } from '../rita/chart-modal.js';
-import { t } from './copy.js?v=23';
+import { t } from './copy.js?v=26';
 import { loadAlgos, initAlgos } from './algos.js?v=1';
 import {
   warmup, openSession, sendMessage, loadState, initChat, renderHistory, renderChips, appendBubble,
@@ -21,7 +21,7 @@ import {
 import { loadInstrument, renderInstrument, renderInstrumentError, initInstrument, clearInstrument } from './instrument.js?v=6';
 import { rowCells, fillRowCells } from './instrument-rows.js?v=1';
 import { renderConcepts, initConcepts } from './concepts.js?v=8';
-import { loadWhatINeed, initWhatINeed } from './what-i-need.js?v=12';
+import { loadWhatINeed, initWhatINeed } from './what-i-need.js?v=15';
 import {
   LOCS, loadGeography, locCurrency, loadEurRates, renderTotalPanel,
   renderColumn, renderUniverse, initGeoTable,
