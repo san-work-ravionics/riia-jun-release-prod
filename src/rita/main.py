@@ -54,6 +54,7 @@ from rita.api.v1.system.mcp_calls import router as mcp_calls_router
 from rita.api.v1.system.hedge_plan_history import router as hedge_plan_history_router
 from rita.interfaces.mcp_http_app import mcp_endpoint, mcp_http_app
 from rita.api.v1.system.client_errors import router as client_errors_router
+from rita.api.experience.ops_diagnostics import router as ops_diagnostics_router
 from rita.api.v1.workflow.train import router as train_router
 from rita.api.v1.workflow.backtest import router as backtest_router
 from rita.api.v1.workflow.evaluate import router as evaluate_router
@@ -445,6 +446,7 @@ app.include_router(fno_experiment_fetch_router, dependencies=[Depends(get_curren
 app.include_router(dashboard_router)
 app.include_router(fno_router)
 app.include_router(ops_router)
+app.include_router(ops_diagnostics_router)  # Ops error log + Trade Analysis diagnostics (can_access_ops)
 app.include_router(rita_experience_router)
 app.include_router(pipeline_wizard_router)
 app.include_router(ds_router)

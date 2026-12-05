@@ -24,6 +24,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from rita.middleware import trace_id_var
 from rita.repositories.base import RepositoryValidationError
+from rita.services.error_events import record_exception
 
 log = structlog.get_logger()
 
@@ -69,9 +70,20 @@ async def repository_validation_handler(request: Request, exc: RepositoryValidat
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    log.error("unhandled_exception", exc_info=exc, trace_id=_tid())
+    # This handler runs in Starlette's outermost ServerErrorMiddleware, after TraceIDMiddleware
+    # has reset its ContextVar, so the trace id comes from request.state.
+    tid = _tid() or getattr(request.state, "trace_id", "") or ""
+    # Kept in app_error_events so the Ops dashboard can show it by the page's "ref". Recorded
+    # before logging, and the log call is guarded, so neither can stop the JSON 500 below.
+    query = request.url.query
+    record_exception(exc, tid, request.method, request.url.path + (f"?{query}" if query else ""))
+    try:
+        log.error("unhandled_exception", exc_info=exc, trace_id=tid, path=request.url.path,
+                  error_type=type(exc).__name__)
+    except Exception:  # noqa: BLE001
+        pass
     return JSONResponse(
         status_code=500,
-        content={"detail": "Internal server error", "trace_id": _tid()},
-        headers=_headers(),
+        content={"detail": "Internal server error", "trace_id": tid},
+        headers={"X-Request-ID": tid} if tid else {},
     )

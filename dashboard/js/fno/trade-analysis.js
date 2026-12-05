@@ -8,7 +8,7 @@ import { api } from './api.js';
 import { setEl } from '../shared/utils.js';
 import { fmtPnl, pnlClass } from './utils.js';
 import { loadImportPanel } from './trade-import.js';
-import { loadAnalyticsPanels } from './trade-analytics.js';
+import { loadAnalyticsPanels, errorWithRef } from './trade-analytics.js';
 
 const _PATH = '/api/v1/experience/fno/trade-analysis/live';
 const _MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -134,28 +134,43 @@ function _render(data) {
 }
 
 function _renderFailure(text) {
-  _render({ available: false, message: text, history_note: '', kpis: null });
+  _render({ available: false, reason: 'load_failed', message: text, history_note: '', kpis: null });
 }
 
 // Live Kite feed: one request at a time. Opening the Live Kite tab, Refresh and the filters all
 // load it; while it runs the feed title says so (the first call of the day can take ~30 s).
 let _liveInFlight = null;
 
-function _loadLive() {
+let _liveOpenWhenDone = false;
+
+function _loadLive(openWhenDone = false) {
+  if (openWhenDone) _liveOpenWhenDone = true;
   if (_liveInFlight) return _liveInFlight;
   const state = document.getElementById('ta-live-state');
-  if (state) { state.textContent = '— loading live Kite data…'; state.style.color = ''; }
+  const t0 = Date.now();
+  const tick = () => {
+    if (state) { state.textContent = `— loading live Kite data… ${Math.round((Date.now() - t0) / 1000)} s`; state.style.color = ''; }
+  };
+  tick();
+  const timer = setInterval(tick, 1000);
   _liveInFlight = (async () => {
     try {
       const qs = new URLSearchParams({ underlying: _und, include_closed: String(_includeClosed) });
       if (_month) qs.set('expiry_month', _month);
       const data = await api(`${_PATH}?${qs.toString()}`);
-      if (!data) { _renderFailure('Trade Analysis could not be loaded.'); return; }
+      clearInterval(timer);
+      if (!data) { _renderFailure('Trade Analysis could not be loaded: no data returned.'); return; }
       _render(data);
     } catch (e) {
-      _renderFailure('Trade Analysis could not be loaded.');
+      clearInterval(timer);
+      _renderFailure('Live Kite feed could not be loaded: ' + errorWithRef(e));
     } finally {
+      clearInterval(timer);
       _liveInFlight = null;
+      // Opened from the Live Kite tab: show the section (feed, or the reason it is not connected).
+      const live = document.getElementById('ta-live-details');
+      if (_liveOpenWhenDone && live) live.open = true;
+      _liveOpenWhenDone = false;
     }
   })();
   return _liveInFlight;
@@ -208,7 +223,7 @@ export function taSwitchTab(tab) {
   // Charts drawn while their tab was hidden need a resize once visible.
   window.dispatchEvent(new Event('resize'));
   // Opening Live Kite fetches today's feed (shares a request already running).
-  if (active === 'live') _loadLive();
+  if (active === 'live') _loadLive(true);
 }
 
 export function taInitTabs() {

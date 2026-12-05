@@ -932,6 +932,18 @@ body{background:var(--bg);color:var(--text);font-family:var(--fd);font-size:13px
     </div>
 
     <div class="card" style="margin-top:14px">
+      <div class="c-ey"><div class="ey-d" style="background:var(--data)"></div>Error Log &amp; Diagnostics</div>
+      <div class="kpi-sub" style="margin-bottom:8px">Server errors (HTTP 500) and browser errors from all pages. A page shows "(ref abcd1234)" on a server error: search that ref to see its traceback.</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+        <input id="obs-err-ref" placeholder="ref (first 8 chars)" style="font-family:var(--fm);font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:5px;width:170px" onkeydown="if(event.key==='Enter')loadErrorLog()">
+        <button class="btn-sm" onclick="loadErrorLog()">&#8635; Search / refresh</button>
+        <button id="obs-diag-ta-btn" class="btn-sm" style="margin-left:auto" onclick="runTradeAnalysisCheck()">Run Trade Analysis check</button>
+      </div>
+      <div class="tbl-wrap" id="obs-diag" style="margin-bottom:10px"></div>
+      <div class="tbl-wrap" id="obs-errors"><div class="loading">Loading…</div></div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
       <div class="c-ey"><div class="ey-d" style="background:var(--data)"></div>Endpoint Availability (rolling window)</div>
       <div id="source-availability-chart"><div class="loading">Loading…</div></div>
     </div>

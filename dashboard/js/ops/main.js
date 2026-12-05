@@ -4,6 +4,7 @@ import { loadOverview } from './overview.js';
 import { loadMonitoring } from './monitoring.js';
 import { loadDeploy } from './deploy.js';
 import { loadObservability } from './observability.js';
+import { loadErrorLog, runTradeAnalysisCheck } from './diagnostics.js';
 import { loadArchitecture, selectArchContainer } from './architecture.js';
 import { loadChat } from './chat.js';
 import { loadDailyOps, triggerSnapshot, loadInstruments, toggleInstrument, saveInstruments, searchInstrument, onboardInstrument } from './daily-ops.js';
@@ -26,7 +27,7 @@ sectionLoaders['overview']             = loadOverview;
 sectionLoaders['monitoring']           = loadMonitoring;
 sectionLoaders['test']                 = loadTestResults;
 sectionLoaders['deploy']               = loadDeploy;
-sectionLoaders['observability']        = loadObservability;
+sectionLoaders['observability']        = () => { loadErrorLog(); return loadObservability(); };
 sectionLoaders['chat']                 = loadChat;
 sectionLoaders['risk']                 = () => { loadRisk(); loadDailyOps(); loadInstruments(); };
 sectionLoaders['users']                = loadUsers;
@@ -36,6 +37,8 @@ sectionLoaders['architecture']         = loadArchitecture;
 
 // ── Window bindings for inline onclick= attributes ────────────────────────────
 window.nav                    = nav;
+window.loadErrorLog           = loadErrorLog;            // Observability → Error log
+window.runTradeAnalysisCheck  = runTradeAnalysisCheck;   // Observability → Trade Analysis diagnostics
 window.refreshTestResults     = loadTestResults;
 window.triggerSnapshot        = triggerSnapshot;
 window.loadChat               = loadChat;

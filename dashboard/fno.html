@@ -17,6 +17,7 @@
           url: location.pathname }) }).catch(function () {});
     } catch (e) {}
   }
+  window.ritaReportError = function (msg, stack) { report(msg, null, null, null, stack); };
   window.addEventListener('error', function (e) {
     report(e.message || (e.target && e.target.src ? 'resource failed: ' + e.target.src : 'error'),
       e.filename, e.lineno, e.colno, e.error && e.error.stack);

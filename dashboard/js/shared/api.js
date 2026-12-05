@@ -6,9 +6,27 @@ import { ensureDevToken } from './dev-auth.js';
 
 export const apiBase = () => (window.RITA_API_BASE || '').replace(/\/$/, '');
 
+// Each api() call sends its own X-Request-ID. A thrown Error carries `status` and `traceId`
+// (message unchanged); a page can show "(ref <first 8 chars>)" and the Ops dashboard
+// (Observability → Error log) finds the server traceback by that ref.
+function _newRequestId() {
+  try { const c = globalThis.crypto; if (c && c.randomUUID) return c.randomUUID(); } catch (e) { /* fall through */ }
+  return 'r' + Date.now().toString(16) + Math.random().toString(16).slice(2, 10);
+}
+
+function _httpError(r, err, requestId) {
+  const hdr = r.headers && typeof r.headers.get === 'function' ? r.headers.get('X-Request-ID') : null;
+  const traceId = (err && err.trace_id) || hdr || requestId;
+  const e = new Error(_detailText(err && err.detail, r.statusText));
+  e.status = r.status;
+  e.traceId = traceId;
+  return e;
+}
+
 export async function api(path, method = 'GET', body = null, _retried = false) {
   const token = sessionStorage.getItem('auth_token');
-  const opts = { method, headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': `Bearer ${token}` } : {}) } };
+  const requestId = _newRequestId();
+  const opts = { method, headers: { 'Content-Type': 'application/json', 'X-Request-ID': requestId, ...(token ? { 'Authorization': `Bearer ${token}` } : {}) } };
   if (body) opts.body = JSON.stringify(body);
   const r = await fetch(apiBase() + path, opts);
   if (!r.ok) {
@@ -25,7 +43,7 @@ export async function api(path, method = 'GET', body = null, _retried = false) {
       throw new Error('Session expired — please log in again');
     }
     const err = await r.json().catch(() => ({ detail: r.statusText }));
-    throw new Error(_detailText(err.detail, r.statusText));
+    throw _httpError(r, err, requestId);
   }
   return r.json();
 }

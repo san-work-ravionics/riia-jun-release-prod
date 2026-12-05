@@ -2,6 +2,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 import structlog
 from rita.logging_config import log_event
+from rita.services.error_events import record_error
 
 router = APIRouter(prefix="/api/v1", tags=["system"])
 log = structlog.get_logger(__name__)
@@ -27,3 +28,8 @@ async def ingest_client_error(payload: ClientErrorPayload):
               stack=(payload.stack or "")[:2000] or None,
               url=payload.url,
               trace_id=payload.trace_id)
+    where = payload.source or payload.url
+    if payload.lineno:
+        where = f"{where}:{payload.lineno}"
+    record_error("client", payload.trace_id, None, (payload.url or "")[:500] or None,
+                 "client.error", payload.message, f"{where}\n{payload.stack or ''}".strip())

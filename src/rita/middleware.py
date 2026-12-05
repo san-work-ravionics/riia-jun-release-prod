@@ -44,6 +44,7 @@ class TraceIDMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next) -> Response:
         trace_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         token = trace_id_var.set(trace_id)
+        request.state.trace_id = trace_id  # read by the global 500 handler (runs outside this middleware)
         structlog.contextvars.bind_contextvars(trace_id=trace_id)
         response = None
         try:

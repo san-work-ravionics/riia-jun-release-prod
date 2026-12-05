@@ -173,11 +173,36 @@ const _PANEL_EXTRA = {
   suggestions: ['ta-an-sg-summary', 'ta-an-sg-obs', 'ta-an-sg-counts', 'ta-an-sg-grid'],
 };
 
+// Error text plus, for a server error, "HTTP 500 (ref abcd1234)" — search the ref in Ops → Error log.
+export function errorWithRef(e) {
+  const msg = (e && e.message) || 'request failed';
+  return e && e.status >= 500 && e.traceId ? msg + ' — HTTP ' + e.status + ' (ref ' + String(e.traceId).slice(0, 8) + ')' : msg;
+}
+
+// Why a panel failed, for the panel text: the server error with its ref (Ops → Error log),
+// or a display error, which is also reported to the server (Error log, kind "client").
+function _failText(why) {
+  return `— could not be loaded${why ? ': ' + _esc(why) : ''}`;
+}
+
+function _failWhy(res, renderErr, key) {
+  if (res && res.status === 'rejected') return errorWithRef(res.reason);
+  if (renderErr && renderErr.message !== 'no data') {
+    const report = globalThis.ritaReportError;
+    if (typeof report === 'function') report('Trade Analysis ' + key + ' render: ' + renderErr.message, renderErr.stack);
+    return 'display error: ' + renderErr.message;
+  }
+  return 'no data returned';
+}
+
+const _failReason = {};   // key -> why the last load of that panel failed (shown in the panel)
+
 function _fail(key) {
+  const why = _failReason[key];
   (_PANEL_CHARTS[key] || []).forEach(id => _chart(id, null));
   (_PANEL_EXTRA[key] || []).forEach(id => setEl(id, ''));
   setEl(`ta-an-${key}-headline`, '');
-  setEl(`ta-an-${key}-body`, '<div class="kpi-sub">— could not be loaded</div>');
+  setEl(`ta-an-${key}-body`, `<div class="kpi-sub" style="color:#dc2626">${_failText(why)}</div>`);
   setEl(`ta-an-${key}-def`, '');
 }
 
@@ -1188,6 +1213,7 @@ export async function loadAnalyticsPanels() {
     if (key in _cache) _cache[key] = results[i].status === 'fulfilled' && results[i].value ? results[i].value : null;
   });
   let ok = 0;
+  const failures = [];
   results.forEach((res, i) => {
     const key = keys[i];
     try {
@@ -1201,12 +1227,16 @@ export async function loadAnalyticsPanels() {
       if (from && !_from && data.filter && data.filter.date_from) from.value = data.filter.date_from;
     } catch (e) {
       if (key in _cache) _cache[key] = null;   // a failed panel must not feed the joined views
-      if (key === 'foundation') setEl('ta-an-recon', '— could not be loaded');
+      const why = _failWhy(res, e, key);
+      failures.push(key + ': ' + why);
+      _failReason[key] = why;
+      if (key === 'foundation') setEl('ta-an-recon', _failText(why));
       else _fail(key);
     }
   });
   try { _renderBehaviourDetails(); } catch (e) { setEl('ta-an-detail-a', '— could not be loaded'); setEl('ta-an-detail-b', '— could not be loaded'); }
-  setEl('ta-an-status', ok === keys.length ? '' : `${_num(keys.length - ok)} of ${_num(keys.length)} analytics panels could not be loaded`);
+  setEl('ta-an-status', ok === keys.length ? ''
+    : `${_num(keys.length - ok)} of ${_num(keys.length)} analytics panels could not be loaded — ${_esc(failures.join(' · '))}`);
 }
 
 
