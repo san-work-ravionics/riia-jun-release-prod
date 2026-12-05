@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import gzip
 import os
+import pickle
 import shutil
 import sqlite3
 import tempfile
@@ -25,6 +26,76 @@ _SEED_PATHS = [
     Path("/app/data/input/NIFTY/nse_option_bhav.db.gz"),
     Path(os.environ.get("RITA_INPUT_DIR", "data/input")) / "NIFTY" / "nse_option_bhav.db.gz",
 ]
+
+
+# ── Saved nearest-expiry lookup (rita_output/cache) ─────────────────────────────
+_CACHE_VERSION = 1
+
+
+def _cache_file() -> Path | None:
+    try:
+        from rita.config import get_settings  # noqa: PLC0415
+
+        return Path(get_settings().data.output_dir) / "cache" / "bhav_nearest_expiry.pkl"
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _load_saved_cache(key: tuple) -> dict | None:
+    path = _cache_file()
+    if path is None or not path.exists():
+        return None
+    t0 = time.time()
+    try:
+        with path.open("rb") as f:
+            saved = pickle.load(f)  # our own file, written by _save_cache below
+        if saved.get("key") != key:
+            log.info("bhav_cache.saved_stale", saved_key=str(saved.get("key")), key=str(key))
+            return None
+        lookup = saved["lookup"]
+        log.info("bhav_cache_loaded", source="file", entries=len(lookup), seconds=round(time.time() - t0, 1))
+        return lookup
+    except Exception as exc:  # noqa: BLE001 - a bad file is rebuilt
+        log.warning("bhav_cache.load_failed", error_type=type(exc).__name__)
+        return None
+
+
+def _save_cache(key: tuple, lookup: dict) -> None:
+    path = _cache_file()
+    if path is None:
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".pkl.tmp")
+        with tmp.open("wb") as f:
+            pickle.dump({"key": key, "lookup": lookup}, f, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, path)
+        log.info("bhav_cache_saved", entries=len(lookup), path=str(path))
+    except Exception as exc:  # noqa: BLE001 - saving is an optimisation only
+        log.warning("bhav_cache.save_failed", error_type=type(exc).__name__)
+
+
+def warm_option_price_cache(delay_seconds: float = 30.0) -> threading.Thread:
+    """Load (or build and save) the lookup in a background thread; returns at once."""
+
+    def _job() -> None:
+        time.sleep(delay_seconds)  # let start-up finish first
+        try:
+            from rita.database import SessionLocal  # noqa: PLC0415
+
+            db = SessionLocal()
+            try:
+                t0 = time.time()
+                n = len(NseOptionBhavRepository(db).get_option_prices())
+                log.info("bhav_cache.warm_done", entries=n, seconds=round(time.time() - t0, 1))
+            finally:
+                db.close()
+        except Exception as exc:  # noqa: BLE001 - never fails the app
+            log.warning("bhav_cache.warm_failed", error_type=type(exc).__name__)
+
+    t = threading.Thread(target=_job, name="bhav-cache-warm", daemon=True)
+    t.start()
+    return t
 
 
 def _ensure_decompressed_db() -> str | None:
@@ -186,12 +257,28 @@ class NseOptionBhavRepository:
         self._db = db
 
     def get_option_prices(self) -> dict[tuple[str, int, str], dict]:
-        """Return cached lookup dict, building it on first call."""
+        """Return the nearest-expiry lookup: in memory, else from the saved file, else built.
+
+        Building it scans the whole table (~2.3M rows; minutes on a t3.micro), so the result is
+        saved under rita_output (survives deploys) and reused while the table is unchanged
+        (same row count and latest date). Warmed in the background at start-up.
+        """
         global _price_cache
         with _cache_lock:
             if _price_cache is None:
-                _price_cache = _build_cache(self._db)
+                key = self._cache_key()
+                _price_cache = _load_saved_cache(key)
+                if _price_cache is None:
+                    _price_cache = _build_cache(self._db)
+                    if _price_cache:
+                        _save_cache(key, _price_cache)
             return _price_cache
+
+    def _cache_key(self) -> tuple[int, str | None, int]:
+        count, max_date = self._db.query(
+            func.count(NseOptionBhavModel.id), func.max(NseOptionBhavModel.date)
+        ).one()
+        return (int(count or 0), str(max_date) if max_date else None, _CACHE_VERSION)
 
     def count(self) -> int:
         return self._db.query(func.count(NseOptionBhavModel.id)).scalar() or 0

@@ -372,6 +372,17 @@ async def lifespan(app: FastAPI):
     except Exception as _exc:
         log.warning("goal_selection.warm_start_failed", error=type(_exc).__name__)
 
+    # ── Experiment page: option price lookup loaded (or built + saved) in the background ──
+    try:
+        import os as _os  # noqa: PLC0415
+
+        from rita.repositories.nse_option_bhav import warm_option_price_cache  # noqa: PLC0415
+
+        if _os.environ.get("RITA_ENV") == "production":
+            warm_option_price_cache()
+    except Exception as _exc:
+        log.warning("bhav_cache.warm_start_failed", error=type(_exc).__name__)
+
     # ── F44 P1: MCP streamable HTTP session manager (/mcp) runs with the app ──
     async with mcp_http_app.lifespan():
         yield
