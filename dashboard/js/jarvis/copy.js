@@ -467,6 +467,7 @@ export const COPY = {
   'wn.det.plan': 'Plan by region',
   'wn.det.types': 'Investment types · target and actual since the portfolio was saved',
   'wn.det.months': 'Month by month · actual / target, cumulative since the portfolio was saved',
+  'wn.det.to_date': 'to {day}',
   'wn.det.col.region': 'Region',
   'wn.det.col.type': 'Investment type',
   'wn.det.col.saved': 'Plan saved',

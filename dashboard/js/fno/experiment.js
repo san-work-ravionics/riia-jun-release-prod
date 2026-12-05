@@ -109,14 +109,43 @@ function _renderTable(entries, filter) {
     if (!byYear.has(y)) byYear.set(y, []);
     byYear.get(y).push(e);
   });
-  tbody.innerHTML = [...byYear.entries()].map(([year, rows]) => _yearRow(year, rows) + rows.map(_entryRow).join('')).join('');
+  tbody.innerHTML = [...byYear.entries()]
+    .map(([year, rows]) => _yearRow(year, rows) + rows.map(e => _entryRow(e, year)).join('')).join('');
+  _bindYearToggle(tbody);
+}
+
+// Years start collapsed; a click on a year row shows / hides its days.  Open years are remembered across
+// re-renders (tab switch, re-run).
+const _openYears = new Set();
+
+function _bindYearToggle(tbody) {
+  if (tbody.dataset.yearToggle) return;
+  tbody.dataset.yearToggle = '1';
+  const toggle = row => {
+    const year = row.dataset.year;
+    const open = !_openYears.has(year);
+    if (open) _openYears.add(year); else _openYears.delete(year);
+    row.setAttribute('aria-expanded', String(open));
+    row.querySelector('.exp-year-caret').textContent = open ? '▾' : '▸';
+    tbody.querySelectorAll(`tr[data-year-of="${year}"]`).forEach(tr => { tr.hidden = !open; });
+  };
+  tbody.addEventListener('click', e => {
+    const row = e.target.closest('tr.exp-year-row');
+    if (row) toggle(row);
+  });
+  tbody.addEventListener('keydown', e => {
+    const row = e.target.closest('tr.exp-year-row');
+    if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(row); }
+  });
 }
 
 function _yearRow(year, rows) {
   const pnl = rows.reduce((s, e) => s + (e.day_pnl || 0), 0);
   const wins = rows.filter(e => e.day_pnl > 0).length;
-  return `<tr class="exp-year-row">
+  const open = _openYears.has(year);
+  return `<tr class="exp-year-row" data-year="${year}" role="button" tabindex="0" aria-expanded="${open}" style="cursor:pointer">
     <td colspan="17" style="padding:8px;background:var(--surface2,rgba(0,0,0,.04));border-top:2px solid rgba(0,0,0,.08);font-family:var(--fm);font-size:12px">
+      <span class="exp-year-caret" style="display:inline-block;width:14px;color:var(--t3)">${open ? '▾' : '▸'}</span>
       <b style="font-size:13px">${year}</b>
       <span style="color:var(--t3);margin-left:12px">${rows.length} trades · ${wins}W / ${rows.length - wins}L</span>
       <span style="margin-left:12px;font-weight:600;color:${_pnlColor(pnl)}">${pnl >= 0 ? '+' : '-'}${_fmtRs(pnl)}</span>
@@ -124,9 +153,9 @@ function _yearRow(year, rows) {
   </tr>`;
 }
 
-function _entryRow(e) {
+function _entryRow(e, year) {
   return `
-    <tr>
+    <tr data-year-of="${year}"${_openYears.has(year) ? '' : ' hidden'}>
       <td>${e.date}</td>
       <td>${_fmtNum(e.nifty_open)}</td>
       <td>${e.call_strike} <span style="color:var(--t3)">@${e.call_premium}</span></td>

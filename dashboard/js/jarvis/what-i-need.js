@@ -10,13 +10,13 @@
 // Data shaping is in wn-model.js, the chart in wn-plots.js.
 import { api } from '../shared/api.js';
 import { loadGeography, loadEurRates, toEur, allInstruments } from './regions.js?v=5';
-import { t } from './copy.js?v=27';
+import { t } from './copy.js?v=28';
 import { fmtMoney, fmtRate, fmtDate, fmtNum, isNum, locationName } from './format.js?v=3';
 import { esc } from './esc.js?v=3';
 import { loadPortfolio } from './portfolio.js?v=5';
 import {
-  LOC_KEYS, buildRegionPlans, heldInstruments, regionModel, monthlyPlot, commentaryText,
-} from './wn-model.js?v=5';
+  LOC_KEYS, buildRegionPlans, heldInstruments, regionModel, monthlyPlot, regionMonthly, commentaryText,
+} from './wn-model.js?v=6';
 import { renderPlots, clearPlots } from './wn-plots.js?v=6';
 
 let _seq = 0;
@@ -107,12 +107,14 @@ function _select(change) {
 }
 
 // ── 4. details: two tables, all regions, each region in its own currency ─────────
-//   1. Plan by region — one row per region
-//   2. Investment types — one row per region × type: plan amounts and progress since the portfolio save, then
-//      one column per month: actual / target (cumulative since the save)
+//   1. Plan by region — one row per region (region on the left), the plan figures, then one column per month
+//      ("Nov 2026"): the region's actual / target, cumulative since the save (wn-model.js regionMonthly).
+//      A single header row; what actual / target means is a note under the table.
+//   2. Investment types — one row per region × type: plan amounts and progress since the portfolio save
 
 const _BUCKETS = ['idx', 'eq', 'com', 'alt'];
 const _dash = '—';
+const _MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const _rate = v => (isNum(v) ? fmtRate(v) : _dash);
 const _money = (v, ccy) => (isNum(v) ? fmtMoney(v, ccy) : _dash);
 const _signCls = v => (!isNum(v) ? '' : v < 0 ? 'neg' : v > 0 ? 'pos' : '');
@@ -123,9 +125,19 @@ function _statusHtml(atRisk) {
   return `<span class="jv-muted">${esc(t('wn.bucket.no_data'))}</span>`;
 }
 
-const _regionCell = (rp, n) => `<td rowspan="${n}" class="jv-wn-det-region"><b>${esc(locationName(rp.loc))}</b> <span class="jv-muted">${esc(rp.ccy)}</span></td>`;
+const _regionName = rp => `<b>${esc(locationName(rp.loc))}</b> <span class="jv-muted">${esc(rp.ccy)}</span>`;
+
+// "2026-11-30" -> "Nov 2026"; a month end that is not the calendar month end (the running month) -> "Dec 2026 (to 4 Dec)"
+function _monthLabel(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const name = `${_MONTHS[m - 1]} ${y}`;
+  return d === last ? name : `${name} (${t('wn.det.to_date', { day: `${d} ${_MONTHS[m - 1]}` })})`;
+}
 
 function _planTable() {
+  const monthly = new Map(S.regions.map(rp => [rp.loc, regionMonthly(rp.breakdowns)]));
+  const months = [...new Set([...monthly.values()].flatMap(m => [...m.keys()]))].sort();
   const rows = S.regions.map(rp => {
     const inp = rp.plan.inputs;
     const r = rp.base.result;
@@ -135,33 +147,30 @@ function _planTable() {
     const planned = nowPoint ? nowPoint.portfolio : null;
     const actual = rp.pf && rp.pf.perf && rp.pf.perf.money ? rp.pf.perf.money.value_now : null;
     const gap = isNum(actual) && isNum(planned) ? actual - planned : null;
-    return `<tr>${_regionCell(rp, 1)}
+    const monthCells = months.map(mo => {
+      const m = monthly.get(rp.loc).get(mo);
+      if (!m) return `<td class="num">${_dash}</td>`;
+      const cls = m.atRisk === true ? 'neg' : m.atRisk === false ? 'pos' : '';
+      return `<td class="num"><span class="${cls}">${_rate(m.actual)}</span><span class="jv-muted"> / ${_rate(m.target)}</span></td>`;
+    }).join('');
+    return `<tr>
+      <td class="jv-wn-det-region">${_regionName(rp)}</td>
       <td class="num">${_money(r && r.atRet && r.atRet.monthly, ccy)}</td>
       <td class="num">${_money(rp.base.waterfall && rp.base.waterfall.portfolioValue, ccy)}</td>
-      <td class="num">${_money(planned, ccy)}</td>
-      <td class="num">${_money(actual, ccy)}</td>
       <td class="num ${_signCls(gap)}">${_money(gap, ccy)}</td>
-      <td>${rp.plan.updatedAt ? esc(fmtDate(rp.plan.updatedAt)) : _dash} <a href="investgame-app.html">${esc(t('wn.trk.edit'))}</a></td>
+      <td class="nowrap">${rp.plan.updatedAt ? esc(fmtDate(rp.plan.updatedAt)) : _dash} · <a href="investgame-app.html">${esc(t('wn.trk.edit'))}</a></td>
+      ${monthCells}
     </tr>`;
   }).join('');
-  return `<table class="jv-table jv-table-sm"><thead><tr>
-      <th>${esc(t('wn.det.col.region'))}</th><th class="num">${esc(t('wn.trk.kpi.need'))}</th>
-      <th class="num">${esc(t('wn.trk.kpi.port_ret'))}</th><th class="num">${esc(t('wn.trk.kpi.planned'))}</th>
-      <th class="num">${esc(t('wn.trk.kpi.actual'))}</th><th class="num">${esc(t('wn.trk.kpi.track_gap'))}</th>
-      <th>${esc(t('wn.det.col.saved'))}</th>
-    </tr></thead><tbody>${rows}</tbody></table>`;
-}
-
-// one month cell: actual (green on pace / red at risk) / target, both cumulative since the save
-function _monthCell(m) {
-  if (!m) return `<td class="num">${_dash}</td>`;
-  const cls = m.atRisk === true ? 'neg' : m.atRisk === false ? 'pos' : '';
-  return `<td class="num"><span class="${cls}">${_rate(m.actual)}</span> <span class="jv-muted">/ ${_rate(m.target)}</span></td>`;
+  const head = [
+    ['wn.det.col.region', ''], ['wn.trk.kpi.need', 'num'], ['wn.trk.kpi.port_ret', 'num'],
+    ['wn.trk.kpi.track_gap', 'num'], ['wn.det.col.saved', ''],
+  ].map(([k, cls]) => `<th${cls ? ` class="${cls}"` : ''}>${esc(t(k))}</th>`).join('')
+    + months.map(mo => `<th class="num jv-wn-month-th">${esc(_monthLabel(mo))}</th>`).join('');
+  return `<table class="jv-table jv-table-sm"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function _typesTable() {
-  // months: the union of every region × type's month ends (ISO dates sort as text)
-  const months = [...new Set(S.regions.flatMap(rp => rp.breakdowns.flatMap(b => (b.monthly || []).map(m => m.month))))].sort();
   const rows = S.regions.map(rp => {
     const inp = rp.plan.inputs;
     const ccy = rp.ccy;
@@ -171,8 +180,7 @@ function _typesTable() {
       const b = bd.get(key);
       const insts = b ? (b.instruments || []).map(i => `<span class="mono">${esc(i.instrumentId)}</span>`
         + (isNum(i.allocationPct) ? ` <span class="jv-muted">${fmtNum(i.allocationPct, 0)}%</span>` : '')).join(', ') : '';
-      const byMonth = new Map(((b && b.monthly) || []).map(m => [m.month, m]));
-      return `<tr${n === 0 ? ' class="jv-wn-det-first"' : ''}>${n === 0 ? _regionCell(rp, _BUCKETS.length) : ''}
+      return `<tr${n === 0 ? ' class="jv-wn-det-first"' : ''}>${n === 0 ? `<td rowspan="${_BUCKETS.length}" class="jv-wn-det-region">${_regionName(rp)}</td>` : ''}
         <td>${esc(t(`wn.label.${key}`))}</td>
         <td class="num">${isNum(inp[key + 'Monthly']) ? fmtMoney(inp[key + 'Monthly'], ccy) + '/mo' : _dash}</td>
         <td class="num">${_rate(inp[key + 'Rate'])}</td>
@@ -182,28 +190,25 @@ function _typesTable() {
         <td class="num ${_signCls(b && b.gap)}">${_rate(b && b.gap)}</td>
         <td>${b ? _statusHtml(b.atRisk) : _dash}</td>
         <td>${insts || _dash}</td>
-        ${months.map(mo => _monthCell(byMonth.get(mo))).join('')}
       </tr>`;
     }).join('');
   }).join('');
-  // two header rows: the month columns sit under one "Month by month" heading
-  const fixed = [
+  const head = [
     ['wn.det.col.region', ''], ['wn.det.col.type', ''], ['wn.trk.col.monthly', 'num'], ['wn.trk.col.rate', 'num'],
     ['wn.trk.col.atret', 'num'], ['wn.bucket.col.target_ytd', 'num'], ['wn.bucket.col.actual_ytd', 'num'],
     ['wn.bucket.col.gap', 'num'], ['wn.det.col.status', ''], ['wn.det.col.instruments', ''],
-  ];
-  const span = months.length ? ' rowspan="2"' : '';
-  const head1 = fixed.map(([k, cls]) => `<th${span}${cls ? ` class="${cls}"` : ''}>${esc(t(k))}</th>`).join('')
-    + (months.length ? `<th colspan="${months.length}" class="jv-wn-det-months">${esc(t('wn.det.months'))}</th>` : '');
-  const head2 = months.length ? `<tr>${months.map(mo => `<th class="num">${esc(fmtDate(mo))}</th>`).join('')}</tr>` : '';
-  return `<table class="jv-table jv-table-sm"><thead><tr>${head1}</tr>${head2}</thead><tbody>${rows}</tbody></table>`;
+  ].map(([k, cls]) => `<th${cls ? ` class="${cls}"` : ''}>${esc(t(k))}</th>`).join('');
+  return `<table class="jv-table jv-table-sm"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function _renderDetails() {
   const box = $('jv-wn-details-body');
   if (!box) return;
   const block = (titleKey, body) => `<div class="jv-wn-det-title">${esc(t(titleKey))}</div><div class="jv-wn-det-scroll">${body}</div>`;
-  box.innerHTML = block('wn.det.plan', _planTable()) + block('wn.det.types', _typesTable());
+  // under the plan table: what the month columns' "actual / target" means
+  const hasMonths = S.regions.some(rp => regionMonthly(rp.breakdowns).size);
+  const note = hasMonths ? `<p class="jv-muted jv-wn-det-note">${esc(t('wn.det.months'))}</p>` : '';
+  box.innerHTML = block('wn.det.plan', _planTable()) + note + block('wn.det.types', _typesTable());
 }
 
 // ── load ─────────────────────────────────────────────────────────────────────────

@@ -2,7 +2,7 @@
 // its own saved plan (its own inflation, risk and return assumptions, in its own currency) and its own
 // instruments; each held instrument is measured against its own region's plan.
 import { fmtMoney, isNum, locationName } from './format.js?v=3';
-import { t } from './copy.js?v=27';
+import { t } from './copy.js?v=28';
 
 export const LOC_KEYS = ['europe', 'india', 'us'];
 const REGION_ORDER = ['India', 'US', 'EU', 'Other'];      // as the RITA Overview
@@ -90,6 +90,38 @@ export function monthlyPlot(items) {
     return { id: h.id, expected: pick('target'), actual: pick('actual') };
   });
   return { months, lines };
+}
+
+// ── month by month for a whole region ────────────────────────────────────────────
+
+const AT_RISK_THRESHOLD = -0.02;     // as bucket_status_service.AT_RISK_THRESHOLD: actual more than 2 points behind
+
+// breakdowns: one region's bucketBreakdown.  Each bucket's monthly rows (cumulative actual vs target since the
+// save) are combined into the region's, each bucket weighted by the allocation % of its holdings.
+// Returns Map(month ISO -> { actual, target, atRisk }) — fractions; a month with no actual has actual null.
+export function regionMonthly(breakdowns) {
+  const parts = (breakdowns || []).map(b => ({
+    w: (b.instruments || []).reduce((s, i) => s + (isNum(i.allocationPct) ? i.allocationPct : 0), 0),
+    byMonth: new Map((b.monthly || []).map(m => [m.month, m])),
+  })).filter(p => p.w > 0 && p.byMonth.size);
+  const months = [...new Set(parts.flatMap(p => [...p.byMonth.keys()]))].sort();
+  const out = new Map();
+  for (const mo of months) {
+    const rows = parts.map(p => ({ w: p.w, m: p.byMonth.get(mo) })).filter(x => x.m);
+    const avg = (list, f) => {
+      const w = list.reduce((s, x) => s + x.w, 0);
+      return w > 0 ? list.reduce((s, x) => s + x.w * f(x.m), 0) / w : null;
+    };
+    // actual and target over the SAME buckets: those with both (else the target alone, actual unknown)
+    const both = rows.filter(x => isNum(x.m.actual) && isNum(x.m.target));
+    const target = avg(both.length ? both : rows.filter(x => isNum(x.m.target)), m => m.target);
+    const actual = both.length ? avg(both, m => m.actual) : null;
+    out.set(mo, {
+      actual, target,
+      atRisk: isNum(actual) && isNum(target) && target > 0 ? actual - target < AT_RISK_THRESHOLD : null,
+    });
+  }
+  return out;
 }
 
 // ── Agent commentary (deterministic, from the same numbers) ──────────────────────

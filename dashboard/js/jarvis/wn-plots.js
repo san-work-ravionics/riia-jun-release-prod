@@ -4,7 +4,7 @@
 // the page instead of opening the shared chart modal.
 import { mkChart, destroyChart, C } from '../shared/charts.js';
 import { esc } from './esc.js?v=3';
-import { t } from './copy.js?v=27';
+import { t } from './copy.js?v=28';
 import { fmtDate, fmtNum, isNum } from './format.js?v=3';
 
 const CHART_ID = 'jv-wn-plot';
