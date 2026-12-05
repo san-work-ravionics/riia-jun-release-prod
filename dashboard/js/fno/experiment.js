@@ -102,7 +102,30 @@ function _renderTable(entries, filter) {
     return;
   }
 
-  tbody.innerHTML = filtered.map(e => `
+  // grouped by year, newest year first; inside a year newest day first; each year opens with a summary row
+  const byYear = new Map();
+  filtered.slice().sort((a, b) => b.date.localeCompare(a.date)).forEach(e => {
+    const y = e.date.slice(0, 4);
+    if (!byYear.has(y)) byYear.set(y, []);
+    byYear.get(y).push(e);
+  });
+  tbody.innerHTML = [...byYear.entries()].map(([year, rows]) => _yearRow(year, rows) + rows.map(_entryRow).join('')).join('');
+}
+
+function _yearRow(year, rows) {
+  const pnl = rows.reduce((s, e) => s + (e.day_pnl || 0), 0);
+  const wins = rows.filter(e => e.day_pnl > 0).length;
+  return `<tr class="exp-year-row">
+    <td colspan="17" style="padding:8px;background:var(--surface2,rgba(0,0,0,.04));border-top:2px solid rgba(0,0,0,.08);font-family:var(--fm);font-size:12px">
+      <b style="font-size:13px">${year}</b>
+      <span style="color:var(--t3);margin-left:12px">${rows.length} trades · ${wins}W / ${rows.length - wins}L</span>
+      <span style="margin-left:12px;font-weight:600;color:${_pnlColor(pnl)}">${pnl >= 0 ? '+' : '-'}${_fmtRs(pnl)}</span>
+    </td>
+  </tr>`;
+}
+
+function _entryRow(e) {
+  return `
     <tr>
       <td>${e.date}</td>
       <td>${_fmtNum(e.nifty_open)}</td>
@@ -122,7 +145,7 @@ function _renderTable(entries, filter) {
       <td>${_exitBadge(e.exit_type)}</td>
       <td>${_sourceBadge(e.price_source)}</td>
     </tr>
-  `).join('');
+  `;
 }
 
 let _lastEntries = [];
