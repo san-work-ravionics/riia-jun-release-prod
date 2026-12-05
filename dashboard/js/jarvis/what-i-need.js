@@ -155,16 +155,13 @@ function _planTable() {
     }).join('');
     return `<tr>
       <td class="jv-wn-det-region">${_regionName(rp)}</td>
-      <td class="num">${_money(r && r.atRet && r.atRet.monthly, ccy)}</td>
-      <td class="num">${_money(rp.base.waterfall && rp.base.waterfall.portfolioValue, ccy)}</td>
       <td class="num ${_signCls(gap)}">${_money(gap, ccy)}</td>
       <td class="nowrap">${rp.plan.updatedAt ? esc(fmtDate(rp.plan.updatedAt)) : _dash} · <a href="investgame-app.html">${esc(t('wn.trk.edit'))}</a></td>
       ${monthCells}
     </tr>`;
   }).join('');
   const head = [
-    ['wn.det.col.region', ''], ['wn.trk.kpi.need', 'num'], ['wn.trk.kpi.port_ret', 'num'],
-    ['wn.trk.kpi.track_gap', 'num'], ['wn.det.col.saved', ''],
+    ['wn.det.col.region', ''], ['wn.trk.kpi.track_gap', 'num'], ['wn.det.col.saved', ''],
   ].map(([k, cls]) => `<th${cls ? ` class="${cls}"` : ''}>${esc(t(k))}</th>`).join('')
     + months.map(mo => `<th class="num jv-wn-month-th">${esc(_monthLabel(mo))}</th>`).join('');
   return `<table class="jv-table jv-table-sm"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`;

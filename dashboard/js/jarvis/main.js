@@ -21,7 +21,7 @@ import {
 import { loadInstrument, renderInstrument, renderInstrumentError, initInstrument, clearInstrument } from './instrument.js?v=6';
 import { rowCells, fillRowCells } from './instrument-rows.js?v=1';
 import { renderConcepts, initConcepts } from './concepts.js?v=8';
-import { loadWhatINeed, initWhatINeed } from './what-i-need.js?v=20';
+import { loadWhatINeed, initWhatINeed } from './what-i-need.js?v=21';
 import {
   LOCS, loadGeography, locCurrency, loadEurRates, renderTotalPanel,
   renderColumn, renderUniverse, initGeoTable,
