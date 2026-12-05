@@ -68,6 +68,23 @@ function lastsUntil(p, port, usePortfolioOut = false) {
   const age = usePortfolioOut ? (port.portfolioOut ?? port.savingsOut) : port.savingsOut;
   return age === null ? `beyond ${p.end}` : age;
 }
+// With investment: the age the money (savings + portfolio) runs out. Savings may dip below zero
+// for a while (e.g. a big expense before a house sale) — the portfolio is sold from the exit age
+// to cover the shortfall, so the money is gone when the portfolio is used up (portfolioOut,
+// followed past plan-until up to 120; null = not by then).
+function moneyOut(port) {
+  return port.portfolioOut ?? null;
+}
+// The big event = the first one time expense (earliest age, with investment): savings left right
+// after it, that year's savings in, house sale and earlier events included. Negative = shortfall.
+function bigEventText(port) {
+  const x = port.points.find(pt => (pt.events || []).some(e => e.kind === 'expense'));
+  const big = x ? { age: x.age, have: x.savings } : null;
+  if (!big) return '';
+  return big.have >= 0
+    ? ` · For the big event at age ${big.age}, you are well-funded and you will have ${fmt(big.have)} remaining`
+    : ` · For the big event at age ${big.age}, you are short by ${fmt(-big.have)}: save ${fmt(-big.have)} more by age ${big.age}`;
+}
 // Event copy for the chart tooltip (backend returns kind + amount only)
 function fmtEvent(e) {
   return e.kind === 'house' ? `house ${fmt(e.amount)}` : e.kind === 'saving' ? `one time +${fmt(e.amount)}` : `one time −${fmt(e.amount)}`;
@@ -87,7 +104,11 @@ function renderCompare(p, r) {
   if (ages.includes(p.ret)) annotations.retire = marker(p.ret, `Retire ${p.ret}`, C.t4, 'start');
   if (r.withInvesting.savingsOut !== null) annotations.out1 = marker(r.withInvesting.savingsOut, `With: until ${r.withInvesting.savingsOut}`, C.build, 'center');
   if (ages.includes(p.exit)) annotations.exit = marker(p.exit, `Exit ${p.exit}`, C.t4, 'start');
-  if (ages.includes(r.withInvesting.portfolioOut)) annotations.cOut = marker(r.withInvesting.portfolioOut, `Portfolio out ${r.withInvesting.portfolioOut}`, 'rgba(0,86,184,.7)', 'end');
+  const pOutAge = moneyOut(r.withInvesting);
+  if (ages.includes(pOutAge)) annotations.cOut = marker(pOutAge, `Portfolio out ${pOutAge}`, 'rgba(0,86,184,.7)', 'end');
+  // Runs out after plan-until, or not by 120: marked at the chart's last age with the run-out age
+  else if (ages.length) annotations.cOut = marker(ages[ages.length - 1],
+    pOutAge === null ? 'Portfolio lasts beyond 120' : `Portfolio out ${pOutAge}`, 'rgba(0,86,184,.7)', 'end');
   if (r.withoutInvesting.savingsOut !== null) annotations.out0 = marker(r.withoutInvesting.savingsOut, `Without: until ${r.withoutInvesting.savingsOut}`, C.t3, 'end');
   const pts = r.withInvesting.points;
   mkChart('wn-port', {
@@ -184,12 +205,14 @@ function render(p, r) {
   // Feedback under Mortgage: how close the monthly available is to the need
   const fb = document.getElementById('wn-h-fb');
   const c0 = r.atRet;
-  fb.innerHTML = `With investment lasts till ${lastsUntil(p, r.withInvesting, true)} · Without, till ${lastsUntil(p, r.withoutInvesting)}`;
+  // With savings = only savings, no investment (one time events and house sale/buy included);
+  // with investment = when savings + portfolio together run out
+  const mOut = moneyOut(r.withInvesting);
+  fb.innerHTML = `With savings, lasts till ${lastsUntil(p, r.withoutInvesting)}`
+    + ` · With investment, lasts till ${mOut === null ? 'beyond 120' : mOut}` + bigEventText(r.withInvesting);
   fb.className = 'wn-fb' + (c0.share >= 1 ? ' ok' : '');
 
   // Without vs with investment in one chart — same plan, house and one time events in both
-  set('wn-c1-badge', `With investment — portfolio lasts till ${lastsUntil(p, r.withInvesting, true)}`);
-  set('wn-c0-badge', `Without investment — till ${lastsUntil(p, r.withoutInvesting)}`);
   renderCompare(p, r);
 
   // Year table — plain-sum need next to savings with and without investment
