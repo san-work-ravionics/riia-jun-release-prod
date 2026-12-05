@@ -6,6 +6,14 @@ falls back to BSM estimates when not.
 
 Entry at open, exit at close (or when T/SL hit intraday).
 Delta-neutral: equalise notional by buying more lots of the cheaper leg.
+
+Intraday target / stop-loss use the two legs at the SAME moment (daily bars only give extremes):
+  * Nifty at its day high → call at its high, put at its low
+  * Nifty at its day low  → call at its low,  put at its high
+The call and put never both sit at their highs (or both at their lows) together.  When the target or
+stop-loss is reached on one of these paths, the exit is booked at exactly that level and each leg's P&L is
+its share at the crossing point (both legs taken to move evenly from entry to that extreme), so
+CE P&L + PE P&L = Day P&L on every row.
 """
 from __future__ import annotations
 
@@ -216,49 +224,52 @@ def run_backtest(
         put_entry_cost = put_premium_entry * lot_size * put_lots
         total_entry_cost = call_entry_cost + put_entry_cost
 
-        best_value = (
-            call_premium_high * lot_size * call_lots
-            + put_premium_high * lot_size * put_lots
-        )
-        best_pnl_pct = (best_value - total_entry_cost) / total_entry_cost * 100
+        # The two intraday paths, each with both legs at the same moment (see the module docstring).
+        # BSM: *_high / *_low were priced at the spot that makes that leg high / low, so the call high and
+        # the put low are both priced at the day's spot high (and vice versa) — the same pairing.
+        paths = [
+            {   # Nifty at its day high
+                "spot": spot_high,
+                "call_pnl": (call_premium_high - call_premium_entry) * lot_size * call_lots,
+                "put_pnl": (put_premium_low - put_premium_entry) * lot_size * put_lots,
+            },
+            {   # Nifty at its day low
+                "spot": spot_low,
+                "call_pnl": (call_premium_low - call_premium_entry) * lot_size * call_lots,
+                "put_pnl": (put_premium_high - put_premium_entry) * lot_size * put_lots,
+            },
+        ]
+        for p in paths:
+            p["pnl"] = p["call_pnl"] + p["put_pnl"]
+        best = max(paths, key=lambda p: p["pnl"])
+        worst = min(paths, key=lambda p: p["pnl"])
+        target_pnl = total_entry_cost * target_pct / 100
+        sl_pnl = -total_entry_cost * sl_pct / 100
 
-        worst_value = (
-            call_premium_low * lot_size * call_lots
-            + put_premium_low * lot_size * put_lots
-        )
-        worst_pnl_pct = (worst_value - total_entry_cost) / total_entry_cost * 100
-
-        exit_type = "time"
-        if best_pnl_pct >= target_pct:
-            exit_type = "target"
+        if best["pnl"] >= target_pnl:
+            exit_type, hit, day_pnl = "target", best, target_pnl
             target_hits += 1
-        elif worst_pnl_pct <= -sl_pct:
-            exit_type = "sl"
+        elif worst["pnl"] <= sl_pnl:
+            exit_type, hit, day_pnl = "sl", worst, sl_pnl
             sl_hits += 1
         else:
+            exit_type, hit = "time", None
             time_exits += 1
 
-        if exit_type == "target":
-            exit_value = total_entry_cost * (1 + target_pct / 100)
-            call_exit_val = call_premium_high * lot_size * call_lots
-            put_exit_val = put_premium_high * lot_size * put_lots
-            trigger_spot = spot_high
-        elif exit_type == "sl":
-            exit_value = total_entry_cost * (1 - sl_pct / 100)
-            call_exit_val = call_premium_low * lot_size * call_lots
-            put_exit_val = put_premium_low * lot_size * put_lots
-            trigger_spot = spot_low
+        if hit is not None:
+            # booked where the path crosses the level: each leg its share of the way to the extreme
+            share = day_pnl / hit["pnl"]
+            call_pnl = hit["call_pnl"] * share
+            put_pnl = hit["put_pnl"] * share
+            trigger_spot = spot_entry + (hit["spot"] - spot_entry) * share
         else:
-            call_exit_val = call_premium_close * lot_size * call_lots
-            put_exit_val = put_premium_close * lot_size * put_lots
-            exit_value = call_exit_val + put_exit_val
+            call_pnl = (call_premium_close - call_premium_entry) * lot_size * call_lots
+            put_pnl = (put_premium_close - put_premium_entry) * lot_size * put_lots
+            day_pnl = call_pnl + put_pnl
             trigger_spot = spot_exit
-
-        call_pnl = call_exit_val - call_entry_cost
-        put_pnl = put_exit_val - put_entry_cost
+        exit_value = total_entry_cost + day_pnl
         winner = "call" if call_pnl >= put_pnl else "put"
 
-        day_pnl = exit_value - total_entry_cost
         day_pnl_pct = (day_pnl / total_entry_cost * 100) if total_entry_cost else 0
         cum_pnl += day_pnl
 
