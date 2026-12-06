@@ -6,6 +6,7 @@ Consumer: dashboard/js/fno/hedge-position-value.js (Exposure step candle card).
 """
 from __future__ import annotations
 
+from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -15,6 +16,8 @@ from rita.auth import get_current_user
 from rita.database import get_db
 from rita.models.user import UserModel
 from rita.schemas.position_value import PositionValueResponse
+from rita.services.fno_delta_units import kite_delta_units
+from rita.services.kite_gateway_client import KiteGatewayClient
 from rita.services.position_value_service import PositionValueService
 
 router = APIRouter(prefix="/api/v1/experience/fno", tags=["experience:fno-position-value"])
@@ -28,5 +31,9 @@ def get_position_value(
     current_user: UserModel = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> PositionValueResponse:
-    """Monthly OHLC of shares x close (instrument currency) plus ±1σ monthly bands."""
-    return PositionValueService(db).build(current_user, instrument, months, ann_vol_pct)
+    """Monthly OHLC of units x close (instrument currency) plus ±1σ monthly bands.  Units = stored
+    shares; for an F&O underlying without them, the delta-equivalent units of the Zerodha legs."""
+    def units_lookup(iid: str, spot: float, vol: float):
+        return kite_delta_units(KiteGatewayClient.from_settings(), iid, spot, vol, date.today())
+
+    return PositionValueService(db).build(current_user, instrument, months, ann_vol_pct, units_lookup)

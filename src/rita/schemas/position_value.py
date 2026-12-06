@@ -1,7 +1,8 @@
 """Pydantic contracts for GET /api/v1/experience/fno/position-value (F40 Phase 3).
 
 Consumer: dashboard/js/fno/hedge-position-value.js (Exposure step candle card).
-Position value = stored shares x close, in the instrument's own currency (no FX).
+Position value = units x close, in the instrument's own currency (no FX).  Units = the stored share
+count, else (F&O underlying) the delta-equivalent units of the Zerodha legs (units_source).
 """
 from __future__ import annotations
 
@@ -44,7 +45,9 @@ class PositionValueItem(BaseModel):
     message: str = ""
     currency: str | None = None
     currency_symbol: str = ""
-    shares: int | None = None
+    shares: float | None = None       # units: stored share count, or delta-equivalent units
+    units_source: str | None = None   # holding | kite_delta
+    units_detail: str = ""            # kite_delta: '<units> delta-equivalent units from Zerodha (...)'
     months: int = 12
     last_close: float | None = None
     last_value: float | None = None

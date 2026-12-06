@@ -1,5 +1,6 @@
 // ── Exposure step — position value chart (F40 Phase 3) ───────────────────────
-// Monthly OHLC of position value (stored shares × close, in the instrument's own currency,
+// Monthly OHLC of position value (units × close, in the instrument's own currency; units = stored
+// shares, else for an F&O underlying the delta-equivalent units of the Zerodha legs (units_source),
 // no FX) with ±1σ monthly lines, drawn into the existing hw-exp-candle-* card via the
 // shared hedge-charts.js renderer. Data: GET /api/v1/experience/fno/position-value (one
 // instrument). The ±1σ is the PRICE σ scaled by shares (constant shares => value σ == price
@@ -47,6 +48,10 @@ export function positionValueTitle(item) {
   const id = _esc(item?.instrument_id || '');
   if (!item || item.status !== 'ok') return `Position value — ${id}`;
   const ccy = item.currency ? `, ${_esc(item.currency)}` : '';
+  if (item.units_source === 'kite_delta') {
+    // F&O underlying with no stored shares: today's Zerodha legs as delta-equivalent units
+    return `Position value — ${id} (units × price${ccy}), ${_esc(item.units_detail)}`;
+  }
   return `Position value — ${id} (shares × price${ccy}), ${_fmtInt(item.shares)} shares`;
 }
 
@@ -64,7 +69,9 @@ export function positionValueBands(item) {
 export function renderPositionValue(id, item, prevChart) {
   if (!item || item.status !== 'ok' || !Array.isArray(item.daily) || item.daily.length < 2) {
     setEl('hw-exp-candle-title', positionValueTitle(item || { instrument_id: id }));
-    setEl('hw-exp-candle-msg', _esc(item?.message || `Position value unavailable for ${id}.`));
+    const kiteHint = item && (item.status === 'no_shares' || item.status === 'no_holding')
+      ? ' For an F&O underlying, log in to Zerodha (Manoeuvre) to use your open legs as delta-equivalent units.' : '';
+    setEl('hw-exp-candle-msg', _esc((item?.message || `Position value unavailable for ${id}.`) + kiteHint));
     return renderMonthlyCandles('hw-exp-candle-chart', [], { prev: prevChart });
   }
   const sym = item.currency_symbol || '';
