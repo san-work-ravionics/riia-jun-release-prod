@@ -345,6 +345,8 @@ jobs:
                    data.get("merge_status"), data.get("merge_commit"), now))
               inserted_runs += 1
               for agent in data.get("agents", []):
+                  if not isinstance(agent, dict):
+                      continue
                   role = agent.get("role","unknown")
                   raw = agent.get("actual_tokens")
                   actual = raw.get("total_tokens") if isinstance(raw, dict) else (raw if isinstance(raw, int) else None)
