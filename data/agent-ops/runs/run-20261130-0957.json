@@ -1,0 +1,18 @@
+{
+  "run_id": "20261130-0957",
+  "feature": "F46 Phase 4 — Kite client migration",
+  "app": "fno",
+  "track": "ui",
+  "status": "complete",
+  "date": "2026-11-30",
+  "commits": {
+    "feature_branch": "ba32d4e",
+    "merge_to_master": "9777676",
+    "qa_fixes": "474b70b"
+  },
+  "agents": ["pm", "architect", "techwriter", "design_reviewer", "engineer", "code_reviewer", "qa", "techwriter"],
+  "tests": { "passed": 4046, "failed": 0 },
+  "dod_items": 8,
+  "advisory_findings": 2,
+  "advisory_resolved": "yes — in QA commit 474b70b"
+}

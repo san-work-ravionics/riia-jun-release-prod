@@ -1,0 +1,24 @@
+{
+  "first_date": "2009-09-01",
+  "instrument": "ZEEL",
+  "integrity_after": {
+    "f34p25": "2024-01-23 |ln r|=0.410 > pre-train_end max 0.336"
+  },
+  "integrity_after_passed": false,
+  "integrity_before": {
+    "f34p25": "2024-01-23 |ln r|=0.410 > pre-train_end max 0.336"
+  },
+  "last_date": "2026-12-02",
+  "lineages_invalidated": [
+    "f34p25",
+    "jiofin_v1",
+    "zeel_v1",
+    "ather_v1",
+    "pipeline_v2"
+  ],
+  "raw_file": "zeel_daily.csv",
+  "reason": "data_integrity",
+  "rewritten_at": "2026-12-02T06:21:31.696234+00:00",
+  "rows": 4256,
+  "ticker": "ZEEL.NS"
+}

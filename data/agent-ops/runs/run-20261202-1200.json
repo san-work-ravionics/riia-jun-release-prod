@@ -1,0 +1,39 @@
+{
+  "run_id": "20261202-1200",
+  "app": "fno",
+  "request": "Fix Kite OAuth callback 404 on production — F52 Phase 3 nginx/Cloudflare Full SSL root cause identification and fix across 7 failed deploys",
+  "skill_file": "n/a",
+  "agents": [
+    {
+      "role": "engineer",
+      "status": "pass",
+      "steps_required": 6,
+      "steps_completed": 6,
+      "adherence_score": 1.0,
+      "token_estimate": 4200,
+      "grounding_checks": {
+        "branch_created": false,
+        "code_changed": true,
+        "spec_updated": false,
+        "ruff_passed": true,
+        "contract_matches_architect": true
+      },
+      "failure_modes": [],
+      "notes": "Traced 404 via trace_id (proves RITA handled request, not gateway). Identified two layered causes: (1) terraform sites-enabled/rita symlink alphabetically beating rita.conf on port-80 — fixed in 781d976 (v2.0.26); (2) Cloudflare Full SSL routes all traffic to port-443; manual conf.d/riia-ssl.conf had no /kite/ block — fixed in 84ed949 (v2.0.27) by adding port-443 server block to terraform/rita.nginx.conf and removing riia-ssl.conf in deploy step. PATTERN-026 documented in DEPLOYMENT_KNOWLEDGE.md. Kite callback verified working by user."
+    }
+  ],
+  "overall_status": "pass",
+  "total_tokens_estimated": 4200,
+  "duration_minutes": 90,
+  "branch": "master",
+  "merge_status": "merged",
+  "merge_commit": "84ed949",
+  "human_score": {
+    "accuracy": 3,
+    "relevance": 4,
+    "csat": 3,
+    "planning_ok": true,
+    "time_saved_hours": 8,
+    "notes": "Root cause eventually correct (port-443/riia-ssl.conf) but took multiple iterations and 7 deploys across sessions to identify. Final fix worked first time once the Cloudflare Full SSL path was identified."
+  }
+}

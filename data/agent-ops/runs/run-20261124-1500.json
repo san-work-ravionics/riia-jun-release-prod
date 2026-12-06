@@ -1,0 +1,37 @@
+{
+  "run_id": "20261124-1500",
+  "app": "ops",
+  "request": "Fix: Architecture Map showing 'Architecture data unavailable — groma/ folder missing or empty' after v2.0.12 prod deploy",
+  "skill_file": "n/a",
+  "agents": [{
+    "role": "engineer",
+    "status": "pass",
+    "steps_required": 3,
+    "steps_completed": 3,
+    "adherence_score": 1.0,
+    "token_estimate": 600,
+    "grounding_checks": {
+      "branch_created": false,
+      "code_changed": true,
+      "spec_updated": false,
+      "ruff_passed": true,
+      "contract_matches_architect": true
+    },
+    "failure_modes": [],
+    "notes": "Root cause: groma/ folder was committed to git but not COPY'd into Docker runtime image. Added COPY groma/ /app/groma/ to Dockerfile runtime stage. Commit 9ca6e0c pushed to prod (riia-jun-release-prod master). User verified working."
+  }],
+  "overall_status": "pass",
+  "total_tokens_estimated": 600,
+  "duration_minutes": 10,
+  "branch": "master",
+  "merge_status": "merged",
+  "merge_commit": "9ca6e0c",
+  "human_score": {
+    "accuracy": 3,
+    "relevance": 4,
+    "csat": 3,
+    "planning_ok": true,
+    "time_saved_hours": 8,
+    "notes": ""
+  }
+}

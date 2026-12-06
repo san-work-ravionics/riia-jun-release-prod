@@ -1,0 +1,30 @@
+{
+  "first_date": "2025-05-06",
+  "instrument": "ATHER",
+  "integrity_after": {
+    "ather_v1": "2026-10-26 |ln r|=0.132 > pre-train_end max 0.131",
+    "f34p25": "no history on or before train_end to bound the window",
+    "jiofin_v1": "2025-08-04 |ln r|=0.131, 2025-08-08 |ln r|=0.069, 2025-09-01 |ln r|=0.078 (+11 more) > pre-train_end max 0.063",
+    "zeel_v1": "no history on or before train_end to bound the window"
+  },
+  "integrity_after_passed": false,
+  "integrity_before": {
+    "ather_v1": "2026-10-26 |ln r|=0.132 > pre-train_end max 0.131",
+    "f34p25": "no history on or before train_end to bound the window",
+    "jiofin_v1": "2025-08-04 |ln r|=0.131, 2025-08-08 |ln r|=0.069, 2025-09-01 |ln r|=0.078 (+11 more) > pre-train_end max 0.063",
+    "zeel_v1": "no history on or before train_end to bound the window"
+  },
+  "last_date": "2026-12-02",
+  "lineages_invalidated": [
+    "f34p25",
+    "jiofin_v1",
+    "zeel_v1",
+    "ather_v1",
+    "pipeline_v2"
+  ],
+  "raw_file": "ather_daily.csv",
+  "reason": "data_integrity",
+  "rewritten_at": "2026-12-02T06:21:27.310509+00:00",
+  "rows": 392,
+  "ticker": "ATHERENERG.NS"
+}

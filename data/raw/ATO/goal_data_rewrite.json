@@ -2,19 +2,25 @@
   "first_date": "2009-09-01",
   "instrument": "ATO",
   "integrity_after": {
-    "f34p25": "2024-02-05 |ln r|=0.342, 2024-06-19 |ln r|=0.416, 2024-06-21 |ln r|=0.394 (+12 more) > pre-train_end max 0.266"
+    "f34p25": "2024-02-05 |ln r|=0.342, 2024-06-19 |ln r|=0.416, 2024-06-21 |ln r|=0.394 (+12 more) > pre-train_end max 0.266",
+    "zeel_v1": "2024-11-12 |ln r|=4.458, 2024-11-14 |ln r|=0.453, 2024-11-25 |ln r|=0.687 (+5 more) > pre-train_end max 0.416"
   },
   "integrity_after_passed": false,
   "integrity_before": {
-    "f34p25": "2024-02-05 |ln r|=0.342, 2024-06-19 |ln r|=0.416, 2024-06-21 |ln r|=0.394 (+12 more) > pre-train_end max 0.266"
+    "f34p25": "2024-02-05 |ln r|=0.342, 2024-06-19 |ln r|=0.416, 2024-06-21 |ln r|=0.394 (+12 more) > pre-train_end max 0.266",
+    "zeel_v1": "2024-11-12 |ln r|=4.458, 2024-11-14 |ln r|=0.453, 2024-11-25 |ln r|=0.687 (+5 more) > pre-train_end max 0.416"
   },
-  "last_date": "2026-11-12",
+  "last_date": "2026-11-30",
   "lineages_invalidated": [
-    "f34p25"
+    "f34p25",
+    "jiofin_v1",
+    "zeel_v1",
+    "ather_v1",
+    "pipeline_v2"
   ],
   "raw_file": "ato_daily.csv",
   "reason": "data_integrity",
-  "rewritten_at": "2026-11-12T17:37:12.560217+00:00",
-  "rows": 4403,
+  "rewritten_at": "2026-12-02T06:21:27.907438+00:00",
+  "rows": 4415,
   "ticker": "ATO.PA"
 }

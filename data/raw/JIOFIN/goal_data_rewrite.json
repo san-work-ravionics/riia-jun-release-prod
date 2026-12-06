@@ -1,0 +1,24 @@
+{
+  "first_date": "2023-08-21",
+  "instrument": "JIOFIN",
+  "integrity_after": {
+    "f34p25": "no history on or before train_end to bound the window"
+  },
+  "integrity_after_passed": false,
+  "integrity_before": {
+    "f34p25": "no history on or before train_end to bound the window"
+  },
+  "last_date": "2026-12-02",
+  "lineages_invalidated": [
+    "f34p25",
+    "jiofin_v1",
+    "zeel_v1",
+    "ather_v1",
+    "pipeline_v2"
+  ],
+  "raw_file": "jiofin_daily.csv",
+  "reason": "data_integrity",
+  "rewritten_at": "2026-12-02T06:21:29.500948+00:00",
+  "rows": 810,
+  "ticker": "JIOFIN.NS"
+}

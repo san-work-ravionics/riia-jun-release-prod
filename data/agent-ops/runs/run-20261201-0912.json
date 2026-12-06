@@ -1,0 +1,17 @@
+{
+  "run_id": "20261201-0912",
+  "feature": "F52 Phase 1 — kite_gateway standalone FastAPI service (port 8002)",
+  "app": "ops",
+  "track": "ui",
+  "status": "complete",
+  "date": "2026-12-01",
+  "commits": {
+    "engineer": "45d89a9",
+    "code_review_fix_b1": "1562203"
+  },
+  "agents": ["pm", "architect", "techwriter", "design_reviewer", "engineer", "code_reviewer", "qa", "techwriter"],
+  "tests": { "passed": 4068, "failed": 0, "skipped": 18, "xfailed": 4 },
+  "dod_items": 6,
+  "advisory_findings": 1,
+  "advisory_resolved": "yes — B1 nit resolved in commit 1562203 (delegated to get_gateway_key() in _require_gateway_key)"
+}
