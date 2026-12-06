@@ -35,9 +35,11 @@ def _ok(data):
     return lambda req: httpx.Response(200, json={"status": "success", "data": data})
 
 
-def test_allow_list_is_exactly_five_get_paths():
+def test_allow_list_is_exactly_seven_get_paths():
+    # 2026-12-06: + /portfolio/holdings and /mf/holdings for Equity Scenarios (GET only)
     assert kc._ALLOWED_GET_PATHS == frozenset({
-        "/portfolio/positions", "/quote", "/instruments/NFO", "/orders", "/trades"})
+        "/portfolio/positions", "/quote", "/instruments/NFO", "/orders", "/trades",
+        "/portfolio/holdings", "/mf/holdings"})
     assert kc._SESSION_TOKEN_PATH == "/session/token"
 
 

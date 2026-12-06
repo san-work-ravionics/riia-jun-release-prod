@@ -230,7 +230,11 @@ class PositionValueService:
             ann_vol_pct_from_closes(self._market.find_recent_closes(iid, VOL_WINDOW_CLOSES))
         if not vol:
             return None
-        return lookup(iid, float(latest.close), float(vol))
+        try:
+            return lookup(iid, float(latest.close), float(vol))
+        except Exception as exc:  # no gateway key / Kite down: the chart falls back to its message
+            log.warning("position_value.kite_units_failed", instrument_id=iid, error=type(exc).__name__)
+            return None
 
     # ── F44 P4: fno.sigma_levels (additive; no user, no shares) ─────────────────
     def sigma_levels(self, instrument: str, months: int = 12):

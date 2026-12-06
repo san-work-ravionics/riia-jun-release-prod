@@ -154,7 +154,9 @@ console.log(JSON.stringify({ noBands, ret: none, destroyed: ch.destroyed, create
     assert r["noBands"] == {"nDs": 1, "msg": "Volatility unavailable; ±1σ lines hidden."}
     assert r["ret"] is None and r["destroyed"] is True and r["created"] == 0
     assert r["title"] == "Position value — NIFTY"
-    assert r["msg"] == "No equity holding for NIFTY (option exposure only). Position value needs shares held."
+    assert r["msg"] == ("No equity holding for NIFTY (option exposure only). Position value needs shares held."
+                        " For an F&amp;O underlying, log in to Zerodha (Manoeuvre) to use your open legs as"
+                        " delta-equivalent units.")
 
 
 def test_message_is_html_escaped(jsroot):

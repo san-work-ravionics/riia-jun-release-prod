@@ -1301,6 +1301,7 @@
     "flag": "eu",
     "instruments": [
      {
+      "as_of": null,
       "close": 154.0,
       "currency": "EUR",
       "daily_return_pct": 0.42,
@@ -1326,6 +1327,7 @@
     "flag": "in",
     "instruments": [
      {
+      "as_of": null,
       "close": 24500.0,
       "currency": "INR",
       "daily_return_pct": 0.42,
@@ -1351,6 +1353,7 @@
     "flag": "us",
     "instruments": [
      {
+      "as_of": null,
       "close": 180.5,
       "currency": "USD",
       "daily_return_pct": 0.42,
@@ -1376,6 +1379,7 @@
     "flag": "w",
     "instruments": [
      {
+      "as_of": null,
       "close": 910.0,
       "currency": "EUR",
       "daily_return_pct": 0.42,

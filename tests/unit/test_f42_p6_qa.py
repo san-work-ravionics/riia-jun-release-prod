@@ -1265,7 +1265,10 @@ def test_no_dom_id_was_lost_and_no_window_binding_dropped_since_baseline():
     ids = lambda t: set(re.findall(r'\bid="([^"]+)"', t))    # noqa: E731
     # ids intentionally removed after P6 (F44/F45 hedge-workflow-save redesign; 2026-11-28 the
     # Manoeuvre Save Snapshot button + note input, replaced by automatic history + closed legs)
-    _known_removed = {"hw-save-impact-kpis", "man-snapshot-btn", "man-snapshot-notes"}
+    _known_removed = {"hw-save-impact-kpis", "man-snapshot-btn", "man-snapshot-notes",
+                      # 2026-12-06: Experiment KPI cards rendered into #exp-kpis by experiment-common.js
+                      "exp-kpi-capital", "exp-kpi-pnl", "exp-kpi-final", "exp-kpi-return", "exp-kpi-winrate",
+                      "exp-kpi-trades", "exp-kpi-avg", "exp-kpi-target", "exp-kpi-sl", "exp-kpi-source"}
     assert ids(old_html) - _known_removed <= ids(HTML), ids(old_html) - _known_removed - ids(HTML)
     win = lambda t: set(re.findall(r"window\.([A-Za-z0-9_]+)\s*=", t))      # noqa: E731
     _known_unbound = {"manSaveSnapshot"}     # 2026-11-28: Save Snapshot removed with its button

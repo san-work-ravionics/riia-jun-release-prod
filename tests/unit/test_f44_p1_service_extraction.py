@@ -37,7 +37,8 @@ def test_chat_loader_is_the_service_function():
 
 
 def test_indicator_df_parity_with_old_inline_loader():
-    """The moved loader returns exactly what the old chat._get_df computed."""
+    """The moved loader returns the full refreshed series: primary + manual supplement + companion
+    _yf.csv (2026-12-06: the primary-only read showed months-old prices for NIFTY / BANKNIFTY)."""
     import os
     from pathlib import Path
 
@@ -55,12 +56,15 @@ def test_indicator_df_parity_with_old_inline_loader():
         pytest.skip("no NIFTY price CSV in this checkout")
     assert os.path.exists(primary)
 
-    # Old inline algorithm (chat.py before F44 P1)
+    # Old inline algorithm (chat.py before F44 P1) + the companion _yf.csv the refresh writes
     manual = Path(get_settings().data.input_dir) / "DAILY-DATA" / "nifty_manual.csv"
+    yf = Path(get_settings().data.raw_dir) / "NIFTY" / "nifty_yf.csv"
     raw = load_ohlcv_csv(primary)
-    if manual.exists():
-        raw = pd.concat([raw, load_ohlcv_csv(str(manual))])
-        raw = raw[~raw.index.duplicated(keep="last")].sort_index()
+    for extra in (manual, yf):
+        if extra.exists():
+            raw = pd.concat([raw, load_ohlcv_csv(str(extra))])
+            raw = raw[~raw.index.duplicated(keep="last")].sort_index()
+            raw = raw.dropna(subset=["Close"])
     expected = calculate_indicators(raw)
 
     svc._market_signals_cache.pop("NIFTY", None)
