@@ -35,11 +35,10 @@ _market_cache: dict[str, dict[str, Any]] = {}
 def _get_df(instrument: str):
     """Load and cache the indicators DataFrame for the given instrument.
 
-    Mirrors the caching pattern from chat.py: find_instrument_csv +
-    load_ohlcv_csv + calculate_indicators, keyed on file mtime.
+    load_instrument_data (primary CSV + manual supplement + refreshed companion _yf.csv) +
+    calculate_indicators, keyed on the three files' mtimes.
     """
-    import pandas as pd
-    from rita.core.data_loader import load_ohlcv_csv
+    from rita.core.data_loader import load_instrument_data
     from rita.core.data_understanding import find_instrument_csv
     from rita.core.technical_analyzer import calculate_indicators
 
@@ -48,22 +47,17 @@ def _get_df(instrument: str):
 
     primary_path = str(find_instrument_csv(inst))
     manual_path = Path(settings.data.input_dir) / "DAILY-DATA" / f"{inst.lower()}_manual.csv"
+    yf_path = Path(settings.data.raw_dir) / inst / f"{inst.lower()}_yf.csv"
 
-    mtime_primary = os.path.getmtime(primary_path)
-    mtime_manual = os.path.getmtime(str(manual_path)) if manual_path.exists() else 0.0
-    mtime_key = (mtime_primary, mtime_manual)
+    mtime_key = tuple(os.path.getmtime(str(p)) if Path(p).exists() else 0.0
+                      for p in (primary_path, manual_path, yf_path))
 
     cached = _market_cache.get(inst)
     if cached is not None and cached["mtime_key"] == mtime_key:
         return cached["df"]
 
-    raw = load_ohlcv_csv(primary_path)
-    if manual_path.exists():
-        manual = load_ohlcv_csv(str(manual_path))
-        raw = pd.concat([raw, manual])
-        raw = raw[~raw.index.duplicated(keep="last")].sort_index()
-
-    df = calculate_indicators(raw)
+    # primary + manual supplement + refreshed companion _yf.csv (the primary alone can be months old)
+    df = calculate_indicators(load_instrument_data(inst))
     _market_cache[inst] = {"df": df, "mtime_key": mtime_key}
     log.info(
         "hedge_reasoning.csv_reloaded",

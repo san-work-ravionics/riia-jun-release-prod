@@ -94,13 +94,11 @@ def _get_model_action(underlying: str) -> tuple[int, str | None]:
 
     try:
         import numpy as np
-        from rita.core.data_loader import load_ohlcv_csv
-        from rita.core.data_understanding import find_instrument_csv
+        from rita.core.data_loader import load_instrument_data
         from rita.core.technical_analyzer import calculate_indicators
         from rita.core.trading_env import load_agent
 
-        csv_path = find_instrument_csv(underlying.upper())
-        df_raw = load_ohlcv_csv(str(csv_path))
+        df_raw = load_instrument_data(underlying.upper())
         df = calculate_indicators(df_raw)
 
         required_cols = ["daily_return", "rsi_14", "macd", "bb_pct_b",

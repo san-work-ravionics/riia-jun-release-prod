@@ -16,7 +16,7 @@ from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
 from rita.config import get_settings
-from rita.core.data_loader import load_ohlcv_csv
+from rita.core.data_loader import load_instrument_data
 
 
 # ── CSV discovery ──────────────────────────────────────────────────────────────
@@ -133,10 +133,10 @@ def _pca2(Xs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 # ── Main entry point ────────────────────────────────────────────────────────────
 
 def compute_understanding(instrument_id: str) -> dict[str, Any]:
-    """Load instrument CSV, compute all sections and return the full payload."""
+    """Load the instrument's full series, compute all sections and return the full payload."""
 
-    csv_path = find_instrument_csv(instrument_id)
-    raw = load_ohlcv_csv(str(csv_path))
+    csv_path = find_instrument_csv(instrument_id)   # primary file, reported in the payload
+    raw = load_instrument_data(instrument_id)       # + manual supplement + refreshed companion file
     df  = add_indicators(raw)
 
     # ── Summary ───────────────────────────────────────────────────────────────

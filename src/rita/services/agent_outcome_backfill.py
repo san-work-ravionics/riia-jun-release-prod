@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime
-from pathlib import Path
 from typing import Callable, Optional
 
 import pandas as pd
@@ -22,12 +21,10 @@ PriceLoader = Callable[[str], Optional[pd.DataFrame]]
 
 
 def _default_price_loader(instrument: str) -> Optional[pd.DataFrame]:
-    """Load an instrument's OHLCV frame (DatetimeIndex, 'Close') from its CSV."""
-    from rita.core.data_loader import load_ohlcv_csv
-    from rita.core.data_understanding import find_instrument_csv
+    """Load an instrument's full OHLCV frame (DatetimeIndex, 'Close'), refreshed days included."""
+    from rita.core.data_loader import load_instrument_data
 
-    path = (Path.cwd() / find_instrument_csv(instrument)).resolve()
-    return load_ohlcv_csv(str(path))
+    return load_instrument_data(instrument)
 
 
 def backfill_agent_outcomes(

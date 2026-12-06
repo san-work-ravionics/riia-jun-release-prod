@@ -33,8 +33,7 @@ from scipy.stats import norm
 import structlog
 
 from rita.config import get_settings
-from rita.core.data_loader import load_ohlcv_csv
-from rita.core.data_understanding import find_instrument_csv
+from rita.core.data_loader import load_instrument_data
 from rita.core.technical_analyzer import calculate_indicators
 from rita.core.performance import compute_all_metrics, sharpe_ratio
 
@@ -138,10 +137,10 @@ TRADING_DAYS = 252
 # ── Internal helpers ───────────────────────────────────────────────────────────
 
 def _load_with_indicators(instrument_id: str) -> pd.DataFrame:
-    """Load OHLCV CSV and compute technical indicators. Returns DatetimeIndex df."""
-    csv_path = find_instrument_csv(instrument_id)
-    df = load_ohlcv_csv(str(csv_path))
-    return calculate_indicators(df)
+    """Load the full OHLCV history (primary CSV + manual supplement + the refreshed companion
+    _yf.csv, via load_instrument_data) and compute technical indicators. Returns DatetimeIndex df.
+    The primary file alone can end months back (BANKNIFTY: 2026-04-02), so it is never read alone."""
+    return calculate_indicators(load_instrument_data(instrument_id))
 
 
 def _find_best_model(instrument_id: str) -> Path | None:

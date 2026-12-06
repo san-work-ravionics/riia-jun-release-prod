@@ -19,6 +19,7 @@ class GeoInstrument(BaseModel):
     sector: str | None = None             # Phase 2: static lookup (no DB column yet)
     horizons: list[str] = []              # Phase 3: horizon keys from investment_horizons.py
     currency: str | None = None           # F44 P2 review #4: instruments.currency (trading ccy, may be null)
+    as_of: str | None = None              # date of the latest close (market_data_cache), YYYY-MM-DD
 
 
 class GeoRegion(BaseModel):

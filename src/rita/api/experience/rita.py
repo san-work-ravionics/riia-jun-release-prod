@@ -1032,10 +1032,8 @@ def technical_commentary(
 
     if not nifty:
         try:
-            from rita.core.data_loader import load_ohlcv_csv
-            from rita.core.data_understanding import find_instrument_csv
-            csv_path = find_instrument_csv(inst)
-            _df = load_ohlcv_csv(str(csv_path))
+            from rita.core.data_loader import load_instrument_data
+            _df = load_instrument_data(inst)
             close  = _df["Close"].astype(float)
             high   = _df["High"].astype(float)
             low    = _df["Low"].astype(float)
@@ -1181,6 +1179,7 @@ def geography_overview(db: Session = Depends(get_db)) -> GeographyOverviewRespon
     price_map: dict[str, tuple[Optional[float], Optional[float], Optional[float], Optional[int]]] = {}
     # F45: true 5-trading-day and 21-trading-day returns (Jarvis weekly / monthly panels)
     short_returns: dict[str, tuple[Optional[float], Optional[float]]] = {}
+    as_of_map: dict[str, str] = {}   # date of each instrument's latest close
 
     t0 = time.monotonic()
     try:
@@ -1202,6 +1201,7 @@ def geography_overview(db: Session = Depends(get_db)) -> GeographyOverviewRespon
             recs_sorted = sorted(recs, key=lambda r: r.date)
             latest = recs_sorted[-1]
             close = float(latest.close) if latest.close is not None else None
+            as_of_map[inst_id] = str(latest.date)[:10]
 
             # Daily return (existing)
             if len(recs_sorted) >= 2:
@@ -1342,6 +1342,7 @@ def geography_overview(db: Session = Depends(get_db)) -> GeographyOverviewRespon
                     sector=_SECTOR_MAP.get(inst_id),
                     horizons=horizons,
                     currency=(inst.currency or None) if isinstance(getattr(inst, "currency", None), str) else None,
+                    as_of=as_of_map.get(inst_id),
                 )
             )
         regions.append(
@@ -1480,18 +1481,13 @@ def _mes_int(row: dict[str, Any], key: str) -> int | None:
 
 
 def _mes_data_stats(instrument: str) -> tuple[int | None, str | None]:
-    """Row count and last date from the instrument's OHLCV CSV (lightweight)."""
+    """Row count and last date of the instrument's full series (refreshed days included)."""
     try:
-        from rita.core.data_understanding import find_instrument_csv
-        csv_path = find_instrument_csv(instrument)
-        with open(csv_path) as fh:
-            lines = fh.readlines()
-        n_rows = max(0, len(lines) - 1)  # subtract header
-        if n_rows == 0:
+        from rita.core.data_loader import load_instrument_data
+        df = load_instrument_data(instrument)
+        if df.empty:
             return 0, None
-        last_line = lines[-1].strip()
-        last_date = last_line.split(",")[0] if last_line else None
-        return n_rows, last_date
+        return len(df), str(df.index[-1].date())
     except Exception:
         return None, None
 

@@ -447,6 +447,25 @@ async function _fetchLiveData(instrumentId) {
   }
 }
 
+// ── "Market data refreshed to …" label (top of the page) ─────────────────────
+// Date of the latest close per instrument (geography-overview as_of, i.e. market_data_cache).
+// The headline is the newest date among the portfolio's instruments (all instruments when there are
+// none); any portfolio instrument behind it is named with its own date.
+function _fmtDay(iso) {
+  return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function _renderDataAsOf() {
+  const hw = state.hedgeWorkflow;
+  const ids = hw.knownInstruments.length ? hw.knownInstruments : Object.keys(hw.instruments);
+  const dated = ids.map((id) => [id, hw.instruments[id]?.as_of]).filter(([, d]) => d);
+  if (!dated.length) { setEl('hw-data-asof', 'Market data refreshed to: unknown'); return; }
+  const latest = dated.reduce((m, [, d]) => (d > m ? d : m), '');
+  const behind = dated.filter(([, d]) => d < latest).map(([id, d]) => `${_esc(id)} to ${_fmtDay(d)}`);
+  setEl('hw-data-asof', `Market data refreshed to <b>${_fmtDay(latest)}</b>`
+    + (behind.length ? ` · <span style="color:#d97706">behind: ${behind.join(', ')}</span>` : ''));
+}
+
 // ── Main Exposure loader ─────────────────────────────────────────────────────
 async function _loadExposure() {
   const headers = _authHeaders();
@@ -516,6 +535,7 @@ async function _loadExposure() {
 
   state.hedgeWorkflow.exposureLoadedAt = Date.now();
 
+  _renderDataAsOf();
   _renderExposureFromState();
 
   if (state.hedgeWorkflow.instrumentId) {
