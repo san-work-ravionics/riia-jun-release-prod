@@ -76,15 +76,30 @@ def _load_csv(csv_path: Path) -> list[dict]:
         return []
     rows: list[dict] = []
     with open(csv_path) as f:
-        for r in csv.DictReader(f):
-            rows.append({
-                "date": r["date"],
-                "open": float(r["open"]),
-                "high": float(r["high"]),
-                "low": float(r["low"]),
-                "close": float(r["close"]),
-                "volume": int(float(r.get("volume", 0))),
-            })
+        for raw in csv.DictReader(f):
+            r = {k.strip().lower(): v for k, v in raw.items() if k}
+            try:
+                rows.append({
+                    "date": r["date"][:10],
+                    "open": float(r["open"]),
+                    "high": float(r["high"]),
+                    "low": float(r["low"]),
+                    "close": float(r["close"]),
+                    "volume": int(float(r.get("volume") or 0)),
+                })
+            except (KeyError, TypeError, ValueError):
+                continue
+    return rows
+
+
+def _load_days(csv_path: Path, extend_csv_path: Path | None) -> list[dict]:
+    """Kite history first; days after its last date come from ``extend_csv_path`` (the yfinance
+    NIFTY daily file kept current by the instrument refresh)."""
+    rows = _load_csv(csv_path)
+    if extend_csv_path is None:
+        return rows
+    last = rows[-1]["date"] if rows else ""
+    rows.extend(r for r in _load_csv(extend_csv_path) if r["date"] > last)
     return rows
 
 
@@ -136,8 +151,9 @@ def run_backtest(
     sl_pct: float = 5.0,
     backtest_start: date | None = None,
     option_prices: dict[tuple, dict] | None = None,
+    extend_csv_path: Path | None = None,
 ) -> dict[str, Any]:
-    rows = _load_csv(csv_path)
+    rows = _load_days(csv_path, extend_csv_path)
     if not rows:
         return {"error": "No experiment CSV data found"}
 

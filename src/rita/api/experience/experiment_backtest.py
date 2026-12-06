@@ -47,6 +47,7 @@ def get_experiment_backtest(
         target_pct=target_pct,
         sl_pct=sl_pct,
         option_prices=option_prices,
+        extend_csv_path=Path(settings.data.input_dir) / "NIFTY" / "nifty_daily.csv",
     )
 
     return ExperimentBacktestPayload(
