@@ -1,0 +1,48 @@
+// ── FnO Experiment — summary page: one panel per experiment; a click opens that experiment's page ──────
+
+import { setEl, pageInputs, headline, fetchBacktest, fmtSignedRs, fmtPct, pnlColor } from './experiment-common.js';
+import { INTRADAY_PATH } from './experiment.js';
+import { GAPS_PATH } from './experiment-gaps.js';
+
+const EXPERIMENTS = [
+  { key: 'intraday', prefix: 'exp', path: INTRADAY_PATH, page: 'experiment-intraday' },
+  { key: 'gaps',     prefix: 'gap', path: GAPS_PATH,     page: 'experiment-gaps' },
+];
+
+function _stat(label, val, color) {
+  return `<div class="exs-stat"><div class="kpi-val"${color ? ` style="color:${color}"` : ''}>${val}</div><div class="kpi-sub">${label}</div></div>`;
+}
+
+function _panelBody(ex, data) {
+  if (data.error) return `<div style="color:#dc2626;font-size:12px">${data.error}</div>`;
+  const s = data.summary;
+  const { capital, target, sl } = pageInputs(ex.prefix);
+  const h = headline(s, capital);
+  const exitNote = ex.key === 'gaps'
+    ? `${s.exits_at_open} exits at the open · avg ${s.avg_days_held.toFixed(2)} days held`
+    : `${s.time_exits} closed at 3 PM`;
+  return `
+    <div class="exs-stats">
+      ${_stat('total P&L', fmtSignedRs(s.total_pnl), pnlColor(s.total_pnl))}
+      ${_stat(`return on ₹${capital.toLocaleString('en-IN')}`, fmtPct(h.ret), pnlColor(h.ret))}
+      ${_stat(`${s.wins}W / ${s.losses}L`, `${s.win_rate_pct}%`, s.win_rate_pct >= 50 ? '#16a34a' : '#dc2626')}
+      ${_stat('trades', s.total_trades)}
+      ${_stat('avg per trade', fmtSignedRs(s.avg_pnl), pnlColor(s.avg_pnl))}
+      ${_stat('target / SL hits', `${s.target_hits} / ${s.sl_hits}`)}
+    </div>
+    <div class="kpi-sub" style="margin-top:10px">${s.period} · target ${target}% · SL ${sl}% · ${exitNote} · ${h.realPct}% on real NSE prices</div>`;
+}
+
+export async function loadExperimentSummary() {
+  EXPERIMENTS.forEach(ex => setEl(`exs-${ex.key}-body`, '<div class="kpi-sub">Loading backtest...</div>'));
+  await Promise.all(EXPERIMENTS.map(async ex => {
+    const data = await fetchBacktest(ex.prefix, ex.path);
+    setEl(`exs-${ex.key}-body`, _panelBody(ex, data));
+  }));
+}
+
+/** Panel click → the experiment's own page (through its sidebar item, so the nav highlight follows). */
+export function openExperiment(key) {
+  const ex = EXPERIMENTS.find(e => e.key === key);
+  document.querySelector(`.nav-item[data-page="${ex.page}"]`)?.click();
+}

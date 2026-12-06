@@ -14,9 +14,10 @@ from sqlalchemy.orm import Session
 
 from rita.config import Settings, get_settings
 from rita.core.experiment_backtest import get_valid_contracts_from_repo, run_backtest
+from rita.core.experiment_gap_backtest import run_gap_backtest
 from rita.database import get_db
 from rita.repositories.nse_option_bhav import NseOptionBhavRepository, seed_from_compressed_db
-from rita.schemas.experiment_backtest import ExperimentBacktestPayload
+from rita.schemas.experiment_backtest import ExperimentBacktestPayload, GapBacktestPayload
 
 router = APIRouter(
     prefix="/api/experience/fno",
@@ -54,6 +55,25 @@ def get_experiment_backtest(
         summary=result["summary"],
         entries=result["entries"],
     )
+
+
+@router.get("/experiment-gap-backtest", response_model=GapBacktestPayload)
+def get_experiment_gap_backtest(
+    target_pct: float = Query(default=15.0, ge=1.0, le=100.0),
+    sl_pct: float = Query(default=5.0, ge=0.5, le=50.0),
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
+) -> GapBacktestPayload:
+    """Gaps experiment: strangle bought at 3 PM, held overnight until target / stop-loss / expiry."""
+    result = run_gap_backtest(
+        csv_path=_csv_path(settings),
+        lot_size=settings.instruments.nifty.lot_size,
+        target_pct=target_pct,
+        sl_pct=sl_pct,
+        option_prices=NseOptionBhavRepository(db).get_option_prices(),
+        extend_csv_path=Path(settings.data.input_dir) / "NIFTY" / "nifty_daily.csv",
+    )
+    return GapBacktestPayload(summary=result["summary"], entries=result["entries"])
 
 
 @router.get("/experiment-valid-contracts")

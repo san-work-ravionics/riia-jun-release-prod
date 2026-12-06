@@ -96,6 +96,8 @@ import { loadPortfolioHedge, phSetCoverage, phSetDuration, phToggleHedge, phPick
 import { haSkipToVerdict } from './hedge-reasoning.js';
 import { loadStudy } from './study.js';
 import { loadExperiment, fetchExpData, switchExpTab } from './experiment.js';
+import { loadGapExperiment, switchGapTab } from './experiment-gaps.js';
+import { loadExperimentSummary, openExperiment } from './experiment-summary.js';
 import { loadTradeAnalysis, taSetUnderlying, taSetExpiryMonth, taSetIncludeClosed, taRefresh, taSwitchTab } from './trade-analysis.js';
 import { taAnRefresh, taAnFromChanged, taAnToggleEstimate, taAnToggleInfo, taAnSpotToggle,
   taAnChainPick, taAnSgExpandAll, taAnSgCollapseAll, taAnSgToggle, taAnDetailBToggle } from './trade-analytics.js';
@@ -164,9 +166,14 @@ window.loadKiteStatus = loadKiteStatus;
 // Study — Rolling Futures Backtest
 _sectionLoaders['study'] = loadStudy;
 
-// Experiment — Nifty Options Strangle Backtest
-_sectionLoaders['experiment'] = loadExperiment;
+// Experiment — Nifty Options Strangle: summary page (one panel per experiment) + Intraday / Gaps pages
+_sectionLoaders['experiment'] = loadExperimentSummary;
+window.openExperiment = openExperiment;
+_sectionLoaders['experiment-intraday'] = loadExperiment;
 window.loadExperiment = loadExperiment;
+_sectionLoaders['experiment-gaps'] = loadGapExperiment;
+window.loadGapExperiment = loadGapExperiment;
+window.switchGapTab = switchGapTab;
 window.fetchExpData = fetchExpData;
 window.switchExpTab = switchExpTab;
 
