@@ -1,7 +1,10 @@
-// Equity Scenarios — live holdings from API, static alerts/tradebook from JSON
+// Equity Scenarios — live Zerodha holdings (equity + mutual funds) and closed positions from the API,
+// static alerts/tradebook from JSON. Holdings fall back to the saved portfolio file when Zerodha is
+// not available (the API says which: source = zerodha | file).
+import { api } from '../fno/api.js';
 
 const DATA = `${window.location.origin}/dashboard/data/scenarios`;
-const API  = `${window.location.origin}/api/v1/experience/equity-scenarios`;
+const API  = '/api/v1/experience/equity-scenarios';
 
 async function loadJSON(file) {
   const r = await fetch(`${DATA}/${file}`);
@@ -10,9 +13,14 @@ async function loadJSON(file) {
 }
 
 async function loadHoldings() {
-  const r = await fetch(`${API}/holdings`);
-  if (!r.ok) throw new Error(`Cannot load live holdings (${r.status})`);
-  return r.json();
+  return api(`${API}/holdings`);
+}
+
+async function loadClosed() {
+  try { return await api(`${API}/closed`); } catch (e) {
+    console.warn('[equity-scenarios] closed positions', e);
+    return null;
+  }
 }
 
 // ── Formatters ────────────────────────────────────────────────────────────────
@@ -174,6 +182,8 @@ function renderRow(holding, alert, tradeInfo, idx) {
                    : 'row-neu';
   const dayDir     = day_chg_pct > 0.05 ? 'pos' : day_chg_pct < -0.05 ? 'neg' : 'neu';
   const dayArrow   = day_chg_pct > 0.05 ? '▲'   : day_chg_pct < -0.05 ? '▼'   : '—';
+  const dayTxt     = day_chg_pct == null ? '' : `${dayArrow} ${PCT(day_chg_pct)}`;
+  const isMf       = holding.kind === 'mf';
   const pnlCls     = pnl >= 0 ? 'pos' : 'neg';
   const isTrailing = sl != null && avg_cost < sl;
   const filled     = calcFilled(sl, target, ltp, avg_cost);
@@ -181,11 +191,11 @@ function renderRow(holding, alert, tradeInfo, idx) {
   return `
   <tr class="sc-row ${rowCls}" data-detail="detail-${idx}">
     <td>
-      <span class="sc-sym">${symbol}${isTrailing ? '<span class="trailing-pill">T</span>' : ''}</span>
+      <span class="sc-sym">${isMf ? holding.name : symbol}${isMf ? '<span class="trailing-pill">MF</span>' : ''}${isTrailing ? '<span class="trailing-pill">T</span>' : ''}</span>
       <span class="badge badge-${status.cls} sc-inline-badge">${status.label}</span>
     </td>
     <td class="sc-val">${INR(avg_cost)}</td>
-    <td><span class="sc-val">${INR(ltp)}</span> <span class="sc-day ${dayDir}">${dayArrow} ${PCT(day_chg_pct)}</span></td>
+    <td><span class="sc-val">${INR(ltp)}</span> <span class="sc-day ${dayDir}">${dayTxt}</span></td>
     <td><span class="sc-pnl ${pnlCls}">${INR(pnl)}</span> <span class="sc-day ${pnlCls}">(${KPCT(net_chg_pct)})</span></td>
     <td class="sc-val">${INR(invested)}</td>
     <td class="sc-pos-cell"><div class="pos-dots">${buildDotHtml(filled)}</div></td>
@@ -196,7 +206,7 @@ function renderDetailRow(holding, alert, tradeInfo, idx) {
   const { qty, avg_cost, ltp, invested, day_chg_pct } = holding;
   const sl     = alert?.sl     ?? null;
   const target = alert?.target ?? null;
-  const name   = alert?.name   ?? holding.symbol;
+  const name   = alert?.name   ?? holding.name ?? holding.symbol;
 
   const status = computeStatus(ltp, sl, target, day_chg_pct);
   const rec    = buildRecommendation(status, ltp, sl, target, day_chg_pct, avg_cost);
@@ -209,7 +219,7 @@ function renderDetailRow(holding, alert, tradeInfo, idx) {
       <div class="sc-detail-panel">
         <div class="sc-detail-top">
           <span class="sc-detail-name">${name}</span>
-          <span class="pos-dots-stat">${qty} shares · ${daysIn} · ${strategy}</span>
+          <span class="pos-dots-stat">${qty} ${holding.kind === 'mf' ? 'units' : 'shares'} · ${daysIn} · ${strategy}</span>
         </div>
         <div class="pos-dots-stat" style="margin-bottom:8px">${dotStatLine(sl, target, ltp, avg_cost)}</div>
         <div class="sc-detail-meta">
@@ -251,6 +261,10 @@ export async function init() {
     document.getElementById('kpi-pnl').className     = 'kpi-val ' + (totalPnl >= 0 ? 'pos' : 'neg');
     document.getElementById('kpi-pnl-pct').className = 'kpi-sub ' + (totalPnl >= 0 ? 'pos' : 'neg');
     setEl('last-updated', `Updated: ${portfolioData.last_updated}`);
+    const nMf = holdings.filter(h => h.kind === 'mf').length;
+    setEl('holdings-source', portfolioData.source === 'zerodha'
+      ? `live from Zerodha · ${holdings.length - nMf} stocks + ${nMf} mutual funds${portfolioData.note ? ' · ' + portfolioData.note : ''}`
+      : `<span style="color:var(--warn)">${portfolioData.note || 'saved portfolio file'}</span>`);
 
     // ── Status counts
     const statuses = holdings.map(h => {
@@ -305,6 +319,9 @@ export async function init() {
       if (chevron) chevron.classList.toggle('open', !isOpen);
     });
 
+    // ── Closed positions (realised P&L)
+    renderClosed(await loadClosed());
+
     // ── Triggered chips
     const tGrid = document.getElementById('triggered-grid');
     tGrid.innerHTML = triggered.map(t => `
@@ -320,6 +337,40 @@ export async function init() {
     document.getElementById('scenarios-grid').innerHTML =
       `<tr><td colspan="6" class="load-err">Failed to load data: ${err.message}</td></tr>`;
   }
+}
+
+// ── Closed positions table ───────────────────────────────────────────────────
+
+function renderClosed(data) {
+  const tbody = document.getElementById('closed-grid');
+  if (!tbody) return;
+  if (!data) {
+    tbody.innerHTML = '<tr><td colspan="6" class="load-err">Closed positions unavailable.</td></tr>';
+    return;
+  }
+  const rows = data.positions || [];
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="es-loading">No closed positions yet — import a Zerodha Console '
+      + 'Equity P&amp;L statement on Trade Analysis → Import.</td></tr>';
+    return;
+  }
+  const money = v => v == null ? '—' : INR(v);
+  const total = data.total_realized_pnl ?? 0;
+  tbody.innerHTML = rows.map(r => {
+    const cls = (r.realized_pnl ?? 0) >= 0 ? 'pos' : 'neg';
+    const period = r.period_from === r.period_to ? r.period_to : `${r.period_from} → ${r.period_to}`;
+    const src = r.source === 'zerodha' ? ' <span class="trailing-pill">today</span>' : '';
+    return `<tr>
+      <td><span class="sc-sym">${r.symbol}</span>${src}</td>
+      <td class="sc-val">${period}</td>
+      <td class="sc-val">${r.quantity ?? '—'}</td>
+      <td class="sc-val">${money(r.buy_value)}</td>
+      <td class="sc-val">${money(r.sell_value)}</td>
+      <td><span class="sc-pnl ${cls}">${money(r.realized_pnl)}</span>${r.realized_pnl_pct != null
+        ? ` <span class="sc-day ${cls}">(${KPCT(r.realized_pnl_pct)})</span>` : ''}</td>
+    </tr>`;
+  }).join('') + `<tr><td colspan="5" class="sc-val" style="text-align:right;font-weight:600">Total realised</td>
+      <td><span class="sc-pnl ${total >= 0 ? 'pos' : 'neg'}">${INR(total)}</span></td></tr>`;
 }
 
 function setEl(id, html) {

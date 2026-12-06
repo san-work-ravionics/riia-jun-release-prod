@@ -1358,7 +1358,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
     </div>
     <div class="es-page-hdr">
       <span class="es-page-hdr-title">Active Positions</span>
-      <span class="es-page-hdr-sub">sorted by urgency · lowest buffer first</span>
+      <span class="es-page-hdr-sub">sorted by urgency · lowest buffer first · <span id="holdings-source"></span></span>
     </div>
     <table class="sc-table">
       <thead>
@@ -1373,6 +1373,25 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       </thead>
       <tbody id="scenarios-grid">
         <tr><td colspan="6" class="es-loading">Loading positions…</td></tr>
+      </tbody>
+    </table>
+    <div class="es-page-hdr">
+      <span class="es-page-hdr-title">Closed Positions</span>
+      <span class="es-page-hdr-sub" id="closed-sub">realised P&amp;L · today from Zerodha, earlier from Console P&amp;L imports</span>
+    </div>
+    <table class="sc-table">
+      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>Period</th>
+          <th>Qty</th>
+          <th>Buy Value</th>
+          <th>Sell Value</th>
+          <th>Realised P&amp;L</th>
+        </tr>
+      </thead>
+      <tbody id="closed-grid">
+        <tr><td colspan="6" class="es-loading">Loading closed positions…</td></tr>
       </tbody>
     </table>
     <div class="es-section-block">

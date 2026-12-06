@@ -1,5 +1,5 @@
-"""F52 — Gateway market data router: positions, quote, orders, trades, instruments/nfo,
-historical/day.
+"""F52 — Gateway market data router: positions, quote, orders, trades, holdings, mf/holdings,
+instruments/nfo, historical/day.
 
 All endpoints require the X-Kite-Gateway-Key header (via _require_gateway_key from auth.py).
 KiteClient is created per request via KiteClient.from_settings() — no state held here.
@@ -88,6 +88,34 @@ def gateway_trades(
     result = client.trades()
     return JSONResponse(
         content={"trades": result.data, "error": (result.message or result.reason) if not result.ok else None,
+                 "reason": result.reason},
+        headers=_NO_STORE,
+    )
+
+
+@market_router.get("/holdings")
+def gateway_holdings(
+    _key: None = Depends(_require_gateway_key),
+    client: KiteClient = Depends(_client),
+) -> JSONResponse:
+    """GET /holdings — Kite equity holdings (read-only)."""
+    result = client.holdings()
+    return JSONResponse(
+        content={"holdings": result.data, "error": (result.message or result.reason) if not result.ok else None,
+                 "reason": result.reason},
+        headers=_NO_STORE,
+    )
+
+
+@market_router.get("/mf/holdings")
+def gateway_mf_holdings(
+    _key: None = Depends(_require_gateway_key),
+    client: KiteClient = Depends(_client),
+) -> JSONResponse:
+    """GET /mf/holdings — Kite mutual fund holdings (read-only)."""
+    result = client.mf_holdings()
+    return JSONResponse(
+        content={"holdings": result.data, "error": (result.message or result.reason) if not result.ok else None,
                  "reason": result.reason},
         headers=_NO_STORE,
     )

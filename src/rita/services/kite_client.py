@@ -8,7 +8,9 @@ API key and the daily access token from ``KiteSessionFileRepo``.
 READ-ONLY by construction:
   * ``_get`` only accepts the exact paths in ``_ALLOWED_GET_PATHS`` (positions, quote, NFO
     instruments, and since F47 Phase 1 the day's order book ``/orders`` and fills ``/trades``,
-    both read with GET only; ``/orders/regular`` or ``/orders/<id>`` stay refused);
+    both read with GET only; ``/orders/regular`` or ``/orders/<id>`` stay refused; and the
+    equity holdings ``/portfolio/holdings`` and mutual fund holdings ``/mf/holdings`` for the
+    Equity Scenarios page — GET only, no sub-paths);
   * the only POST is ``/session/token`` (the daily request_token -> access_token exchange);
   * there are no order place/modify/cancel/exit/convert methods.
 
@@ -80,8 +82,11 @@ _PATH_QUOTE = "/quote"
 _PATH_INSTRUMENTS_NFO = "/instruments/NFO"
 _PATH_ORDERS = "/orders"            # F47 P1: today's order book (GET only)
 _PATH_TRADES = "/trades"            # F47 P1: today's fills (GET only)
+_PATH_HOLDINGS = "/portfolio/holdings"   # Equity Scenarios: equity holdings (GET only)
+_PATH_MF_HOLDINGS = "/mf/holdings"       # Equity Scenarios: mutual fund holdings (GET only)
 _ALLOWED_GET_PATHS = frozenset({
     _PATH_POSITIONS, _PATH_QUOTE, _PATH_INSTRUMENTS_NFO, _PATH_ORDERS, _PATH_TRADES,
+    _PATH_HOLDINGS, _PATH_MF_HOLDINGS,
 })
 _SESSION_TOKEN_PATH = "/session/token"   # the ONLY POST
 # F46 P4 — historical day candles: validated by regex instead of the allow-list.
@@ -333,6 +338,14 @@ class KiteClient:
     def trades(self) -> KiteResult:
         """GET /trades → ``data`` = list of today's fill dicts (read-only; F47 P1)."""
         return self._get_list(_PATH_TRADES)
+
+    def holdings(self) -> KiteResult:
+        """GET /portfolio/holdings → ``data`` = list of equity holding dicts (read-only)."""
+        return self._get_list(_PATH_HOLDINGS)
+
+    def mf_holdings(self) -> KiteResult:
+        """GET /mf/holdings → ``data`` = list of mutual fund holding dicts (read-only)."""
+        return self._get_list(_PATH_MF_HOLDINGS)
 
     def instruments_nfo(self) -> KiteResult:
         """GET /instruments/NFO (CSV) → ``data`` = list of row dicts. Cached per IST date; a

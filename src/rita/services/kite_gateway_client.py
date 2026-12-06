@@ -207,6 +207,35 @@ class KiteGatewayClient:
             return _payload_failure(payload)
         return KiteResult(data=payload.get("trades"))
 
+    def _list(self, path: str, key: str) -> KiteResult:
+        """GET a gateway path whose payload is ``{key: [...], "error": ...}``."""
+        try:
+            resp = self._get(path)
+        except httpx.RequestError as exc:
+            log.warning("kite_gateway.unreachable", path=path, error=type(exc).__name__)
+            return KiteResult(data=None, reason=REASON_UNREACHABLE)
+        except Exception as exc:
+            log.warning("kite_gateway.error", path=path, error=type(exc).__name__)
+            return KiteResult(data=None, reason=REASON_KITE_ERROR)
+        if resp.status_code == 401:
+            return KiteResult(data=None, reason=REASON_NOT_CONFIGURED,
+                              message="Gateway key rejected.")
+        if resp.status_code != 200:
+            log.warning("kite_gateway.non_200", path=path, status=resp.status_code)
+            return KiteResult(data=None, reason=REASON_KITE_ERROR)
+        payload = resp.json()
+        if payload.get("error"):
+            return _payload_failure(payload)
+        return KiteResult(data=payload.get(key))
+
+    def holdings(self) -> KiteResult:
+        """GET /holdings → KiteResult with data = list of equity holdings."""
+        return self._list("/holdings", "holdings")
+
+    def mf_holdings(self) -> KiteResult:
+        """GET /mf/holdings → KiteResult with data = list of mutual fund holdings."""
+        return self._list("/mf/holdings", "holdings")
+
     def instruments_nfo(
         self,
         names: Optional[list[str]] = None,

@@ -237,6 +237,15 @@ class FnoPnlRepo:
             .order_by(Line.period_from, Line.period_to)
         return {"line_count": n, "periods": [(r[0], r[1]) for r in self._db.execute(q)]}
 
+    def closed_non_fno_lines(self, user_id: str) -> list[Line]:
+        """Equity / mutual fund P&L lines (symbol not an F&O contract) fully closed in their period
+        (no open quantity) with a realised P&L, newest period first (Equity Scenarios)."""
+        q = select(Line).where(
+            Line.user_id == user_id, Line.instrument_type == "UNKNOWN", Line.realized_pnl.is_not(None),
+            (Line.open_quantity.is_(None)) | (Line.open_quantity == 0),
+        ).order_by(Line.period_to.desc(), Line.symbol)
+        return list(self._db.scalars(q))
+
     def lines_for_scope(self, user_id: str, underlyings: list[str], months: list[str]) -> list[Line]:
         q = select(Line).where(
             Line.user_id == user_id, Line.underlying.in_(underlyings),

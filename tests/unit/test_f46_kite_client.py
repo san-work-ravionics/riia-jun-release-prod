@@ -239,7 +239,7 @@ def test_allow_list_refuses_other_paths(tmp_path):
     rec = Recorder()
     client, _ = _make_client(tmp_path, rec)
     for path in ("/orders/regular", "/orders/123", "/trades/1", "/user/profile",
-                 "/portfolio/holdings", "/session/token"):
+                 "/portfolio/holdings/auctions", "/mf/orders", "/session/token"):
         res = client._get(path)
         assert res.reason == kc.REASON_KITE_ERROR, path
     assert rec.requests == []
