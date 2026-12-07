@@ -7,6 +7,8 @@ runs strangle backtest with real NSE prices (fallback BSM), returns JSON.
 from __future__ import annotations
 
 import csv as _csv
+import json
+import threading
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query
@@ -24,9 +26,41 @@ router = APIRouter(
     tags=["experience:fno-experiment"],
 )
 
+_cache_write_lock = threading.Lock()
+
 
 def _csv_path(settings: Settings) -> Path:
     return Path(settings.data.input_dir) / "NIFTY" / "nifty_experiment_daily.csv"
+
+
+def _cache_file(settings: Settings, name: str, target_pct: float, sl_pct: float) -> Path:
+    return Path(settings.data.input_dir).parent / "backtest-cache" / f"{name}-t{target_pct}-sl{sl_pct}.json"
+
+
+def _read_cache(path: Path, *sources: Path) -> dict | None:
+    """Return cached result if path exists and is newer than all source files."""
+    if not path.exists():
+        return None
+    cache_mtime = path.stat().st_mtime
+    for src in sources:
+        if src.exists() and src.stat().st_mtime > cache_mtime:
+            return None
+    try:
+        return json.loads(path.read_text())
+    except Exception:
+        return None
+
+
+def _write_cache(path: Path, data: dict) -> None:
+    """Atomically write result to cache file; silently swallows errors."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    try:
+        with _cache_write_lock:
+            tmp.write_text(json.dumps(data))
+            tmp.rename(path)
+    except Exception:
+        pass
 
 
 @router.get("/experiment-backtest", response_model=ExperimentBacktestPayload)
@@ -37,24 +71,24 @@ def get_experiment_backtest(
     db: Session = Depends(get_db),
 ) -> ExperimentBacktestPayload:
     csv_path = _csv_path(settings)
-    lot_size = settings.instruments.nifty.lot_size
+    extend_path = Path(settings.data.input_dir) / "NIFTY" / "nifty_daily.csv"
 
-    repo = NseOptionBhavRepository(db)
-    option_prices = repo.get_option_prices()
+    cache = _cache_file(settings, "intraday", target_pct, sl_pct)
+    cached = _read_cache(cache, csv_path, extend_path)
+    if cached:
+        return ExperimentBacktestPayload(summary=cached["summary"], entries=cached["entries"])
 
+    option_prices = NseOptionBhavRepository(db).get_option_prices()
     result = run_backtest(
         csv_path=csv_path,
-        lot_size=lot_size,
+        lot_size=settings.instruments.nifty.lot_size,
         target_pct=target_pct,
         sl_pct=sl_pct,
         option_prices=option_prices,
-        extend_csv_path=Path(settings.data.input_dir) / "NIFTY" / "nifty_daily.csv",
+        extend_csv_path=extend_path,
     )
-
-    return ExperimentBacktestPayload(
-        summary=result["summary"],
-        entries=result["entries"],
-    )
+    _write_cache(cache, result)
+    return ExperimentBacktestPayload(summary=result["summary"], entries=result["entries"])
 
 
 @router.get("/experiment-gap-backtest", response_model=GapBacktestPayload)
@@ -65,14 +99,23 @@ def get_experiment_gap_backtest(
     db: Session = Depends(get_db),
 ) -> GapBacktestPayload:
     """Gaps experiment: strangle bought at 3 PM, held overnight until target / stop-loss / expiry."""
+    csv_path = _csv_path(settings)
+    extend_path = Path(settings.data.input_dir) / "NIFTY" / "nifty_daily.csv"
+
+    cache = _cache_file(settings, "gap", target_pct, sl_pct)
+    cached = _read_cache(cache, csv_path, extend_path)
+    if cached:
+        return GapBacktestPayload(summary=cached["summary"], entries=cached["entries"])
+
     result = run_gap_backtest(
-        csv_path=_csv_path(settings),
+        csv_path=csv_path,
         lot_size=settings.instruments.nifty.lot_size,
         target_pct=target_pct,
         sl_pct=sl_pct,
         option_prices=NseOptionBhavRepository(db).get_option_prices(),
-        extend_csv_path=Path(settings.data.input_dir) / "NIFTY" / "nifty_daily.csv",
+        extend_csv_path=extend_path,
     )
+    _write_cache(cache, result)
     return GapBacktestPayload(summary=result["summary"], entries=result["entries"])
 
 
