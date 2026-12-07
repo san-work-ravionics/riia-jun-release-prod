@@ -373,3 +373,9 @@ jobs:
             ubuntu@${{ secrets.AWS_EC2_IP }}:/tmp/rita_seed_agent_builds.py
           ssh -o StrictHostKeyChecking=no ubuntu@${{ secrets.AWS_EC2_IP }} \
             "python3 /tmp/rita_seed_agent_builds.py"
+
+      - name: Warm backtest cache on EC2
+        run: |
+          ssh -o StrictHostKeyChecking=no ubuntu@${{ secrets.AWS_EC2_IP }} \
+            "curl -sf --max-time 120 'http://localhost:8000/api/experience/fno/experiment-backtest?target_pct=15.0&sl_pct=5.0' -o /dev/null && echo 'intraday cache warm ok' || echo 'intraday warm failed (non-fatal)' ; \
+             curl -sf --max-time 120 'http://localhost:8000/api/experience/fno/experiment-gap-backtest?target_pct=15.0&sl_pct=5.0' -o /dev/null && echo 'gap cache warm ok' || echo 'gap warm failed (non-fatal)'"
