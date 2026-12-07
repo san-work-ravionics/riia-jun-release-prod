@@ -218,6 +218,8 @@ jobs:
             "docker stop rita 2>/dev/null || true \
              && docker rm rita 2>/dev/null || true \
              && docker image prune -af \
+             && sudo systemctl restart containerd \
+             && sleep 10 \
              && df -h"
 
       - name: Pull image on EC2
