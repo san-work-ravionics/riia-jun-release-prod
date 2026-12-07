@@ -1,23 +1,23 @@
 {
-  "generated_at": "2026-12-02T07:19:53",
-  "total_runs": 52,
+  "generated_at": "2026-12-06T22:00:09",
+  "total_runs": 53,
   "status_counts": {
     "pass_with_warnings": 24,
-    "pass": 26,
+    "pass": 27,
     "unknown": 2
   },
   "app_counts": {
     "rl": 2,
     "rita": 16,
-    "ops": 5,
+    "ops": 6,
     "fno": 23,
     "core": 3,
     "ds": 3
   },
-  "total_estimated_tokens": 12109800,
+  "total_estimated_tokens": 12113000,
   "total_actual_tokens": 14988011,
-  "total_duration_minutes": 4897,
-  "avg_duration_minutes": 94.2,
+  "total_duration_minutes": 4987,
+  "avg_duration_minutes": 94.1,
   "per_agent": {
     "pm": {
       "runs": 31,
@@ -52,9 +52,9 @@
       }
     },
     "engineer": {
-      "runs": 47,
+      "runs": 48,
       "avg_adherence": 0.976,
-      "total_estimated_tokens": 4084600,
+      "total_estimated_tokens": 4087800,
       "total_actual_tokens": 3353954,
       "token_overrun_ratio": 0.82,
       "top_failure_modes": {
