@@ -747,13 +747,14 @@ export async function loadAgentBuilds() {
 
   try {
     const data = await apiFetch('/api/experience/ops/agent-builds');
-    const runs = data.runs;
-    const m = data.metrics;
 
     if (!data) {
       grid.innerHTML = '<div class="empty">Could not load agent-ops metrics</div>';
       return;
     }
+
+    const runs = data.runs;
+    const m = data.metrics;
 
     // Render HTML panels (charts need canvas in DOM first)
     grid.innerHTML = [
