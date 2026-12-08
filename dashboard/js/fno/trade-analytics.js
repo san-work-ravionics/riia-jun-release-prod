@@ -14,7 +14,7 @@
 import { api } from './api.js';
 import { setEl } from '../shared/utils.js';
 import { mkChart, destroyChart } from '../shared/charts.js';
-import { _esc, _num, _pnl, taGetFilters } from './trade-analysis.js';
+import { _esc, _num, _pnl, taGetFilters, checkLiveAlerts } from './trade-analysis.js';
 
 const _BASE = '/api/v1/experience/fno/trade-analysis/analytics/';
 const _DISCLAIMER = 'Observations from your own imported history, not investment advice or a forecast.';
@@ -950,6 +950,7 @@ export function taAnSgCollapseAll() {
 
 function _renderSuggestions(d) {
   _cache.suggestions = d;
+  checkLiveAlerts();
   const disc = `<div class="kpi-sub" style="font-weight:700;margin-bottom:8px">${_esc(d.disclaimer || _DISCLAIMER)}</div>`;
   ['ta-an-sg-summary', 'ta-an-sg-obs', 'ta-an-sg-counts', 'ta-an-sg-grid'].forEach(id => setEl(id, ''));
   const mt = _cache.margintrap;
@@ -1244,6 +1245,8 @@ export function taAnRefresh() {
   _spotStale = true;   // an explicit refresh re-fetches the Spot vs P&L card when it is open
   return loadAnalyticsPanels();
 }
+
+export function getSuggestionsCache() { return _cache.suggestions; }
 
 export function taAnFromChanged(v) {
   _from = v || '';

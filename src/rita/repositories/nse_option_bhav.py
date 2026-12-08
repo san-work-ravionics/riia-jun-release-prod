@@ -20,7 +20,7 @@ from rita.models.nse_option_bhav import NseOptionBhavModel
 log = structlog.get_logger()
 
 _cache_lock = threading.Lock()
-_price_cache: dict[tuple[str, int, str], dict] | None = None
+_price_cache: dict[str, dict[tuple[str, int, str], dict]] = {}
 
 _SEED_PATHS = [
     Path("/app/data/input/NIFTY/nse_option_bhav.db.gz"),
@@ -32,17 +32,17 @@ _SEED_PATHS = [
 _CACHE_VERSION = 1
 
 
-def _cache_file() -> Path | None:
+def _cache_file(underlying: str = "NIFTY") -> Path | None:
     try:
         from rita.config import get_settings  # noqa: PLC0415
 
-        return Path(get_settings().data.output_dir) / "cache" / "bhav_nearest_expiry.pkl"
+        return Path(get_settings().data.output_dir) / "cache" / f"bhav_nearest_expiry_{underlying}.pkl"
     except Exception:  # noqa: BLE001
         return None
 
 
-def _load_saved_cache(key: tuple) -> dict | None:
-    path = _cache_file()
+def _load_saved_cache(key: tuple, underlying: str = "NIFTY") -> dict | None:
+    path = _cache_file(underlying)
     if path is None or not path.exists():
         return None
     t0 = time.time()
@@ -53,15 +53,15 @@ def _load_saved_cache(key: tuple) -> dict | None:
             log.info("bhav_cache.saved_stale", saved_key=str(saved.get("key")), key=str(key))
             return None
         lookup = saved["lookup"]
-        log.info("bhav_cache_loaded", source="file", entries=len(lookup), seconds=round(time.time() - t0, 1))
+        log.info("bhav_cache_loaded", source="file", underlying=underlying, entries=len(lookup), seconds=round(time.time() - t0, 1))
         return lookup
     except Exception as exc:  # noqa: BLE001 - a bad file is rebuilt
-        log.warning("bhav_cache.load_failed", error_type=type(exc).__name__)
+        log.warning("bhav_cache.load_failed", underlying=underlying, error_type=type(exc).__name__)
         return None
 
 
-def _save_cache(key: tuple, lookup: dict) -> None:
-    path = _cache_file()
+def _save_cache(key: tuple, lookup: dict, underlying: str = "NIFTY") -> None:
+    path = _cache_file(underlying)
     if path is None:
         return
     try:
@@ -70,9 +70,9 @@ def _save_cache(key: tuple, lookup: dict) -> None:
         with tmp.open("wb") as f:
             pickle.dump({"key": key, "lookup": lookup}, f, protocol=pickle.HIGHEST_PROTOCOL)
         os.replace(tmp, path)
-        log.info("bhav_cache_saved", entries=len(lookup), path=str(path))
+        log.info("bhav_cache_saved", underlying=underlying, entries=len(lookup), path=str(path))
     except Exception as exc:  # noqa: BLE001 - saving is an optimisation only
-        log.warning("bhav_cache.save_failed", error_type=type(exc).__name__)
+        log.warning("bhav_cache.save_failed", underlying=underlying, error_type=type(exc).__name__)
 
 
 def warm_option_price_cache(delay_seconds: float = 30.0) -> threading.Thread:
@@ -119,12 +119,12 @@ def _ensure_decompressed_db() -> str | None:
         raise
 
 
-def _build_cache_streaming(db_path: str) -> dict[tuple[str, int, str], dict]:
+def _build_cache_streaming(db_path: str, underlying: str = "NIFTY") -> dict[tuple[str, int, str], dict]:
     """Build nearest-expiry lookup from a SQLite DB using SQL aggregation.
 
-    Uses a single SQL query with GROUP BY + MIN to pick the nearest expiry
-    per (date, strike, option_type) — no intermediate Python dicts needed.
-    Peak memory: only the final reduced lookup (~200-300K entries, ~60MB).
+    Filtered by underlying so NIFTY and BANKNIFTY caches are independent.
+    Uses GROUP BY + MIN to pick nearest expiry per (date, strike, option_type).
+    Peak memory: only the final reduced lookup.
     """
     t0 = time.time()
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
@@ -137,9 +137,12 @@ def _build_cache_streaming(db_path: str) -> dict[tuple[str, int, str], dict]:
             "  SELECT date, strike, option_type, "
             "         MIN(CASE WHEN expiry >= date THEN expiry ELSE '9999-12-31' END) AS nearest "
             "  FROM nse_option_bhav "
+            "  WHERE underlying = ? "
             "  GROUP BY date, strike, option_type"
             ") g ON b.date = g.date AND b.strike = g.strike "
-            "   AND b.option_type = g.option_type AND b.expiry = g.nearest"
+            "   AND b.option_type = g.option_type AND b.expiry = g.nearest "
+            "WHERE b.underlying = ?",
+            (underlying, underlying),
         )
         lookup: dict[tuple, dict] = {}
         for row in cur:
@@ -152,14 +155,19 @@ def _build_cache_streaming(db_path: str) -> dict[tuple[str, int, str], dict]:
         conn.close()
 
     elapsed = time.time() - t0
-    log.info("bhav_cache_built", source="streaming", entries=len(lookup),
-             seconds=round(elapsed, 1))
+    log.info("bhav_cache_built", source="streaming", underlying=underlying,
+             entries=len(lookup), seconds=round(elapsed, 1))
     return lookup
 
 
-def _build_cache(db: Session) -> dict[tuple[str, int, str], dict]:
-    """Load bhav data into a nearest-expiry lookup dict."""
-    count = db.query(func.count(NseOptionBhavModel.id)).scalar() or 0
+def _build_cache(db: Session, underlying: str = "NIFTY") -> dict[tuple[str, int, str], dict]:
+    """Load bhav data into a nearest-expiry lookup dict, filtered by underlying."""
+    m = NseOptionBhavModel
+    count = (
+        db.query(func.count(m.id))
+        .filter(m.underlying == underlying)
+        .scalar() or 0
+    )
     if count == 0:
         return {}
 
@@ -169,13 +177,14 @@ def _build_cache(db: Session) -> dict[tuple[str, int, str], dict]:
     if "sqlite" in db_url:
         db_path = db_url.replace("sqlite:///", "").replace("sqlite://", "")
         if db_path and os.path.exists(db_path):
-            return _build_cache_streaming(db_path)
+            return _build_cache_streaming(db_path, underlying)
 
     # Fallback: SQLAlchemy streaming (for non-file-path SQLite or other DBs)
     t0 = time.time()
-    m = NseOptionBhavModel
-    stmt = select(m.date, m.strike, m.option_type, m.expiry,
-                  m.open, m.high, m.low, m.close, m.oi)
+    stmt = (
+        select(m.date, m.strike, m.option_type, m.expiry, m.open, m.high, m.low, m.close, m.oi)
+        .where(m.underlying == underlying)
+    )
 
     raw: dict[tuple, list] = {}
     for r in db.execute(stmt):
@@ -196,16 +205,19 @@ def _build_cache(db: Session) -> dict[tuple[str, int, str], dict]:
         lookup[key] = nearest
 
     elapsed = time.time() - t0
-    log.info("bhav_cache_built", source="main_db", entries=len(lookup),
-             seconds=round(elapsed, 1))
+    log.info("bhav_cache_built", source="main_db", underlying=underlying,
+             entries=len(lookup), seconds=round(elapsed, 1))
     return lookup
 
 
-def invalidate_cache() -> None:
-    """Clear the in-memory cache (call after import/delete)."""
+def invalidate_cache(underlying: str | None = None) -> None:
+    """Clear the in-memory cache. Pass underlying to clear one instrument; omit for all."""
     global _price_cache
     with _cache_lock:
-        _price_cache = None
+        if underlying is None:
+            _price_cache = {}
+        else:
+            _price_cache.pop(underlying, None)
 
 
 def seed_from_compressed_db(main_db_path: str) -> dict:
@@ -230,8 +242,8 @@ def seed_from_compressed_db(main_db_path: str) -> dict:
 
         conn.execute(
             "INSERT INTO nse_option_bhav "
-            "(date, strike, option_type, expiry, open, high, low, close, settle_price, oi) "
-            "SELECT date, strike, option_type, expiry, open, high, low, close, "
+            "(date, underlying, strike, option_type, expiry, open, high, low, close, settle_price, oi) "
+            "SELECT date, COALESCE(underlying, 'NIFTY'), strike, option_type, expiry, open, high, low, close, "
             "COALESCE(settle_price, 0), COALESCE(oi, 0) "
             "FROM seed.nse_option_bhav"
         )
@@ -256,32 +268,39 @@ class NseOptionBhavRepository:
     def __init__(self, db: Session) -> None:
         self._db = db
 
-    def get_option_prices(self) -> dict[tuple[str, int, str], dict]:
-        """Return the nearest-expiry lookup: in memory, else from the saved file, else built.
+    def get_option_prices(self, underlying: str = "NIFTY") -> dict[tuple[str, int, str], dict]:
+        """Return the nearest-expiry lookup for the given underlying.
 
-        Building it scans the whole table (~2.3M rows; minutes on a t3.micro), so the result is
-        saved under rita_output (survives deploys) and reused while the table is unchanged
-        (same row count and latest date). Warmed in the background at start-up.
+        In-memory per underlying, else from the saved file, else built.
+        Building scans the whole filtered table (minutes on a t3.micro), so the result is
+        saved under rita_output (survives deploys) and reused while the table is unchanged.
+        Warmed in the background at start-up (NIFTY only by default).
         """
         global _price_cache
         with _cache_lock:
-            if _price_cache is None:
-                key = self._cache_key()
-                _price_cache = _load_saved_cache(key)
-                if _price_cache is None:
-                    _price_cache = _build_cache(self._db)
-                    if _price_cache:
-                        _save_cache(key, _price_cache)
-            return _price_cache
+            if underlying not in _price_cache:
+                key = self._cache_key(underlying)
+                lookup = _load_saved_cache(key, underlying)
+                if lookup is None:
+                    lookup = _build_cache(self._db, underlying)
+                    if lookup:
+                        _save_cache(key, lookup, underlying)
+                _price_cache[underlying] = lookup
+            return _price_cache[underlying]
 
-    def _cache_key(self) -> tuple[int, str | None, int]:
+    def _cache_key(self, underlying: str = "NIFTY") -> tuple[str, int, str | None, int]:
+        m = NseOptionBhavModel
         count, max_date = self._db.query(
-            func.count(NseOptionBhavModel.id), func.max(NseOptionBhavModel.date)
-        ).one()
-        return (int(count or 0), str(max_date) if max_date else None, _CACHE_VERSION)
+            func.count(m.id), func.max(m.date)
+        ).filter(m.underlying == underlying).one()
+        return (underlying, int(count or 0), str(max_date) if max_date else None, _CACHE_VERSION)
 
     def count(self) -> int:
         return self._db.query(func.count(NseOptionBhavModel.id)).scalar() or 0
+
+    def count_by_underlying(self, underlying: str) -> int:
+        m = NseOptionBhavModel
+        return self._db.query(func.count(m.id)).filter(m.underlying == underlying).scalar() or 0
 
     def date_range(self) -> tuple[str | None, str | None]:
         row = self._db.query(
@@ -293,13 +312,16 @@ class NseOptionBhavRepository:
 
     def bulk_insert(self, records: list[dict], batch_size: int = 5000) -> int:
         """Insert records in batches. Returns total inserted."""
+        underlyings: set[str] = set()
         total = 0
         for i in range(0, len(records), batch_size):
             batch = records[i : i + batch_size]
             self._db.bulk_insert_mappings(NseOptionBhavModel, batch)
             self._db.commit()
             total += len(batch)
-        invalidate_cache()
+            underlyings.update(r.get("underlying", "NIFTY") for r in batch)
+        for u in underlyings:
+            invalidate_cache(u)
         return total
 
     def delete_all(self) -> int:

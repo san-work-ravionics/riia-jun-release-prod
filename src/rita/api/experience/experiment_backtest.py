@@ -136,7 +136,7 @@ def get_banknifty_experiment_backtest(
         lot_size=settings.instruments.banknifty.lot_size,
         target_pct=target_pct,
         sl_pct=sl_pct,
-        option_prices=NseOptionBhavRepository(db).get_option_prices(),
+        option_prices=NseOptionBhavRepository(db).get_option_prices("BANKNIFTY"),
     )
     _write_cache(cache, result)
     return ExperimentBacktestPayload(summary=result["summary"], entries=result["entries"])
@@ -160,7 +160,7 @@ def get_banknifty_experiment_gap_backtest(
         lot_size=settings.instruments.banknifty.lot_size,
         target_pct=target_pct,
         sl_pct=sl_pct,
-        option_prices=NseOptionBhavRepository(db).get_option_prices(),
+        option_prices=NseOptionBhavRepository(db).get_option_prices("BANKNIFTY"),
     )
     _write_cache(cache, result)
     return GapBacktestPayload(summary=result["summary"], entries=result["entries"])
@@ -193,31 +193,26 @@ def seed_bhav_from_db(
     return seed_from_compressed_db(db_path)
 
 
-@router.post("/import-bhav-csv")
-def import_bhav_csv(
-    settings: Settings = Depends(get_settings),
-    db: Session = Depends(get_db),
-) -> dict:
-    """One-time import: load nifty_option_bhav.csv into nse_option_bhav table."""
-    bhav_path = Path(settings.data.input_dir) / "NIFTY" / "nifty_option_bhav.csv"
+def _import_bhav_csv_for(bhav_path, underlying: str, repo: "NseOptionBhavRepository") -> dict:
+    """Shared logic for importing a bhav CSV for a given underlying."""
+    from datetime import date as _date
+
     if not bhav_path.exists():
         return {"error": f"CSV not found: {bhav_path}"}
 
-    repo = NseOptionBhavRepository(db)
-    existing = repo.count()
+    existing = repo.count_by_underlying(underlying)
     if existing > 0:
         return {
-            "error": f"Table already has {existing} rows. "
+            "error": f"Table already has {existing} {underlying} rows. "
             "DELETE first via /experiment-clear-bhav if you want to re-import.",
         }
-
-    from datetime import date as _date
 
     records: list[dict] = []
     with open(bhav_path) as f:
         for r in _csv.DictReader(f):
             records.append({
                 "date": _date.fromisoformat(r["date"]),
+                "underlying": r.get("underlying", underlying),
                 "strike": int(float(r["strike"])),
                 "option_type": r["option_type"],
                 "expiry": _date.fromisoformat(r["expiry"]),
@@ -230,7 +225,27 @@ def import_bhav_csv(
             })
 
     inserted = repo.bulk_insert(records)
-    return {"imported": inserted, "source": str(bhav_path)}
+    return {"imported": inserted, "underlying": underlying, "source": str(bhav_path)}
+
+
+@router.post("/import-bhav-csv")
+def import_bhav_csv(
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
+) -> dict:
+    """One-time import: load nifty_option_bhav.csv into nse_option_bhav table."""
+    bhav_path = Path(settings.data.input_dir) / "NIFTY" / "nifty_option_bhav.csv"
+    return _import_bhav_csv_for(bhav_path, "NIFTY", NseOptionBhavRepository(db))
+
+
+@router.post("/import-banknifty-bhav-csv")
+def import_banknifty_bhav_csv(
+    settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
+) -> dict:
+    """One-time import: load banknifty_option_bhav.csv into nse_option_bhav table."""
+    bhav_path = Path(settings.data.input_dir) / "BANKNIFTY" / "banknifty_option_bhav.csv"
+    return _import_bhav_csv_for(bhav_path, "BANKNIFTY", NseOptionBhavRepository(db))
 
 
 @router.delete("/experiment-clear-bhav")

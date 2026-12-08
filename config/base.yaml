@@ -49,7 +49,7 @@ integrations:
 # F42 FnO Trade Analysis — scope + Console import limits (keys must match TradeAnalysisSettings).
 trade_analysis:
   underlyings: ["NIFTY", "BANKNIFTY"]
-  expiry_months: [4, 5, 6, 7, 8, 9, 10, 11]
+  expiry_months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
   expiry_year: 2026            # month filter applies to this year only
   date_from: 2026-07-01        # read/analysis window start; import keeps everything
   import_max_file_bytes: 10485760

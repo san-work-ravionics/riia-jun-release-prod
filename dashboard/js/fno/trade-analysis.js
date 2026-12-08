@@ -8,7 +8,7 @@ import { api } from './api.js';
 import { setEl } from '../shared/utils.js';
 import { fmtPnl, pnlClass } from './utils.js';
 import { loadImportPanel } from './trade-import.js';
-import { loadAnalyticsPanels, errorWithRef } from './trade-analytics.js';
+import { loadAnalyticsPanels, errorWithRef, getSuggestionsCache } from './trade-analytics.js';
 
 const _PATH = '/api/v1/experience/fno/trade-analysis/live';
 const _MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -72,8 +72,47 @@ function _renderKpis(k) {
 }
 
 let _liveAvailable = null;
+let _lastLiveData = null;
+
+function _renderLiveAlerts(data) {
+  const el = document.getElementById('ta-live-alerts');
+  if (!el) return;
+  if (!data.available || !data.kpis) { el.innerHTML = ''; return; }
+
+  const sg = getSuggestionsCache();
+  const rules = (sg && sg.available) ? (sg.rules || []) : [];
+  const applicable = rules.filter(r => r.status === 'applicable');
+  if (!applicable.length) { el.innerHTML = ''; return; }
+
+  const kpis = data.kpis;
+  const crossed = [];
+
+  for (const r of applicable) {
+    if (r.id === 'max_trades_per_day' && r.parameter?.value != null) {
+      const cap = r.parameter.value;
+      if (kpis.trades_count != null && kpis.trades_count > cap) {
+        crossed.push(`<b>${_esc(r.title)}</b>: ${_num(kpis.trades_count)} fills today · historical cap ${_num(cap)}`);
+      }
+    }
+  }
+
+  const n = applicable.length;
+  const summary = `<span style="color:var(--t3);font-size:11px">${n} historical rule${n > 1 ? 's' : ''} active — `
+    + `<a href="#" onclick="taSwitchTab('suggestions');return false" style="color:var(--acc)">Suggestions tab</a></span>`;
+
+  if (!crossed.length) { el.innerHTML = summary; return; }
+
+  el.innerHTML = `<div style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.5);`
+    + `border-radius:6px;padding:8px 12px;margin-bottom:8px;font-size:12px">`
+    + `<span style="color:#92400e;font-weight:700">⚠ Pattern alert</span> · `
+    + crossed.join(' · ') + `</div>` + summary;
+}
+
+export function checkLiveAlerts() { if (_lastLiveData) _renderLiveAlerts(_lastLiveData); }
 
 function _render(data) {
+  _lastLiveData = data;
+  _renderLiveAlerts(data);
   // Live Kite feed lives in a collapsible block: closed (with the reason in its title) when Kite is
   // not connected, opened automatically when data arrives, so the analysis below stays on screen.
   const banner = document.getElementById('ta-status-banner');

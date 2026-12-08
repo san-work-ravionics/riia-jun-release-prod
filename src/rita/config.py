@@ -264,7 +264,7 @@ class TradeAnalysisSettings(BaseSettings):
     model_config = SettingsConfigDict(extra="forbid")
 
     underlyings: list[str] = ["NIFTY", "BANKNIFTY"]
-    expiry_months: list[int] = [4, 5, 6, 7, 8, 9, 10, 11]
+    expiry_months: list[int] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     # Month filter is month-number only; expiry_year pins the year it applies to.
     expiry_year: int = 2026
     # Read-side analysis window start (import itself always keeps everything in the files).

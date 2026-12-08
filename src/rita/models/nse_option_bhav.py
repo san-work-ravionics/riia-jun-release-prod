@@ -9,6 +9,7 @@ class NseOptionBhavModel(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     date = Column(Date, nullable=False)
+    underlying = Column(String(10), nullable=False, default="NIFTY")
     strike = Column(Integer, nullable=False)
     option_type = Column(String(2), nullable=False)
     expiry = Column(Date, nullable=False)
@@ -22,4 +23,5 @@ class NseOptionBhavModel(Base):
     __table_args__ = (
         Index("ix_bhav_lookup", "date", "strike", "option_type"),
         Index("ix_bhav_date", "date"),
+        Index("ix_bhav_underlying_lookup", "underlying", "date", "strike", "option_type"),
     )
