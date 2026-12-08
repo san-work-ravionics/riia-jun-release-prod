@@ -11,7 +11,7 @@ export const BN_INTRADAY_PATH = '/api/experience/fno/banknifty-experiment-backte
 const COLS = 17;
 
 let _entries = [];
-let _tab = 'backtest';
+let _source = 'nse';
 
 function _row(e) {
   return `
@@ -35,7 +35,7 @@ function _row(e) {
 }
 
 function _renderTable() {
-  renderYearTable(P, _entries, false, COLS, _row);
+  renderYearTable(P, _entries, _source, COLS, _row);
 }
 
 export async function loadBnExperiment() {
@@ -49,11 +49,12 @@ export async function loadBnExperiment() {
   renderKpis(P, [...k.lead, k.source]);
   _entries = data.entries;
   _renderTable();
+  setActiveTab(P, _source);
   renderCumChart(`${P}-cum-chart`, data.entries);
 }
 
-export function switchBnExpTab(tab) {
-  _tab = tab;
-  setActiveTab(P, tab);
+export function setBnExpSource(src) {
+  _source = src;
+  setActiveTab(P, src);
   _renderTable();
 }

@@ -111,15 +111,19 @@ export function renderCumChart(canvasId, entries) {
 // ── Log table grouped by year (newest first), years collapsible and starting collapsed ──────────────
 const _openYears = {};   // prefix -> Set of open years (kept across re-renders)
 
-/** rowHtml(entry) returns the row's <td> cells; cols = column count. */
-export function renderYearTable(p, entries, onlyNse, cols, rowHtml) {
+/** rowHtml(entry) returns the row's <td> cells; cols = column count.
+ *  source: 'nse' | 'bsm' | 'all' */
+export function renderYearTable(p, entries, source, cols, rowHtml) {
   const tbody = document.getElementById(`${p}-table-body`);
   if (!tbody) return;
   const open = _openYears[p] || (_openYears[p] = new Set());
-  const rows = onlyNse ? entries.filter(e => e.price_source === 'nse') : entries;
+  const src = source === true ? 'nse' : source === false ? 'all' : (source || 'all');
+  const rows = src === 'nse' ? entries.filter(e => e.price_source === 'nse')
+             : src === 'bsm' ? entries.filter(e => e.price_source !== 'nse')
+             : entries;
   if (!rows.length) {
     tbody.innerHTML = `<tr><td colspan="${cols}" style="text-align:center;padding:24px;color:#64748b">${
-      onlyNse ? 'No trades on real NSE prices.' : 'No entries.'}</td></tr>`;
+      src === 'nse' ? 'No trades on real NSE prices.' : src === 'bsm' ? 'No trades on BSM estimates.' : 'No entries.'}</td></tr>`;
     return;
   }
   const byYear = new Map();

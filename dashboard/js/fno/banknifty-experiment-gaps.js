@@ -12,6 +12,7 @@ const COLS = 18;
 const WHEN = { open: 'at open', intraday: 'intraday', close: 'at close' };
 
 let _entries = [];
+let _source = 'nse';
 
 function _gapCell(e) {
   const arrow = e.gap_dir === 'up' ? '▲' : e.gap_dir === 'down' ? '▼' : '•';
@@ -43,7 +44,7 @@ function _row(e) {
 }
 
 function _renderTable() {
-  renderYearTable(P, _entries, false, COLS, _row);
+  renderYearTable(P, _entries, _source, COLS, _row);
 }
 
 export async function loadBnGapExperiment() {
@@ -68,10 +69,12 @@ export async function loadBnGapExperiment() {
     : '');
   _entries = data.entries;
   _renderTable();
+  setActiveTab(P, _source);
   renderCumChart(`${P}-cum-chart`, data.entries);
 }
 
-export function switchBnGapTab(tab) {
-  setActiveTab(P, tab);
+export function setBnGapSource(src) {
+  _source = src;
+  setActiveTab(P, src);
   _renderTable();
 }

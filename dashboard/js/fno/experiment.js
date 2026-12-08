@@ -12,7 +12,7 @@ export const INTRADAY_PATH = '/api/experience/fno/experiment-backtest';
 const COLS = 17;
 
 let _entries = [];
-let _tab = 'backtest';
+let _source = 'nse';
 
 function _row(e) {
   return `
@@ -36,7 +36,7 @@ function _row(e) {
 }
 
 function _renderTable() {
-  renderYearTable(P, _entries, _tab === 'valid', COLS, _row);
+  renderYearTable(P, _entries, _source, COLS, _row);
 }
 
 export async function loadExperiment() {
@@ -50,12 +50,13 @@ export async function loadExperiment() {
   renderKpis(P, [...k.lead, k.source]);
   _entries = data.entries;
   _renderTable();
+  setActiveTab(P, _source);
   renderCumChart(`${P}-cum-chart`, data.entries);
 }
 
-export function switchExpTab(tab) {
-  _tab = tab;
-  setActiveTab(P, tab);
+export function setExpSource(src) {
+  _source = src;
+  setActiveTab(P, src);
   _renderTable();
 }
 

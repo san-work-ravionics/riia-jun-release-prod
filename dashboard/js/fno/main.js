@@ -95,10 +95,10 @@ import { initI18n, setLanguage, applyTranslations } from '../shared/i18n.js';
 import { loadPortfolioHedge, phSetCoverage, phSetDuration, phToggleHedge, phPickStrategy, phSetScenarioTab } from './portfolio-hedge.js';
 import { haSkipToVerdict } from './hedge-reasoning.js';
 import { loadStudy } from './study.js';
-import { loadExperiment, fetchExpData, switchExpTab } from './experiment.js';
-import { loadGapExperiment, switchGapTab } from './experiment-gaps.js';
-import { loadBnExperiment, switchBnExpTab } from './banknifty-experiment.js';
-import { loadBnGapExperiment, switchBnGapTab } from './banknifty-experiment-gaps.js';
+import { loadExperiment, fetchExpData, setExpSource } from './experiment.js';
+import { loadGapExperiment, setGapSource } from './experiment-gaps.js';
+import { loadBnExperiment, setBnExpSource } from './banknifty-experiment.js';
+import { loadBnGapExperiment, setBnGapSource } from './banknifty-experiment-gaps.js';
 import { loadExperimentSummary, openExperiment } from './experiment-summary.js';
 import { loadTradeAnalysis, taSetUnderlying, taSetExpiryMonth, taSetIncludeClosed, taRefresh, taSwitchTab } from './trade-analysis.js';
 import { taAnRefresh, taAnFromChanged, taAnToggleEstimate, taAnToggleInfo, taAnSpotToggle,
@@ -175,15 +175,15 @@ _sectionLoaders['experiment-intraday'] = loadExperiment;
 window.loadExperiment = loadExperiment;
 _sectionLoaders['experiment-gaps'] = loadGapExperiment;
 window.loadGapExperiment = loadGapExperiment;
-window.switchGapTab = switchGapTab;
+window.setGapSource = setGapSource;
 window.fetchExpData = fetchExpData;
 _sectionLoaders['banknifty-intraday'] = loadBnExperiment;
 window.loadBnExperiment = loadBnExperiment;
-window.switchBnExpTab = switchBnExpTab;
+window.setBnExpSource = setBnExpSource;
 _sectionLoaders['banknifty-gaps'] = loadBnGapExperiment;
 window.loadBnGapExperiment = loadBnGapExperiment;
-window.switchBnGapTab = switchBnGapTab;
-window.switchExpTab = switchExpTab;
+window.setBnGapSource = setBnGapSource;
+window.setExpSource = setExpSource;
 
 // Trade Analysis — F42 live Kite orders/trades/positions
 _sectionLoaders['trade-analysis'] = loadTradeAnalysis;

@@ -1560,7 +1560,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
   </div>
 
   <!-- ── Experiment — Nifty Options Strangle Backtest ────────── -->
-  <style>.exp-tab-btn.active,.gap-tab-btn.active{background:var(--p02) !important;color:#fff !important;border-color:var(--p02) !important}
+  <style>.exp-tab-btn.active,.gap-tab-btn.active,.bnexp-tab-btn.active,.bngap-tab-btn.active{background:var(--p02) !important;color:#fff !important;border-color:var(--p02) !important}
 .exs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px}
 .exs-panel{cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .exs-panel:hover,.exs-panel:focus-visible{border-color:var(--p02);box-shadow:0 0 0 1px var(--p02)}
@@ -1649,8 +1649,9 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       <div class="card-hdr" style="flex-wrap:wrap;gap:8px">
         <span class="card-title">Daily Entry / Exit Log</span>
         <div style="display:flex;gap:4px;margin-left:auto">
-          <button class="exp-tab-btn active" data-tab="backtest" onclick="switchExpTab('backtest')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">Run Backtest</button>
-          <button class="exp-tab-btn" data-tab="valid" onclick="switchExpTab('valid')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">Valid Contracts</button>
+          <button class="exp-tab-btn" data-tab="all" onclick="setExpSource('all')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">All</button>
+          <button class="exp-tab-btn active" data-tab="nse" onclick="setExpSource('nse')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">NSE</button>
+          <button class="exp-tab-btn" data-tab="bsm" onclick="setExpSource('bsm')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">BSM</button>
         </div>
       </div>
       <div style="padding:0 16px 4px;font-size:11px;color:var(--t3);font-family:var(--fm)">entry at open · exit at close or T/SL · <span style="background:rgba(37,99,235,.1);color:#2563eb;padding:1px 5px;border-radius:100px;font-size:9px;font-weight:700">NSE</span> = real price · <span style="background:rgba(245,158,11,.1);color:#d97706;padding:1px 5px;border-radius:100px;font-size:9px;font-weight:700">BSM</span> = estimate</div>
@@ -1726,8 +1727,9 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       <div class="card-hdr" style="flex-wrap:wrap;gap:8px">
         <span class="card-title">Trade Log</span>
         <div style="display:flex;gap:4px;margin-left:auto">
-          <button class="gap-tab-btn active" data-tab="backtest" onclick="switchGapTab('backtest')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">Run Backtest</button>
-          <button class="gap-tab-btn" data-tab="valid" onclick="switchGapTab('valid')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">Valid Contracts</button>
+          <button class="gap-tab-btn" data-tab="all" onclick="setGapSource('all')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">All</button>
+          <button class="gap-tab-btn active" data-tab="nse" onclick="setGapSource('nse')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">NSE</button>
+          <button class="gap-tab-btn" data-tab="bsm" onclick="setGapSource('bsm')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">BSM</button>
         </div>
       </div>
       <div style="padding:0 16px 4px;font-size:11px;color:var(--t3);font-family:var(--fm)">entry at 3 PM · gap = next open vs entry · exit at the open when the gap crosses target / SL, else intraday at the level, else carried; closed at expiry · <span style="background:rgba(37,99,235,.1);color:#2563eb;padding:1px 5px;border-radius:100px;font-size:9px;font-weight:700">NSE</span> = real price · <span style="background:rgba(245,158,11,.1);color:#d97706;padding:1px 5px;border-radius:100px;font-size:9px;font-weight:700">BSM</span> = estimate</div>
@@ -1800,8 +1802,13 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
     <div class="card" style="padding:0;overflow:hidden">
       <div class="card-hdr" style="flex-wrap:wrap;gap:8px">
         <span class="card-title">Daily Entry / Exit Log</span>
+        <div style="display:flex;gap:4px;margin-left:auto">
+          <button class="bnexp-tab-btn" data-tab="all" onclick="setBnExpSource('all')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">All</button>
+          <button class="bnexp-tab-btn active" data-tab="nse" onclick="setBnExpSource('nse')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">NSE</button>
+          <button class="bnexp-tab-btn" data-tab="bsm" onclick="setBnExpSource('bsm')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">BSM</button>
+        </div>
       </div>
-      <div style="padding:0 16px 4px;font-size:11px;color:var(--t3);font-family:var(--fm)">entry at open · exit at close or T/SL · <span style="background:rgba(245,158,11,.1);color:#d97706;padding:1px 5px;border-radius:100px;font-size:9px;font-weight:700">BSM</span> = estimate (no bhav data for BANKNIFTY)</div>
+      <div style="padding:0 16px 4px;font-size:11px;color:var(--t3);font-family:var(--fm)">entry at open · exit at close or T/SL · <span style="background:rgba(37,99,235,.1);color:#2563eb;padding:1px 5px;border-radius:100px;font-size:9px;font-weight:700">NSE</span> = real price · <span style="background:rgba(245,158,11,.1);color:#d97706;padding:1px 5px;border-radius:100px;font-size:9px;font-weight:700">BSM</span> = estimate</div>
       <div class="tbl-wrap" style="max-height:400px">
         <table style="width:100%;border-collapse:collapse;font-size:12px">
           <thead style="position:sticky;top:0;z-index:1;background:var(--surface)">
@@ -1871,8 +1878,13 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
     <div class="card" style="padding:0;overflow:hidden">
       <div class="card-hdr" style="flex-wrap:wrap;gap:8px">
         <span class="card-title">Trade Log</span>
+        <div style="display:flex;gap:4px;margin-left:auto">
+          <button class="bngap-tab-btn" data-tab="all" onclick="setBnGapSource('all')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">All</button>
+          <button class="bngap-tab-btn active" data-tab="nse" onclick="setBnGapSource('nse')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">NSE</button>
+          <button class="bngap-tab-btn" data-tab="bsm" onclick="setBnGapSource('bsm')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">BSM</button>
+        </div>
       </div>
-      <div style="padding:0 16px 4px;font-size:11px;color:var(--t3);font-family:var(--fm)">entry at 3 PM · gap = next open vs entry · exit at the open when the gap crosses target / SL, else intraday at the level, else carried; closed at expiry · <span style="background:rgba(245,158,11,.1);color:#d97706;padding:1px 5px;border-radius:100px;font-size:9px;font-weight:700">BSM</span> = estimate</div>
+      <div style="padding:0 16px 4px;font-size:11px;color:var(--t3);font-family:var(--fm)">entry at 3 PM · gap = next open vs entry · exit at the open when the gap crosses target / SL, else intraday at the level, else carried; closed at expiry · <span style="background:rgba(37,99,235,.1);color:#2563eb;padding:1px 5px;border-radius:100px;font-size:9px;font-weight:700">NSE</span> = real price · <span style="background:rgba(245,158,11,.1);color:#d97706;padding:1px 5px;border-radius:100px;font-size:9px;font-weight:700">BSM</span> = estimate</div>
       <div class="tbl-wrap" style="max-height:400px">
         <table style="width:100%;border-collapse:collapse;font-size:12px">
           <thead style="position:sticky;top:0;z-index:1;background:var(--surface)">
