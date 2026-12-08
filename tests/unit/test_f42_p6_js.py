@@ -126,7 +126,8 @@ STUBS = {
         "export const _esc=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');"
         "export const _num=(v,d=0)=>v==null?'—':Number(v).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d});"
         "export const _pnl=v=>v==null?'—':(v<0?'-':'+')+'₹'+Math.abs(v).toLocaleString('en-IN');"
-        "export const taGetFilters=()=>globalThis.__t.filters;"),
+        "export const taGetFilters=()=>globalThis.__t.filters;"
+        "export const checkLiveAlerts=()=>{};"),
     "js/fno/api.js": API,
 }
 
