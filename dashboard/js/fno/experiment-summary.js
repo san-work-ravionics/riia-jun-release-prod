@@ -3,10 +3,14 @@
 import { setEl, pageInputs, headline, fetchBacktest, fmtSignedRs, fmtPct, pnlColor } from './experiment-common.js';
 import { INTRADAY_PATH } from './experiment.js';
 import { GAPS_PATH } from './experiment-gaps.js';
+import { BN_INTRADAY_PATH } from './banknifty-experiment.js';
+import { BN_GAPS_PATH } from './banknifty-experiment-gaps.js';
 
 const EXPERIMENTS = [
-  { key: 'intraday', prefix: 'exp', path: INTRADAY_PATH, page: 'experiment-intraday' },
-  { key: 'gaps',     prefix: 'gap', path: GAPS_PATH,     page: 'experiment-gaps' },
+  { key: 'intraday',    prefix: 'exp',   path: INTRADAY_PATH,    page: 'experiment-intraday', label: 'Nifty Intraday' },
+  { key: 'gaps',        prefix: 'gap',   path: GAPS_PATH,        page: 'experiment-gaps',     label: 'Nifty Gaps' },
+  { key: 'bn-intraday', prefix: 'bnexp', path: BN_INTRADAY_PATH, page: 'banknifty-intraday',  label: 'BankNifty Intraday' },
+  { key: 'bn-gaps',     prefix: 'bngap', path: BN_GAPS_PATH,     page: 'banknifty-gaps',      label: 'BankNifty Gaps' },
 ];
 
 function _stat(label, val, color) {
@@ -18,7 +22,8 @@ function _panelBody(ex, data) {
   const s = data.summary;
   const { capital, target, sl } = pageInputs(ex.prefix);
   const h = headline(s, capital);
-  const exitNote = ex.key === 'gaps'
+  const isGaps = ex.key === 'gaps' || ex.key === 'bn-gaps';
+  const exitNote = isGaps
     ? `${s.exits_at_open} exits at the open · avg ${s.avg_days_held.toFixed(2)} days held`
     : `${s.time_exits} closed at 3 PM`;
   return `

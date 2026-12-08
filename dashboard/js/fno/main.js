@@ -97,6 +97,8 @@ import { haSkipToVerdict } from './hedge-reasoning.js';
 import { loadStudy } from './study.js';
 import { loadExperiment, fetchExpData, switchExpTab } from './experiment.js';
 import { loadGapExperiment, switchGapTab } from './experiment-gaps.js';
+import { loadBnExperiment, switchBnExpTab } from './banknifty-experiment.js';
+import { loadBnGapExperiment, switchBnGapTab } from './banknifty-experiment-gaps.js';
 import { loadExperimentSummary, openExperiment } from './experiment-summary.js';
 import { loadTradeAnalysis, taSetUnderlying, taSetExpiryMonth, taSetIncludeClosed, taRefresh, taSwitchTab } from './trade-analysis.js';
 import { taAnRefresh, taAnFromChanged, taAnToggleEstimate, taAnToggleInfo, taAnSpotToggle,
@@ -175,6 +177,12 @@ _sectionLoaders['experiment-gaps'] = loadGapExperiment;
 window.loadGapExperiment = loadGapExperiment;
 window.switchGapTab = switchGapTab;
 window.fetchExpData = fetchExpData;
+_sectionLoaders['banknifty-intraday'] = loadBnExperiment;
+window.loadBnExperiment = loadBnExperiment;
+window.switchBnExpTab = switchBnExpTab;
+_sectionLoaders['banknifty-gaps'] = loadBnGapExperiment;
+window.loadBnGapExperiment = loadBnGapExperiment;
+window.switchBnGapTab = switchBnGapTab;
 window.switchExpTab = switchExpTab;
 
 // Trade Analysis — F42 live Kite orders/trades/positions

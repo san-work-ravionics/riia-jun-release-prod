@@ -713,10 +713,16 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
     </div>
     <div class="nav-sub">
       <div class="nav-item nav-sub-item p02" data-page="experiment-intraday">
-        <span class="nav-icon">◷</span> Intraday
+        <span class="nav-icon">◷</span> Nifty Intraday
       </div>
       <div class="nav-item nav-sub-item p02" data-page="experiment-gaps">
-        <span class="nav-icon">⇅</span> Gaps
+        <span class="nav-icon">⇅</span> Nifty Gaps
+      </div>
+      <div class="nav-item nav-sub-item p04" data-page="banknifty-intraday">
+        <span class="nav-icon">◷</span> BankNifty Intraday
+      </div>
+      <div class="nav-item nav-sub-item p04" data-page="banknifty-gaps">
+        <span class="nav-icon">⇅</span> BankNifty Gaps
       </div>
     </div>
     <div class="nav-item p02" data-page="trade-analysis">
@@ -1564,21 +1570,31 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
   <div class="section" id="page-experiment">
     <div class="page-hdr">
       <div>
-        <div class="page-title">Experiment — Nifty Options Strangle</div>
-        <div class="page-sub">100-pt OTM Call + Put · Real NSE prices (BSM fallback) · Delta-neutral lots · Jan 2021 → today · click a panel for its page</div>
+        <div class="page-title">Experiment — Options Strangle</div>
+        <div class="page-sub">100-pt OTM Call + Put · Delta-neutral lots · Jan 2021 → today · click a panel for its page</div>
       </div>
       <span class="phase-tag p02">Summary</span>
     </div>
     <div class="exs-grid">
       <div class="card exs-panel" role="button" tabindex="0" onclick="openExperiment('intraday')" onkeydown="if(event.key==='Enter')openExperiment('intraday')">
-        <div class="card-hdr"><span class="card-title">◷ Intraday</span><span class="kpi-sub" style="margin-left:auto">open →</span></div>
+        <div class="card-hdr"><span class="card-title">◷ Nifty Intraday</span><span class="kpi-sub" style="margin-left:auto">open →</span></div>
         <div class="kpi-sub">Buy at the open · exit at target / stop-loss or the close, same day</div>
         <div id="exs-intraday-body"></div>
       </div>
       <div class="card exs-panel" role="button" tabindex="0" onclick="openExperiment('gaps')" onkeydown="if(event.key==='Enter')openExperiment('gaps')">
-        <div class="card-hdr"><span class="card-title">⇅ Gaps</span><span class="kpi-sub" style="margin-left:auto">open →</span></div>
+        <div class="card-hdr"><span class="card-title">⇅ Nifty Gaps</span><span class="kpi-sub" style="margin-left:auto">open →</span></div>
         <div class="kpi-sub">Buy at 3 PM · hold overnight for the gap up / gap down · exit at target / stop-loss (or expiry)</div>
         <div id="exs-gaps-body"></div>
+      </div>
+      <div class="card exs-panel" role="button" tabindex="0" onclick="openExperiment('bn-intraday')" onkeydown="if(event.key==='Enter')openExperiment('bn-intraday')">
+        <div class="card-hdr"><span class="card-title">◷ BankNifty Intraday</span><span class="kpi-sub" style="margin-left:auto">open →</span></div>
+        <div class="kpi-sub">Buy at the open · exit at target / stop-loss or the close, same day · all BSM</div>
+        <div id="exs-bn-intraday-body"></div>
+      </div>
+      <div class="card exs-panel" role="button" tabindex="0" onclick="openExperiment('bn-gaps')" onkeydown="if(event.key==='Enter')openExperiment('bn-gaps')">
+        <div class="card-hdr"><span class="card-title">⇅ BankNifty Gaps</span><span class="kpi-sub" style="margin-left:auto">open →</span></div>
+        <div class="kpi-sub">Buy at 3 PM · hold overnight for the gap up / gap down · exit at target / stop-loss (or expiry) · all BSM</div>
+        <div id="exs-bn-gaps-body"></div>
       </div>
     </div>
   </div>
@@ -1740,6 +1756,148 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
             </tr>
           </thead>
           <tbody id="gap-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- BankNifty Experiment → Intraday -->
+  <div class="section" id="page-banknifty-intraday">
+    <div class="page-hdr">
+      <div>
+        <div class="page-title">BankNifty Experiment — Intraday</div>
+        <div class="page-sub">Daily 100-pt OTM Call + Put · BSM pricing · Delta-neutral lots · Jan 2021 → today</div>
+      </div>
+      <span class="phase-tag p04">Backtest</span>
+    </div>
+
+    <div id="bnexp-loading" style="color:var(--t3);font-size:13px;padding:12px 0;font-family:var(--fm)"></div>
+    <div id="bnexp-error" style="display:none;font-size:13px;padding:10px 14px;border-radius:6px;background:rgba(220,38,38,.08);color:#dc2626;margin-bottom:16px"></div>
+
+    <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:6px">
+        <label style="font-size:12px;color:var(--t3);font-family:var(--fm)">Capital ₹</label>
+        <input id="bnexp-capital" type="number" value="15000" min="1000" max="10000000" step="1000" style="width:90px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)">
+      </div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <label style="font-size:12px;color:var(--t3);font-family:var(--fm)">Target %</label>
+        <input id="bnexp-target" type="number" value="15" min="1" max="50" step="1" style="width:60px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)">
+      </div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <label style="font-size:12px;color:var(--t3);font-family:var(--fm)">Stop-Loss %</label>
+        <input id="bnexp-sl" type="number" value="5" min="1" max="30" step="1" style="width:60px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)">
+      </div>
+      <button onclick="loadBnExperiment()" style="padding:6px 16px;border:none;border-radius:6px;background:var(--p04);color:#fff;font-family:var(--fm);font-size:12px;font-weight:600;cursor:pointer">Run Backtest</button>
+    </div>
+
+    <div id="bnexp-kpis" style="display:flex;gap:10px;overflow-x:auto;margin-bottom:20px;padding-bottom:4px"></div>
+
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-hdr"><span class="card-title">Cumulative P&L</span></div>
+      <div style="height:260px;position:relative"><canvas id="bnexp-cum-chart"></canvas></div>
+    </div>
+
+    <div class="card" style="padding:0;overflow:hidden">
+      <div class="card-hdr" style="flex-wrap:wrap;gap:8px">
+        <span class="card-title">Daily Entry / Exit Log</span>
+      </div>
+      <div style="padding:0 16px 4px;font-size:11px;color:var(--t3);font-family:var(--fm)">entry at open · exit at close or T/SL · <span style="background:rgba(245,158,11,.1);color:#d97706;padding:1px 5px;border-radius:100px;font-size:9px;font-weight:700">BSM</span> = estimate (no bhav data for BANKNIFTY)</div>
+      <div class="tbl-wrap" style="max-height:400px">
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead style="position:sticky;top:0;z-index:1;background:var(--surface)">
+            <tr style="font-size:10px;color:#64748b;border-bottom:2px solid rgba(0,0,0,.08);text-transform:uppercase;letter-spacing:.04em">
+              <th style="padding:7px 8px;text-align:left;font-weight:700">Date</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700">BankNifty</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700">Call</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700">Put</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700">Lots</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">Lot Sz</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700">IV</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">Entry</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">Exit</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">CE P&L</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">PE P&L</th>
+              <th style="padding:7px 8px;text-align:center;font-weight:700">Winner</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">Day P&L</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">Trigger</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">Cum P&L</th>
+              <th style="padding:7px 8px;text-align:center;font-weight:700">Exit</th>
+              <th style="padding:7px 8px;text-align:center;font-weight:700">Src</th>
+            </tr>
+          </thead>
+          <tbody id="bnexp-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- BankNifty Experiment → Gaps -->
+  <div class="section" id="page-banknifty-gaps">
+    <div class="page-hdr">
+      <div>
+        <div class="page-title">BankNifty Experiment — Gaps</div>
+        <div class="page-sub">100-pt OTM Call + Put bought at 3 PM · held overnight for the gap up / gap down · exit at target / stop-loss or expiry · BSM pricing · Jan 2021 → today</div>
+      </div>
+      <span class="phase-tag p04">Backtest</span>
+    </div>
+
+    <div id="bngap-loading" style="color:var(--t3);font-size:13px;padding:12px 0;font-family:var(--fm)"></div>
+    <div id="bngap-error" style="display:none;font-size:13px;padding:10px 14px;border-radius:6px;background:rgba(220,38,38,.08);color:#dc2626;margin-bottom:16px"></div>
+
+    <div style="display:flex;align-items:center;gap:16px;margin-bottom:20px;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:6px">
+        <label style="font-size:12px;color:var(--t3);font-family:var(--fm)">Capital ₹</label>
+        <input id="bngap-capital" type="number" value="15000" min="1000" max="10000000" step="1000" style="width:90px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)">
+      </div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <label style="font-size:12px;color:var(--t3);font-family:var(--fm)">Target %</label>
+        <input id="bngap-target" type="number" value="15" min="1" max="50" step="1" style="width:60px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)">
+      </div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <label style="font-size:12px;color:var(--t3);font-family:var(--fm)">Stop-Loss %</label>
+        <input id="bngap-sl" type="number" value="5" min="1" max="30" step="1" style="width:60px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)">
+      </div>
+      <button onclick="loadBnGapExperiment()" style="padding:6px 16px;border:none;border-radius:6px;background:var(--p04);color:#fff;font-family:var(--fm);font-size:12px;font-weight:600;cursor:pointer">Run Backtest</button>
+    </div>
+
+    <div id="bngap-kpis" style="display:flex;gap:10px;overflow-x:auto;margin-bottom:12px;padding-bottom:4px"></div>
+    <div id="bngap-open-trade" class="kpi-sub" style="margin-bottom:12px"></div>
+
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-hdr"><span class="card-title">Cumulative P&L</span></div>
+      <div style="height:260px;position:relative"><canvas id="bngap-cum-chart"></canvas></div>
+    </div>
+
+    <div class="card" style="padding:0;overflow:hidden">
+      <div class="card-hdr" style="flex-wrap:wrap;gap:8px">
+        <span class="card-title">Trade Log</span>
+      </div>
+      <div style="padding:0 16px 4px;font-size:11px;color:var(--t3);font-family:var(--fm)">entry at 3 PM · gap = next open vs entry · exit at the open when the gap crosses target / SL, else intraday at the level, else carried; closed at expiry · <span style="background:rgba(245,158,11,.1);color:#d97706;padding:1px 5px;border-radius:100px;font-size:9px;font-weight:700">BSM</span> = estimate</div>
+      <div class="tbl-wrap" style="max-height:400px">
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead style="position:sticky;top:0;z-index:1;background:var(--surface)">
+            <tr style="font-size:10px;color:#64748b;border-bottom:2px solid rgba(0,0,0,.08);text-transform:uppercase;letter-spacing:.04em">
+              <th style="padding:7px 8px;text-align:left;font-weight:700">Entry</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700">Exit date</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">Days</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700">BankNifty 3PM</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700">Gap → next open</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700">Call</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700">Put</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700">Lots</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:700">IV</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">Entry</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">Exit</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">CE P&L</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">PE P&L</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">Trade P&L</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">Trigger</th>
+              <th style="padding:7px 8px;text-align:right;font-weight:700">Cum P&L</th>
+              <th style="padding:7px 8px;text-align:center;font-weight:700">Exit</th>
+              <th style="padding:7px 8px;text-align:center;font-weight:700">Src</th>
+            </tr>
+          </thead>
+          <tbody id="bngap-table-body"></tbody>
         </table>
       </div>
     </div>

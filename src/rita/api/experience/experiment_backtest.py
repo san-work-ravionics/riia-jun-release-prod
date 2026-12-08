@@ -119,6 +119,49 @@ def get_experiment_gap_backtest(
     return GapBacktestPayload(summary=result["summary"], entries=result["entries"])
 
 
+@router.get("/banknifty-experiment-backtest", response_model=ExperimentBacktestPayload)
+def get_banknifty_experiment_backtest(
+    target_pct: float = Query(default=15.0, ge=1.0, le=100.0),
+    sl_pct: float = Query(default=5.0, ge=0.5, le=50.0),
+    settings: Settings = Depends(get_settings),
+) -> ExperimentBacktestPayload:
+    csv_path = Path(settings.data.input_dir) / "BANKNIFTY" / "banknifty_daily.csv"
+    cache = _cache_file(settings, "banknifty-intraday", target_pct, sl_pct)
+    cached = _read_cache(cache, csv_path)
+    if cached:
+        return ExperimentBacktestPayload(summary=cached["summary"], entries=cached["entries"])
+    result = run_backtest(
+        csv_path=csv_path,
+        lot_size=settings.instruments.banknifty.lot_size,
+        target_pct=target_pct,
+        sl_pct=sl_pct,
+    )
+    _write_cache(cache, result)
+    return ExperimentBacktestPayload(summary=result["summary"], entries=result["entries"])
+
+
+@router.get("/banknifty-experiment-gap-backtest", response_model=GapBacktestPayload)
+def get_banknifty_experiment_gap_backtest(
+    target_pct: float = Query(default=15.0, ge=1.0, le=100.0),
+    sl_pct: float = Query(default=5.0, ge=0.5, le=50.0),
+    settings: Settings = Depends(get_settings),
+) -> GapBacktestPayload:
+    """BankNifty Gaps experiment: strangle bought at 3 PM, held overnight until target / stop-loss / expiry."""
+    csv_path = Path(settings.data.input_dir) / "BANKNIFTY" / "banknifty_daily.csv"
+    cache = _cache_file(settings, "banknifty-gap", target_pct, sl_pct)
+    cached = _read_cache(cache, csv_path)
+    if cached:
+        return GapBacktestPayload(summary=cached["summary"], entries=cached["entries"])
+    result = run_gap_backtest(
+        csv_path=csv_path,
+        lot_size=settings.instruments.banknifty.lot_size,
+        target_pct=target_pct,
+        sl_pct=sl_pct,
+    )
+    _write_cache(cache, result)
+    return GapBacktestPayload(summary=result["summary"], entries=result["entries"])
+
+
 @router.get("/experiment-valid-contracts")
 def get_valid_contracts_info(
     settings: Settings = Depends(get_settings),
