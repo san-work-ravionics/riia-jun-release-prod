@@ -99,7 +99,7 @@ import { loadExperiment, fetchExpData, setExpSource } from './experiment.js';
 import { loadGapExperiment, setGapSource } from './experiment-gaps.js';
 import { loadBnExperiment, setBnExpSource } from './banknifty-experiment.js';
 import { loadBnGapExperiment, setBnGapSource } from './banknifty-experiment-gaps.js';
-import { loadExperimentSummary, openExperiment } from './experiment-summary.js';
+import { loadExperimentSummary, openExperiment, setExsSummarySource } from './experiment-summary.js';
 import { loadTradeAnalysis, taSetUnderlying, taSetExpiryMonth, taSetIncludeClosed, taRefresh, taSwitchTab } from './trade-analysis.js';
 import { taAnRefresh, taAnFromChanged, taAnToggleEstimate, taAnToggleInfo, taAnSpotToggle,
   taAnChainPick, taAnSgExpandAll, taAnSgCollapseAll, taAnSgToggle, taAnDetailBToggle } from './trade-analytics.js';
@@ -171,6 +171,7 @@ _sectionLoaders['study'] = loadStudy;
 // Experiment — Nifty Options Strangle: summary page (one panel per experiment) + Intraday / Gaps pages
 _sectionLoaders['experiment'] = loadExperimentSummary;
 window.openExperiment = openExperiment;
+window.setExsSummarySource = setExsSummarySource;
 _sectionLoaders['experiment-intraday'] = loadExperiment;
 window.loadExperiment = loadExperiment;
 _sectionLoaders['experiment-gaps'] = loadGapExperiment;

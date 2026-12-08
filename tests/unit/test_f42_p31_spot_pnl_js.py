@@ -122,7 +122,8 @@ def test_lazy_card_fetches_once_per_filter_key(tmp_path):
                                       " export function destroyChart(id){}", encoding="utf-8")
     (fno / "trade-analysis.js").write_text(
         "export const _esc=s=>String(s); export const _num=v=>v==null?'—':String(v); export const _pnl=_num;"
-        " export const taGetFilters=()=>globalThis.__t.filters;", encoding="utf-8")
+        " export const taGetFilters=()=>globalThis.__t.filters;"
+        " export const checkLiveAlerts=()=>{};", encoding="utf-8")
     (tmp_path / "run.mjs").write_text(
         "globalThis.__t={calls:[],els:{},out:[],charts:0,filters:{underlying:'ALL',month:''}};"
         "globalThis.document={getElementById:()=>({style:{},checked:false,value:''})};"

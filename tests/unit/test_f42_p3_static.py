@@ -128,9 +128,9 @@ def test_fc_imp_every_import_is_exported():
             for n in names:
                 assert re.search(rf"export\s+(async\s+)?(function|const)\s+{n}\b|export\s*\{{[^}}]*\b{n}\b", code), (n, m.group(2))
     # helpers are imported (not redefined)
-    assert "import { _esc, _num, _pnl, taGetFilters } from './trade-analysis.js'" in JS
+    assert "import { _esc, _num, _pnl, taGetFilters, checkLiveAlerts } from './trade-analysis.js'" in JS
     assert not re.search(r"^(export )?(const|function) (_esc|_num|_pnl)\b", JS, re.M)
-    for n in ("_esc", "_num", "_pnl", "taGetFilters"):
+    for n in ("_esc", "_num", "_pnl", "taGetFilters", "checkLiveAlerts"):
         assert re.search(rf"export (const|function) {n}\b", TA)
     assert "../shared/charts.js" in JS and (ROOT / "dashboard/js/shared/charts.js").exists()
 

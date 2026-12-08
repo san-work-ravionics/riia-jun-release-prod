@@ -1560,7 +1560,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
   </div>
 
   <!-- ── Experiment — Nifty Options Strangle Backtest ────────── -->
-  <style>.exp-tab-btn.active,.gap-tab-btn.active,.bnexp-tab-btn.active,.bngap-tab-btn.active{background:var(--p02) !important;color:#fff !important;border-color:var(--p02) !important}
+  <style>.exp-tab-btn.active,.gap-tab-btn.active,.bnexp-tab-btn.active,.bngap-tab-btn.active,.exs-tab-btn.active{background:var(--p02) !important;color:#fff !important;border-color:var(--p02) !important}
 .exs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:16px}
 .exs-panel{cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .exs-panel:hover,.exs-panel:focus-visible{border-color:var(--p02);box-shadow:0 0 0 1px var(--p02)}
@@ -1574,6 +1574,11 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
         <div class="page-sub">100-pt OTM Call + Put · Delta-neutral lots · Jan 2021 → today · click a panel for its page</div>
       </div>
       <span class="phase-tag p02">Summary</span>
+    </div>
+    <div style="display:flex;gap:4px;margin-bottom:16px">
+      <button class="exs-tab-btn" data-tab="all" onclick="setExsSummarySource('all')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">All</button>
+      <button class="exs-tab-btn active" data-tab="nse" onclick="setExsSummarySource('nse')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">NSE</button>
+      <button class="exs-tab-btn" data-tab="bsm" onclick="setExsSummarySource('bsm')" style="padding:4px 12px;border:1px solid var(--border);border-radius:100px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;font-weight:600;cursor:pointer">BSM</button>
     </div>
     <div class="exs-grid">
       <div class="card exs-panel" role="button" tabindex="0" onclick="openExperiment('intraday')" onkeydown="if(event.key==='Enter')openExperiment('intraday')">
