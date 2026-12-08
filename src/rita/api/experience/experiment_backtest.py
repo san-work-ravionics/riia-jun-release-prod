@@ -124,6 +124,7 @@ def get_banknifty_experiment_backtest(
     target_pct: float = Query(default=15.0, ge=1.0, le=100.0),
     sl_pct: float = Query(default=5.0, ge=0.5, le=50.0),
     settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ) -> ExperimentBacktestPayload:
     csv_path = Path(settings.data.input_dir) / "BANKNIFTY" / "banknifty_daily.csv"
     cache = _cache_file(settings, "banknifty-intraday", target_pct, sl_pct)
@@ -135,6 +136,7 @@ def get_banknifty_experiment_backtest(
         lot_size=settings.instruments.banknifty.lot_size,
         target_pct=target_pct,
         sl_pct=sl_pct,
+        option_prices=NseOptionBhavRepository(db).get_option_prices(),
     )
     _write_cache(cache, result)
     return ExperimentBacktestPayload(summary=result["summary"], entries=result["entries"])
@@ -145,6 +147,7 @@ def get_banknifty_experiment_gap_backtest(
     target_pct: float = Query(default=15.0, ge=1.0, le=100.0),
     sl_pct: float = Query(default=5.0, ge=0.5, le=50.0),
     settings: Settings = Depends(get_settings),
+    db: Session = Depends(get_db),
 ) -> GapBacktestPayload:
     """BankNifty Gaps experiment: strangle bought at 3 PM, held overnight until target / stop-loss / expiry."""
     csv_path = Path(settings.data.input_dir) / "BANKNIFTY" / "banknifty_daily.csv"
@@ -157,6 +160,7 @@ def get_banknifty_experiment_gap_backtest(
         lot_size=settings.instruments.banknifty.lot_size,
         target_pct=target_pct,
         sl_pct=sl_pct,
+        option_prices=NseOptionBhavRepository(db).get_option_prices(),
     )
     _write_cache(cache, result)
     return GapBacktestPayload(summary=result["summary"], entries=result["entries"])
