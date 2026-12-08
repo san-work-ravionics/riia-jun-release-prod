@@ -2,6 +2,9 @@ server:
   reload: true
   log_level: "debug"
 
+integrations:
+  kite_gateway_url: "https://riia.ravionics.nl/kite"
+
 model:
   path: "models"
 
