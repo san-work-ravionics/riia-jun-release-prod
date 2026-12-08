@@ -21,6 +21,8 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     conn = op.get_bind()
     inspector = sa.inspect(conn)
+    if "nse_option_bhav" not in inspector.get_table_names():
+        return
     columns = [c["name"] for c in inspector.get_columns("nse_option_bhav")]
 
     if "underlying" not in columns:
@@ -42,6 +44,8 @@ def upgrade() -> None:
 def downgrade() -> None:
     conn = op.get_bind()
     inspector = sa.inspect(conn)
+    if "nse_option_bhav" not in inspector.get_table_names():
+        return
     existing_indexes = [ix["name"] for ix in inspector.get_indexes("nse_option_bhav")]
 
     if "ix_bhav_underlying_lookup" in existing_indexes:
