@@ -37,6 +37,10 @@ def _cache_file(settings: Settings, name: str, target_pct: float, sl_pct: float)
     return Path(settings.data.input_dir).parent / "backtest-cache" / f"{name}-t{target_pct}-sl{sl_pct}.json"
 
 
+def _bhav_pickle(settings: Settings, underlying: str) -> Path:
+    return Path(settings.data.output_dir) / "cache" / f"bhav_nearest_expiry_{underlying}.pkl"
+
+
 def _read_cache(path: Path, *sources: Path) -> dict | None:
     """Return cached result if path exists and is newer than all source files."""
     if not path.exists():
@@ -74,7 +78,7 @@ def get_experiment_backtest(
     extend_path = Path(settings.data.input_dir) / "NIFTY" / "nifty_daily.csv"
 
     cache = _cache_file(settings, "intraday", target_pct, sl_pct)
-    cached = _read_cache(cache, csv_path, extend_path)
+    cached = _read_cache(cache, csv_path, extend_path, _bhav_pickle(settings, "NIFTY"))
     if cached:
         return ExperimentBacktestPayload(summary=cached["summary"], entries=cached["entries"])
 
@@ -103,7 +107,7 @@ def get_experiment_gap_backtest(
     extend_path = Path(settings.data.input_dir) / "NIFTY" / "nifty_daily.csv"
 
     cache = _cache_file(settings, "gap", target_pct, sl_pct)
-    cached = _read_cache(cache, csv_path, extend_path)
+    cached = _read_cache(cache, csv_path, extend_path, _bhav_pickle(settings, "NIFTY"))
     if cached:
         return GapBacktestPayload(summary=cached["summary"], entries=cached["entries"])
 
@@ -128,7 +132,7 @@ def get_banknifty_experiment_backtest(
 ) -> ExperimentBacktestPayload:
     csv_path = Path(settings.data.input_dir) / "BANKNIFTY" / "banknifty_daily.csv"
     cache = _cache_file(settings, "banknifty-intraday", target_pct, sl_pct)
-    cached = _read_cache(cache, csv_path)
+    cached = _read_cache(cache, csv_path, _bhav_pickle(settings, "BANKNIFTY"))
     if cached:
         return ExperimentBacktestPayload(summary=cached["summary"], entries=cached["entries"])
     result = run_backtest(
@@ -152,7 +156,7 @@ def get_banknifty_experiment_gap_backtest(
     """BankNifty Gaps experiment: strangle bought at 3 PM, held overnight until target / stop-loss / expiry."""
     csv_path = Path(settings.data.input_dir) / "BANKNIFTY" / "banknifty_daily.csv"
     cache = _cache_file(settings, "banknifty-gap", target_pct, sl_pct)
-    cached = _read_cache(cache, csv_path)
+    cached = _read_cache(cache, csv_path, _bhav_pickle(settings, "BANKNIFTY"))
     if cached:
         return GapBacktestPayload(summary=cached["summary"], entries=cached["entries"])
     result = run_gap_backtest(
