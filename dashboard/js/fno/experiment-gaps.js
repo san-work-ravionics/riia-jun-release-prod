@@ -4,6 +4,7 @@
 import {
   setEl, showError, pageInputs, commonKpis, renderKpis, renderCumChart, renderYearTable, setActiveTab,
   fetchBacktest, fmtRs, fmtSignedRs, fmtNum, pnlColor, exitBadge, sourceBadge,
+  summaryFromEntries, withRecalcCum,
 } from './experiment-common.js';
 
 const P = 'gap';
@@ -43,8 +44,28 @@ function _row(e) {
     <td>${sourceBadge(e.price_source)}</td>`;
 }
 
-function _renderTable() {
+let _openTrade = null;
+
+function _filtered() {
+  return _source === 'nse' ? _entries.filter(e => e.price_source === 'nse')
+       : _source === 'bsm' ? _entries.filter(e => e.price_source !== 'nse')
+       : _entries;
+}
+
+function _renderAll() {
+  const fe = _filtered();
+  const s = summaryFromEntries(fe);
+  const k = commonKpis(s, pageInputs(P).capital);
+  const n = fe.length;
+  renderKpis(P, [
+    ...k.lead,
+    { val: fe.filter(e => e.exit_when === 'open').length, sub: 'exits at the open' },
+    { val: `${fe.filter(e => e.gap_dir === 'up').length} / ${fe.filter(e => e.gap_dir === 'down').length}`, sub: 'gap up / gap down' },
+    { val: n ? (fe.reduce((a, e) => a + (e.days_held || 1), 0) / n).toFixed(2) : '—', sub: 'avg days held' },
+    k.source,
+  ]);
   renderYearTable(P, _entries, _source, COLS, _row);
+  renderCumChart(`${P}-cum-chart`, withRecalcCum(fe));
 }
 
 export async function loadGapExperiment() {
@@ -54,27 +75,18 @@ export async function loadGapExperiment() {
   setEl(`${P}-loading`, '');
   if (data.error) { showError(P, data.error); return; }
 
-  const s = data.summary;
-  const k = commonKpis(s, pageInputs(P).capital);
-  renderKpis(P, [
-    ...k.lead,
-    { val: s.exits_at_open, sub: 'exits at the open' },
-    { val: `${s.gap_up_trades} / ${s.gap_down_trades}`, sub: 'gap up / gap down' },
-    { val: s.avg_days_held.toFixed(2), sub: 'avg days held' },
-    k.source,
-  ]);
-  const ot = s.open_trade;
+  _openTrade = data.summary.open_trade;
+  const ot = _openTrade;
   setEl(`${P}-open-trade`, ot
     ? `Open position from ${ot.entry_date} (${ot.days_held} day(s) held, marked ${fmtSignedRs(ot.mark_pnl)}) — not counted until it exits.`
     : '');
   _entries = data.entries;
-  _renderTable();
+  _renderAll();
   setActiveTab(P, _source);
-  renderCumChart(`${P}-cum-chart`, data.entries);
 }
 
 export function setGapSource(src) {
   _source = src;
   setActiveTab(P, src);
-  _renderTable();
+  _renderAll();
 }

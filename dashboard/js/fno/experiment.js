@@ -5,6 +5,7 @@ import { api } from './api.js';
 import {
   setEl, showError, pageInputs, commonKpis, renderKpis, renderCumChart, renderYearTable, setActiveTab,
   fetchBacktest, fmtRs, fmtSignedRs, fmtNum, pnlColor, exitBadge, sourceBadge,
+  summaryFromEntries, withRecalcCum,
 } from './experiment-common.js';
 
 const P = 'exp';
@@ -35,8 +36,18 @@ function _row(e) {
     <td>${sourceBadge(e.price_source)}</td>`;
 }
 
-function _renderTable() {
+function _filtered() {
+  return _source === 'nse' ? _entries.filter(e => e.price_source === 'nse')
+       : _source === 'bsm' ? _entries.filter(e => e.price_source !== 'nse')
+       : _entries;
+}
+
+function _renderAll() {
+  const fe = _filtered();
+  const k = commonKpis(summaryFromEntries(fe), pageInputs(P).capital);
+  renderKpis(P, [...k.lead, k.source]);
   renderYearTable(P, _entries, _source, COLS, _row);
+  renderCumChart(`${P}-cum-chart`, withRecalcCum(fe));
 }
 
 export async function loadExperiment() {
@@ -46,18 +57,15 @@ export async function loadExperiment() {
   setEl(`${P}-loading`, '');
   if (data.error) { showError(P, data.error); return; }
 
-  const k = commonKpis(data.summary, pageInputs(P).capital);
-  renderKpis(P, [...k.lead, k.source]);
   _entries = data.entries;
-  _renderTable();
+  _renderAll();
   setActiveTab(P, _source);
-  renderCumChart(`${P}-cum-chart`, data.entries);
 }
 
 export function setExpSource(src) {
   _source = src;
   setActiveTab(P, src);
-  _renderTable();
+  _renderAll();
 }
 
 export async function fetchExpData() {

@@ -82,6 +82,32 @@ export function commonKpis(s, capital) {
   };
 }
 
+/** Derive a summary object from a (possibly filtered) entries array. */
+export function summaryFromEntries(entries) {
+  const n = entries.length;
+  const wins = entries.filter(e => e.day_pnl > 0).length;
+  const total_pnl = entries.reduce((s, e) => s + (e.day_pnl || 0), 0);
+  const real = entries.filter(e => e.price_source === 'nse').length;
+  return {
+    total_pnl,
+    wins,
+    losses: n - wins,
+    win_rate_pct: n ? Math.round((wins / n) * 100) : 0,
+    total_trades: n,
+    avg_pnl: n ? total_pnl / n : 0,
+    target_hits: entries.filter(e => e.exit_type === 'target').length,
+    sl_hits: entries.filter(e => e.exit_type === 'sl').length,
+    real_price_days: real,
+    bsm_price_days: n - real,
+  };
+}
+
+/** Return entries with cum_pnl recalculated (for filtered views). */
+export function withRecalcCum(entries) {
+  let cum = 0;
+  return entries.map(e => ({ ...e, cum_pnl: (cum += (e.day_pnl || 0)) }));
+}
+
 export function renderCumChart(canvasId, entries) {
   if (!entries.length) return;
   const data = entries.map(e => e.cum_pnl);
