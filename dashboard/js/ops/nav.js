@@ -1,6 +1,6 @@
 // ── Navigation ────────────────────────────────────────────────────────────────
 
-export const SECTIONS = ['overview','monitoring','agent-builds','game-compliance','test','deploy','observability','architecture','chat','risk','users'];
+export const SECTIONS = ['overview','monitoring','agent-builds','game-compliance','test','deploy','observability','architecture','chat','risk','users','aws'];
 
 const loadedSections = new Set(['overview']);
 

@@ -104,6 +104,8 @@ from rita.api.experience.fno_manoeuvre_live import router as fno_manoeuvre_live_
 from rita.api.experience.fno_manoeuvre_events import router as fno_manoeuvre_events_router
 from rita.api.experience.fno_manoeuvre_behaviour import router as fno_manoeuvre_behaviour_router
 from rita.api.experience.fno_hedge_signal import router as fno_hedge_signal_router
+from rita.api.v1.workflow.aws_ops import router as aws_ops_workflow_router  # F54 AWS Ops Monitor
+from rita.api.experience.ops_aws import router as ops_aws_router  # F54 AWS Ops Monitor
 
 _MOBILE_UA_RE = re.compile(r"Android|iPhone|iPod|BlackBerry|IEMobile|Opera Mini", re.IGNORECASE)
 
@@ -452,12 +454,14 @@ app.include_router(jarvis_workflow_router)   # F44 P4 A1–A3 (each route has ge
 app.include_router(kite_session_router)      # F46 P1 POST /api/v1/kite/login (route-level JWT)
 app.include_router(kite_callback_router)     # F46 P1 GET /api/v1/kite/callback (no JWT: nonce + rate limit)
 app.include_router(fno_experiment_fetch_router, dependencies=[Depends(get_current_user)])  # F46 P4 POST /api/v1/workflow/fno/experiment-fetch-data (JWT)
+app.include_router(aws_ops_workflow_router)  # F54 POST /api/v1/workflow/aws/refresh (route-level JWT)
 
 # -- Experience Layer -- UI-shaped aggregation routers (read-only) -------------
 app.include_router(dashboard_router)
 app.include_router(fno_router)
 app.include_router(ops_router)
 app.include_router(ops_diagnostics_router)  # Ops error log + Trade Analysis diagnostics (can_access_ops)
+app.include_router(ops_aws_router)  # F54 GET /api/experience/ops/aws-status (route-level JWT)
 app.include_router(rita_experience_router)
 app.include_router(pipeline_wizard_router)
 app.include_router(ds_router)

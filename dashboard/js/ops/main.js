@@ -19,6 +19,7 @@ import { loadSourceAvailability } from './source-availability.js';
 import { loadFunctionalKPIs } from './functional-kpis.js';
 import { loadUtilities, runGoal, runMarket, runStrategy, runFullPipeline, doReset } from './utils.js';
 import { loadApiMetrics, filterApiMetrics } from './api-metrics.js';
+import { loadAwsOps, refreshAwsOps } from './aws-ops.js';  // F54
 import { initI18n, setLanguage, applyTranslations } from '../shared/i18n.js';
 import { ensureDevToken } from '../shared/dev-auth.js';
 
@@ -34,6 +35,7 @@ sectionLoaders['users']                = loadUsers;
 sectionLoaders['agent-builds']         = loadAgentBuilds;
 sectionLoaders['game-compliance']      = loadGameCompliance;
 sectionLoaders['architecture']         = loadArchitecture;
+sectionLoaders['aws']                  = loadAwsOps;  // F54
 
 // ── Window bindings for inline onclick= attributes ────────────────────────────
 window.nav                    = nav;
@@ -63,6 +65,8 @@ window.doReset                = doReset;
 window.filterApiMetrics       = filterApiMetrics;
 window.setLanguage            = setLanguage;
 window.selectArchContainer    = selectArchContainer;
+window.loadAwsOps             = loadAwsOps;   // F54
+window.refreshAwsOps          = refreshAwsOps;  // F54
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
 initI18n(); applyTranslations();

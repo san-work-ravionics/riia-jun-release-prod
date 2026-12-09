@@ -489,6 +489,17 @@ body{background:var(--bg);color:var(--text);font-family:var(--fd);font-size:13px
     User Traffic
   </a>
 
+  <div class="ni n-aws" onclick="nav(this,'aws')">
+    <div class="ni-ic">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+        <rect x="1" y="4" width="12" height="7" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/>
+        <path d="M4 7.5h6M4 9.5h3" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+        <circle cx="7" cy="2" r="1" stroke="currentColor" stroke-width="1.1"/>
+      </svg>
+    </div>
+    AWS
+  </div>
+
 </nav>
 
 <!-- ── Main ── -->
@@ -1091,6 +1102,53 @@ body{background:var(--bg);color:var(--text);font-family:var(--fd);font-size:13px
           </tbody>
         </table>
       </div>
+    </div>
+  </section>
+
+  <!-- ── F54 AWS Ops Monitor ───────────────────────────────────────────────── -->
+  <section id="sec-aws" class="section" style="display:none">
+    <div class="sec-hd">
+      <h2>AWS</h2>
+      <button class="btn-sm" onclick="refreshAwsOps()">Refresh</button>
+    </div>
+    <div class="kpi-strip">
+      <div class="kpi">
+        <div class="kpi-ey">Instances</div>
+        <div class="kpi-val" id="ops-aws-instance-count">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-ey">Running</div>
+        <div class="kpi-val" id="ops-aws-running-count">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-ey">MTD Cost</div>
+        <div class="kpi-val" id="ops-aws-cost-amount">—</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-ey">Budget Alert</div>
+        <div class="kpi-val"><span id="ops-aws-cost-badge">—</span></div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-ey">Last Refreshed</div>
+        <div class="kpi-val" id="ops-aws-last-refreshed">—</div>
+      </div>
+    </div>
+    <div class="tbl-wrap">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th>Instance ID</th>
+            <th>Type</th>
+            <th>State</th>
+            <th>Name</th>
+            <th>Region</th>
+            <th>Launched</th>
+          </tr>
+        </thead>
+        <tbody id="ops-aws-instance-tbody">
+          <tr><td colspan="6">No data — click Refresh</td></tr>
+        </tbody>
+      </table>
     </div>
   </section>
 

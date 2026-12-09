@@ -40,6 +40,7 @@ from .man_closed_leg import ManClosedLegModel
 from .man_event import ManEventModel
 from .kite_daily_candle import KiteDailyCandleModel
 from .app_error_event import AppErrorEventModel
+from .aws_ops import AwsInstanceSnapshotModel, AwsCostDailyModel
 
 __all__ = [
     "PositionModel",
@@ -90,4 +91,6 @@ __all__ = [
     "ManEventModel",
     "KiteDailyCandleModel",
     "AppErrorEventModel",
+    "AwsInstanceSnapshotModel",
+    "AwsCostDailyModel",
 ]
