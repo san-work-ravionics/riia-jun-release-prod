@@ -89,7 +89,7 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); font-family:
 /* ── Carousel ───────────────────────────────────────────────────────── */
 .carousel-viewport { flex: 1; overflow: hidden; position: relative; min-height: 0; }
 .carousel-track {
-  display: flex; width: calc(5 * 100vw); height: 100%;
+  display: flex; width: calc(6 * 100vw); height: 100%;
   transform: translateX(0);
   transition: transform 0.38s cubic-bezier(0.4, 0, 0.2, 1); will-change: transform;
 }
@@ -464,6 +464,68 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); font-family:
       </div>
 
 
+      <!-- ══ SCREEN 5: AWS ════════════════════════════════════════════════ -->
+      <div class="screen" id="s5">
+        <div class="screen-inner">
+
+          <div class="scr-hdr">
+            <div>
+              <div class="scr-eye">RITA OPS</div>
+              <div class="scr-title">AWS Cloud</div>
+              <div class="scr-sub" id="s5-updated">—</div>
+            </div>
+            <button class="refresh-btn" onclick="refreshAws()">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              Refresh
+            </button>
+          </div>
+
+          <!-- KPI grid -->
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-eye">Instance Type</div>
+              <div class="kpi-val" id="s5-type">—</div>
+              <div class="kpi-sub" id="s5-region">—</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-eye">State</div>
+              <div class="kpi-val" id="s5-state">—</div>
+              <div class="kpi-sub" id="s5-name">—</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-eye">Monthly Cost</div>
+              <div class="kpi-val" id="s5-cost">—</div>
+              <div class="kpi-sub" id="s5-cost-sub">—</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-eye">Budget</div>
+              <div class="kpi-val ok">$10.00</div>
+              <div class="kpi-sub">threshold / month</div>
+            </div>
+          </div>
+
+          <!-- Budget bar -->
+          <div class="sec-card">
+            <div class="sec-title"><div class="sec-dot" style="background:var(--ops)"></div>Budget Utilisation</div>
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px;">
+              <div class="prog-wrap"><div class="prog-fill ops" id="s5-budget-bar" style="width:0%"></div></div>
+              <span style="font-family:var(--fm);font-size:12px;font-weight:600;" id="s5-budget-pct">—</span>
+            </div>
+            <div id="s5-budget-alert"></div>
+          </div>
+
+          <!-- Instance details -->
+          <div class="sec-card">
+            <div class="sec-title"><div class="sec-dot" style="background:var(--acc)"></div>Instance Details</div>
+            <div class="stat-row"><span class="stat-lbl">Instance ID</span><span class="stat-val" id="s5-id">—</span></div>
+            <div class="stat-row"><span class="stat-lbl">Region</span><span class="stat-val" id="s5-region2">—</span></div>
+            <div class="stat-row"><span class="stat-lbl">Launched</span><span class="stat-val" id="s5-launched">—</span></div>
+          </div>
+
+        </div>
+      </div>
+
+
     </div><!-- /carousel-track -->
   </div><!-- /carousel-viewport -->
 
@@ -495,6 +557,11 @@ html, body { height: 100%; overflow: hidden; background: var(--bg); font-family:
       <div class="tab-item" data-idx="4" onclick="goTo(4)">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
         <span class="tab-lbl">Activity</span>
+      </div>
+
+      <div class="tab-item" data-idx="5" onclick="goTo(5)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+        <span class="tab-lbl">AWS</span>
       </div>
 
     </div>
@@ -555,9 +622,9 @@ async function apiFetch(path, _retried) {
 }
 
 // ── Navigation ──────────────────────────────────────────────────────────
-const SCREENS = 5;
+const SCREENS = 6;
 let _cur = 0;
-const _lazyLoaded = { 2: false, 3: false, 4: false };
+const _lazyLoaded = { 2: false, 3: false, 4: false, 5: false };
 
 function goTo(idx) {
   if (idx < 0 || idx >= SCREENS) return;
@@ -569,6 +636,7 @@ function goTo(idx) {
   if (idx === 2 && !_lazyLoaded[2]) { _lazyLoaded[2] = true; loadDeploys(); }
   if (idx === 3 && !_lazyLoaded[3]) { _lazyLoaded[3] = true; loadBuilds(); }
   if (idx === 4 && !_lazyLoaded[4]) { _lazyLoaded[4] = true; loadActivity(); }
+  if (idx === 5 && !_lazyLoaded[5]) { _lazyLoaded[5] = true; loadAws(); }
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────
@@ -815,6 +883,77 @@ async function loadActivity() {
       + '</div>'
     + '</div>';
   }).join('');
+}
+
+// ── Screen 5: AWS ───────────────────────────────────────────────────────
+function _awsAlertCls(level) {
+  return level === 'red' ? 'danger' : level === 'amber' ? 'warn' : 'ok';
+}
+
+async function loadAws() {
+  var data = await apiFetch('/api/experience/ops/aws-status');
+  if (!data) return;
+
+  document.getElementById('s5-updated').textContent =
+    data.last_refreshed_at ? 'Updated ' + fmtTs(data.last_refreshed_at) : 'No data yet — press Refresh';
+
+  // Instance KPIs (first instance)
+  var inst = (data.instances && data.instances.length) ? data.instances[0] : null;
+  if (inst) {
+    document.getElementById('s5-type').textContent    = inst.instance_type || '—';
+    document.getElementById('s5-region').textContent  = inst.region || '—';
+    var stEl = document.getElementById('s5-state');
+    stEl.textContent  = inst.state || '—';
+    stEl.className    = 'kpi-val ' + (inst.state === 'running' ? 'ok' : 'danger');
+    document.getElementById('s5-name').textContent    = inst.name || inst.instance_id || '—';
+    document.getElementById('s5-id').textContent      = inst.instance_id || '—';
+    document.getElementById('s5-region2').textContent = inst.region || '—';
+    document.getElementById('s5-launched').textContent = inst.launched_at ? fmtTs(inst.launched_at) : '—';
+  }
+
+  // Cost KPIs
+  var cost = data.cost;
+  if (cost) {
+    var usd = cost.current_month_usd;
+    var cls = _awsAlertCls(cost.alert_level);
+    var costEl = document.getElementById('s5-cost');
+    costEl.textContent = usd != null ? '$' + usd.toFixed(2) : '—';
+    costEl.className   = 'kpi-val ' + cls;
+    document.getElementById('s5-cost-sub').textContent = cost.alert_level === 'red'
+      ? 'Over $10 budget!' : cost.alert_level === 'amber' ? 'Approaching limit' : 'Within budget';
+
+    // Budget bar
+    var pct = usd != null ? Math.min(100, (usd / 10) * 100) : 0;
+    var bar = document.getElementById('s5-budget-bar');
+    bar.style.width      = pct + '%';
+    bar.className        = 'prog-fill ' + (cls === 'danger' ? 'dng' : cls === 'warn' ? 'warn' : 'ops');
+    document.getElementById('s5-budget-pct').textContent = usd != null ? (pct.toFixed(0) + '%') : '—';
+
+    var alertEl = document.getElementById('s5-budget-alert');
+    if (cost.alert_level === 'red') {
+      alertEl.innerHTML = '<div class="al-row dng">Monthly spend $' + usd.toFixed(2) + ' exceeds $10 threshold</div>';
+    } else if (cost.alert_level === 'amber') {
+      alertEl.innerHTML = '<div class="al-row warn">Monthly spend $' + usd.toFixed(2) + ' — approaching $10 limit</div>';
+    } else {
+      alertEl.innerHTML = '<div class="al-row ok">Spend $' + (usd != null ? usd.toFixed(2) : '—') + ' — within $10 budget</div>';
+    }
+  } else {
+    document.getElementById('s5-cost').textContent = '—';
+    document.getElementById('s5-budget-alert').innerHTML =
+      '<div class="al-row info">No billing data — press Refresh to fetch from AWS</div>';
+  }
+}
+
+async function refreshAws() {
+  document.getElementById('s5-updated').textContent = 'Refreshing…';
+  try {
+    var token = getToken();
+    var headers = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    await fetch(API_BASE + '/api/v1/workflow/aws/refresh', { method: 'POST', headers: headers, body: '{}' });
+  } catch (e) {}
+  _lazyLoaded[5] = false;
+  await loadAws();
 }
 
 // ── Bootstrap ───────────────────────────────────────────────────────────
