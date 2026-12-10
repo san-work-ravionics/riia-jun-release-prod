@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import time as _time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 
@@ -563,27 +564,27 @@ def onboarding_redirect():
     return RedirectResponse(url="/journey", status_code=301)
 
 
-@app.get("/health", tags=["observability"])
-def health(db: Session = Depends(get_db)) -> dict:
-    """Liveness probe — enriched with model and data-freshness info for the dashboard.
+# ── /health CSV-scan cache ────────────────────────────────────────────────────
+# Reading every CSV file on every /health call is expensive when the uptime
+# monitor polls frequently. Cache the result for 120 s; data files only change
+# after a pipeline run, so staleness is acceptable for the probe.
+_CSV_SCAN_CACHE: dict[str, Any] = {}
+_CSV_SCAN_CACHE_TS: float = 0.0
+_CSV_SCAN_TTL: float = 120.0
 
-    Returns HTTP 200 as long as the process is running.  The DB check for
-    freshness/model data is best-effort: failures are swallowed so the probe
-    never returns 5xx due to a storage issue.
-    """
-    from rita.repositories.market_data import MarketDataCacheRepository
-    from rita.repositories.training import TrainingRunsRepository
 
-    model_exists: bool = False
+def _csv_scan() -> dict[str, Any]:
+    global _CSV_SCAN_CACHE, _CSV_SCAN_CACHE_TS  # noqa: PLW0603
+    if _CSV_SCAN_CACHE and (_time.monotonic() - _CSV_SCAN_CACHE_TS) < _CSV_SCAN_TTL:
+        return _CSV_SCAN_CACHE
+
+    model_exists = False
     model_age_days: Optional[int] = None
-    csv_loaded: bool = False
-    last_pipeline_run: Optional[str] = None
-    data_freshness: dict[str, Any] = {}
-    sharpe_trend_last5: list[float] = []
-    output_dir: str = settings.data.output_dir
+    csv_loaded = False
+    total_csv_rows = 0
+    csv_latest_dt: date | None = None
 
     try:
-        # Model file check — search recursively (models live in instrument subfolders)
         model_dir = Path(settings.model.path)
         zips = sorted(model_dir.rglob("*.zip")) if model_dir.exists() else []
         if zips:
@@ -592,19 +593,16 @@ def health(db: Session = Depends(get_db)) -> dict:
             age_secs = (datetime.now(timezone.utc).timestamp() - latest_model.stat().st_mtime)
             model_age_days = int(age_secs / 86400)
 
-        # CSV / input data check — count rows and find latest date from files
         input_dir = Path(settings.data.input_dir)
         csv_files = list(input_dir.rglob("*.csv")) if input_dir.exists() else []
         csv_loaded = len(csv_files) > 0
-        total_csv_rows = 0
-        csv_latest_dt: date | None = None
         for _csv in csv_files:
             try:
                 with open(_csv, encoding="utf-8", errors="ignore") as _f:
                     _lines = [_l.rstrip() for _l in _f if _l.strip()]
                 if len(_lines) < 2:
                     continue
-                total_csv_rows += len(_lines) - 1  # subtract header
+                total_csv_rows += len(_lines) - 1
                 _last_val = _lines[-1].split(",")[0].strip()
                 _parsed: date | None = None
                 for _fmt in ("%d-%b-%Y", "%Y-%m-%d"):
@@ -617,7 +615,45 @@ def health(db: Session = Depends(get_db)) -> dict:
                     csv_latest_dt = _parsed
             except Exception:  # noqa: BLE001
                 pass
+    except Exception:  # noqa: BLE001
+        pass
 
+    result: dict[str, Any] = {
+        "model_exists": model_exists,
+        "model_age_days": model_age_days,
+        "csv_loaded": csv_loaded,
+        "total_csv_rows": total_csv_rows,
+        "csv_latest_dt": csv_latest_dt,
+    }
+    _CSV_SCAN_CACHE = result
+    _CSV_SCAN_CACHE_TS = _time.monotonic()
+    return result
+
+
+@app.get("/health", tags=["observability"])
+def health(db: Session = Depends(get_db)) -> dict:
+    """Liveness probe — enriched with model and data-freshness info for the dashboard.
+
+    Returns HTTP 200 as long as the process is running.  The DB check for
+    freshness/model data is best-effort: failures are swallowed so the probe
+    never returns 5xx due to a storage issue.
+    """
+    from rita.repositories.market_data import MarketDataCacheRepository
+    from rita.repositories.training import TrainingRunsRepository
+
+    csv_stats = _csv_scan()
+    model_exists: bool = csv_stats["model_exists"]
+    model_age_days: Optional[int] = csv_stats["model_age_days"]
+    csv_loaded: bool = csv_stats["csv_loaded"]
+    csv_latest_dt: date | None = csv_stats["csv_latest_dt"]
+    total_csv_rows: int = csv_stats["total_csv_rows"]
+
+    last_pipeline_run: Optional[str] = None
+    data_freshness: dict[str, Any] = {}
+    sharpe_trend_last5: list[float] = []
+    output_dir: str = settings.data.output_dir
+
+    try:
         # Data freshness — prefer CSV files (canonical source); DB is a supplementary check
         mkt_repo = MarketDataCacheRepository(db)
         records = mkt_repo.read_all()

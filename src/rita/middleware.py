@@ -20,6 +20,7 @@ On DB write failure, logs a warning and continues — never raises.
 
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 from contextvars import ContextVar
@@ -62,12 +63,42 @@ class TraceIDMiddleware(BaseHTTPMiddleware):
         return response
 
 
+def _write_call_log(path: str, method: str, status_code: int, duration_ms: float) -> None:
+    """Write one api_call_log row; runs in a threadpool — never raises."""
+    try:
+        from rita.database import SessionLocal
+        from rita.models.api_call_log import ApiCallLogModel
+
+        db = SessionLocal()
+        try:
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            record = ApiCallLogModel(
+                call_id=str(uuid.uuid4()),
+                path=path,
+                method=method,
+                status_code=status_code,
+                duration_ms=round(duration_ms, 2),
+                called_at=now,
+                recorded_at=now,
+            )
+            db.add(record)
+            db.commit()
+        finally:
+            db.close()
+    except Exception as exc:
+        structlog.get_logger().warning("api_call_log.write_failed", error=str(exc))
+
+
 class ApiCallLogMiddleware(BaseHTTPMiddleware):
-    """Log API request metrics to api_call_log after each response."""
+    """Log API request metrics to api_call_log after each response.
+
+    The DB write is dispatched to a threadpool executor so it never blocks
+    the response path — the client receives the response immediately and the
+    INSERT completes in the background.
+    """
 
     async def dispatch(self, request: Request, call_next) -> Response:
         path = request.url.path
-        # Skip non-API paths
         if path in _EXCLUDED_PATHS or any(path.startswith(p) for p in _EXCLUDED_PREFIXES):
             return await call_next(request)
 
@@ -82,27 +113,11 @@ class ApiCallLogMiddleware(BaseHTTPMiddleware):
         duration_ms = (time.monotonic() - start) * 1000
         status_code = response.status_code if response is not None else 500
 
-        try:
-            from rita.database import SessionLocal
-            from rita.models.api_call_log import ApiCallLogModel
-
-            db = SessionLocal()
-            try:
-                record = ApiCallLogModel(
-                    call_id=str(uuid.uuid4()),
-                    path=path,
-                    method=request.method,
-                    status_code=status_code,
-                    duration_ms=round(duration_ms, 2),
-                    called_at=datetime.now(timezone.utc).replace(tzinfo=None),
-                    recorded_at=datetime.now(timezone.utc).replace(tzinfo=None),
-                )
-                db.add(record)
-                db.commit()
-            finally:
-                db.close()
-        except Exception as exc:
-            structlog.get_logger().warning("api_call_log.write_failed", error=str(exc))
+        # Fire-and-forget: schedule the write in the default thread-pool executor.
+        # asyncio holds a ref to the future until it completes, so it won't be GC'd.
+        asyncio.get_running_loop().run_in_executor(
+            None, _write_call_log, path, request.method, status_code, duration_ms
+        )
 
         if unhandled_exc is not None:
             raise unhandled_exc
