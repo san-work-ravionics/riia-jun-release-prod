@@ -81,7 +81,7 @@ def run_gap_backtest(
     if not rows:
         return {"error": "No experiment CSV data found"}
     option_prices = option_prices or {}
-    start = str(backtest_start or date(2021, 1, 1))
+    start = str(backtest_start or date(2025, 1, 1))
     closes = [r["close"] for r in rows]
 
     entries: list[dict] = []

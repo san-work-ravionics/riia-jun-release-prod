@@ -160,7 +160,7 @@ def run_backtest(
     if option_prices is None:
         option_prices = {}
 
-    start = backtest_start or date(2021, 1, 1)
+    start = backtest_start or date(2025, 1, 1)
     data = [r for r in rows if r["date"] >= str(start)]
     all_closes = [r["close"] for r in rows]
 
