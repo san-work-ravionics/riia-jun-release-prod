@@ -1271,7 +1271,10 @@ def test_no_dom_id_was_lost_and_no_window_binding_dropped_since_baseline():
                       "exp-kpi-trades", "exp-kpi-avg", "exp-kpi-target", "exp-kpi-sl", "exp-kpi-source"}
     assert ids(old_html) - _known_removed <= ids(HTML), ids(old_html) - _known_removed - ids(HTML)
     win = lambda t: set(re.findall(r"window\.([A-Za-z0-9_]+)\s*=", t))      # noqa: E731
-    _known_unbound = {"manSaveSnapshot"}     # 2026-11-28: Save Snapshot removed with its button
+    _known_unbound = {
+        "manSaveSnapshot",   # 2026-11-28: Save Snapshot removed with its button
+        "switchExpTab",      # 2026-12-08: replaced by NSE/BSM/All tri-state source filter (8ad6cb2)
+    }
     assert win(old_main) - _known_unbound <= win(MAIN_JS), win(old_main) - _known_unbound - win(MAIN_JS)
     # every id the JS touches exists in the page (setEl / getElementById)
     used = set(re.findall(r"(?:setEl|getElementById|_chart)\(\s*'([a-z0-9-]+)'", JS)) | set(re.findall(r"'(ta-[a-z0-9-]+)'", JS))
