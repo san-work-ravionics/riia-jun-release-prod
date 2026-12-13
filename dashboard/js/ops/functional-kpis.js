@@ -42,8 +42,9 @@ export async function loadFunctionalKPIs() {
       const values = (data.series[def.key] || []).filter(v => v != null);
       const lastVal = values.length > 0 ? values[values.length - 1] : null;
       const allZero = values.every(v => v === 0);
-      const cls = lastVal != null ? def.color(lastVal) : '';
-      const valDisplay = lastVal != null
+      const hasData = lastVal != null && !allZero;
+      const cls = hasData ? def.color(lastVal) : '';
+      const valDisplay = hasData
         ? (def.unit === 'ms' ? Math.round(lastVal) + ' ms' : lastVal.toFixed(1) + '%')
         : '—';
       const sparkline = (!allZero && values.length > 1) ? sparklineSVG(values) : '';

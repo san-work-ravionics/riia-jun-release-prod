@@ -76,7 +76,10 @@ export async function loadMonitoring() {
         }).join('')}</tbody>
       </table>`;
     } else if (deploys && deploys.error) {
-      ghEl.innerHTML = `<div class="empty">GitHub API unavailable — ${deploys.error}</div>`;
+      const ghMsg = deploys.error === 'RITA_GITHUB_PAT not configured'
+        ? 'GitHub deploys not enabled — set RITA_GITHUB_PAT to activate'
+        : `GitHub API unavailable — ${deploys.error}`;
+      ghEl.innerHTML = `<div class="empty">${ghMsg}</div>`;
     } else {
       ghEl.innerHTML = `<div class="empty">${t('ops.no_deploy_runs')}</div>`;
     }
