@@ -24,14 +24,15 @@ export async function loadDeploy() {
   const trainEl = document.getElementById('deploy-training');
   if (training && training.length) {
     trainEl.innerHTML = `<table>
-      <thead><tr><th>Round</th><th>Sharpe</th><th>MDD %</th><th>CAGR %</th><th>Constraints</th><th>Date</th></tr></thead>
+      <thead><tr><th>Round</th><th>Instrument</th><th>Sharpe</th><th>MDD %</th><th>CAGR %</th><th>Constraints</th><th>Date</th></tr></thead>
       <tbody>${training.slice().reverse().slice(0,6).map(r => `<tr>
         <td style="font-family:var(--fm)">${r.round ?? '—'}</td>
+        <td style="font-family:var(--fm);color:var(--accelerate)">${r.instrument ?? '—'}</td>
         <td style="font-family:var(--fm)">${fmt(r.backtest_sharpe, 3)}</td>
         <td style="font-family:var(--fm)">${fmt(r.backtest_mdd_pct, 2)}</td>
         <td style="font-family:var(--fm)">${fmt(r.backtest_cagr_pct, 2)}</td>
         <td>${badge(r.backtest_constraints_met ? 'met' : 'failed', r.backtest_constraints_met ? 'ok' : 'warn')}</td>
-        <td style="font-family:var(--fm);color:var(--t3)">${(r.trained_at || '').slice(0, 10)}</td>
+        <td style="font-family:var(--fm);color:var(--t3)">${(r.trained_at || r.timestamp || '').slice(0, 10)}</td>
       </tr>`).join('')}</tbody>
     </table>`;
   } else {
