@@ -6,6 +6,14 @@ import { apiBase } from './api.js';
 
 let _activeScenUnd = null;
 
+// 5-dot proximity indicator: ●●●○○  filled count = round(pct/20)
+function _dots(pct, filledColor) {
+  const n = Math.round(Math.max(0, Math.min(100, pct)) / 20);
+  return Array.from({ length: 5 }, (_, i) =>
+    `<span style="color:${i < n ? filledColor : 'var(--border)'};font-size:9px;line-height:1">●</span>`
+  ).join('');
+}
+
 // Bull = FUT Long, CE Long, PE Short  |  Bear = FUT Short, CE Short, PE Long
 export function getBullBear(p) {
   if (p.type === 'FUT') return p.side === 'Long' ? 'bull' : 'bear';
@@ -239,6 +247,8 @@ export function renderRRHistory() {
       cur < (p.niftyPnl + p.bnknPnl) ? '<span style="color:var(--p03)">↓</span>' : '=';
     const s = isToday ? 'font-weight:600;background:var(--surface2)' : '';
     if (!h.nifty || !h.banknifty) return '';
+    const dotCell = (pct, prev, color) =>
+      `<td class="val" style="white-space:nowrap">${arrow(pct, prev)} ${_dots(pct, color)} ${pct.toFixed(1)}%</td>`;
     return `<tr style="${s}">
       <td class="val">${h.date}${isToday ? ' ◀' : ''}</td>
       <td class="val">${h.nifty.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
@@ -247,10 +257,10 @@ export function renderRRHistory() {
       ${pnlCell(hasPnl ? h.bnknPnl : null)}
       ${hasPnl ? `<td class="${totalPnl >= 0 ? 'pos' : 'neg'}" style="font-weight:600">${arrowPnl(totalPnl, prev)} ${fmtPnl(totalPnl)}</td>` : `<td class="val" style="color:var(--t3)">—</td>`}
       ${pnlCell(totalRPnl)}
-      <td class="val">${arrow(nBull, prevNBull)} ${nBull.toFixed(1)}%</td>
-      <td class="val">${arrow(nBear, prevNBear)} ${nBear.toFixed(1)}%</td>
-      <td class="val">${arrow(bBull, prevBBull)} ${bBull.toFixed(1)}%</td>
-      <td class="val">${arrow(bBear, prevBBear)} ${bBear.toFixed(1)}%</td>
+      ${dotCell(nBull, prevNBull, 'var(--p01)')}
+      ${dotCell(nBear, prevNBear, 'var(--neg)')}
+      ${dotCell(bBull, prevBBull, 'var(--p01)')}
+      ${dotCell(bBear, prevBBear, 'var(--neg)')}
     </tr>`;
   }).join('');
   return `<div class="card" style="margin-top:18px;">
@@ -261,7 +271,25 @@ export function renderRRHistory() {
     <div class="card-body" style="padding:0">
       <div class="tbl-wrap">
         <table>
-          <thead><tr><th>${t('rr.col_date')}</th><th>NIFTY</th><th>BANKNIFTY</th><th>${t('rr.col_n_unreal')}</th><th>${t('rr.col_bn_unreal')}</th><th>${t('rr.col_total_unreal')}</th><th>${t('rr.col_realized')}</th><th>${t('rr.col_nbull')}</th><th>${t('rr.col_nbear')}</th><th>${t('rr.col_bnbull')}</th><th>${t('rr.col_bnbear')}</th></tr></thead>
+          <thead>
+            <tr>
+              <th rowspan="2">${t('rr.col_date')}</th>
+              <th rowspan="2">NIFTY</th>
+              <th rowspan="2">BANKNIFTY</th>
+              <th rowspan="2">${t('rr.col_n_unreal')}</th>
+              <th rowspan="2">${t('rr.col_bn_unreal')}</th>
+              <th rowspan="2">${t('rr.col_total_unreal')}</th>
+              <th rowspan="2">${t('rr.col_realized')}</th>
+              <th colspan="2" style="text-align:center;border-bottom:1px solid var(--border)">NIFTY Progress</th>
+              <th colspan="2" style="text-align:center;border-bottom:1px solid var(--border)">BANKNIFTY Progress</th>
+            </tr>
+            <tr>
+              <th style="color:var(--p01)">▲ Bull</th>
+              <th style="color:var(--neg)">▼ Bear</th>
+              <th style="color:var(--p01)">▲ Bull</th>
+              <th style="color:var(--neg)">▼ Bear</th>
+            </tr>
+          </thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
@@ -274,15 +302,24 @@ function _hasScenLevels(und) {
       && state.marketData?.[und];
 }
 
-function _renderScenPanel(und) {
+function _refreshScenRows() {
+  document.querySelectorAll('#scen-compact-tbl .scen-row').forEach(r => {
+    const on = r.dataset.und === _activeScenUnd;
+    r.classList.toggle('scen-row-active', on);
+    r.style.background = on ? 'var(--surface2)' : '';
+    const chevron = r.querySelector('.scen-row-chevron');
+    if (chevron) chevron.textContent = on ? '▾' : '▸';
+  });
+}
+
+function _refreshScenPanel() {
   const sectionsEl = document.getElementById('scen-instrument-sections');
   if (!sectionsEl) return;
-  if (!und || !_hasScenLevels(und)) { sectionsEl.innerHTML = ''; return; }
-  const kpis  = renderBullBearKpis(und);
-  const views = renderView(und, 'bull') + renderView(und, 'bear');
+  if (!_activeScenUnd || !_hasScenLevels(_activeScenUnd)) { sectionsEl.innerHTML = ''; return; }
+  const und = _activeScenUnd;
   sectionsEl.innerHTML = `<div id="scen-section-${und.toLowerCase()}"
-    style="margin-top:0;padding-top:16px;border-top:2px solid var(--p01)">
-    ${kpis}${views}
+    style="padding-top:16px;border-top:2px solid var(--p01)">
+    ${renderBullBearKpis(und)}${renderView(und, 'bull')}${renderView(und, 'bear')}
   </div>`;
 }
 
@@ -294,50 +331,61 @@ export function renderScenarios() {
 
   const deltaSubParts = allInsts.map(und => `${und} ${state.portDelta[und] ?? '—'}`).join(' · ');
 
-  // ── Compact one-row-per-instrument table ─────────────────────────────────
-  const tableRows = activeInsts.map(und => {
-    const bullSc   = computeScen(state.scenarioLevels[und].bull.sl, state.scenarioLevels[und].bull.target, state.marketData[und].close, state.portDelta[und]);
-    const bearSc   = computeScen(state.scenarioLevels[und].bear.sl, state.scenarioLevels[und].bear.target, state.marketData[und].close, state.portDelta[und]);
-    const bullPnl  = state.positions.filter(p => p.und === und && getBullBear(p) === 'bull').reduce((s, p) => s + p.pnl, 0);
-    const bearPnl  = state.positions.filter(p => p.und === und && getBullBear(p) === 'bear').reduce((s, p) => s + p.pnl, 0);
-    const totalPnl = bullPnl + bearPnl;
-    const bullDir  = getProgressDir(und, 'bull');
-    const bearDir  = getProgressDir(und, 'bear');
-    const dirIcon  = d => d === 'toward' ? '<span style="color:var(--pos)">↑</span>' : d === 'away' ? '<span style="color:var(--p03)">↓</span>' : '—';
-    const isActive = _activeScenUnd === und;
-    const rowStyle = isActive ? 'cursor:pointer;background:var(--surface2);font-weight:600' : 'cursor:pointer';
-    return `<tr class="scen-row${isActive ? ' scen-row-active' : ''}" data-und="${und}" style="${rowStyle}">
-      <td style="font-family:var(--fm);font-weight:600;font-size:12px">${und}</td>
-      <td class="val">${state.marketData[und].close.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-      <td class="${pnlClass(bullPnl)}">▲ ${fmtPnl(bullPnl)}</td>
-      <td class="val">${dirIcon(bullDir)} ${bullSc.pct.toFixed(1)}%</td>
-      <td class="${pnlClass(bearPnl)}">▼ ${fmtPnl(bearPnl)}</td>
-      <td class="val">${dirIcon(bearDir)} ${bearSc.pct.toFixed(1)}%</td>
-      <td class="val" style="color:${bullSc.rr >= 1 ? 'var(--pos)' : 'var(--neg)'}">1:${bullSc.rr.toFixed(1)}</td>
-      <td class="val" style="color:${bearSc.rr >= 1 ? 'var(--pos)' : 'var(--neg)'}">1:${bearSc.rr.toFixed(1)}</td>
-      <td class="${pnlClass(totalPnl)}" style="font-weight:600">${fmtPnl(totalPnl)}</td>
-      <td style="font-size:10px;color:var(--t3);font-family:var(--fm);text-align:center">${isActive ? '▾' : '▸'}</td>
-    </tr>`;
-  }).join('');
+  // ── Summary table — always visible, 2 rows per instrument (bull + bear) ──
+  const summaryRows = activeInsts.flatMap(und =>
+    ['bull', 'bear'].map(mode => {
+      const isBull   = mode === 'bull';
+      const { sl, target } = state.scenarioLevels[und][mode];
+      const cur      = state.marketData[und].close;
+      const sc       = computeScen(sl, target, cur, state.portDelta[und]);
+      const dir      = getProgressDir(und, mode);
+      const dirIcon  = dir === 'toward' ? '<span style="color:var(--pos)">↑</span>'
+                     : dir === 'away'   ? '<span style="color:var(--p03)">↓</span>' : '—';
+      const dotColor = dir === 'toward' ? 'var(--pos)' : dir === 'away' ? 'var(--p03)' : (isBull ? 'var(--p01)' : 'var(--neg)');
+      const groupPnl = state.positions.filter(p => p.und === und && getBullBear(p) === mode).reduce((s, p) => s + p.pnl, 0);
+      const isActive = _activeScenUnd === und;
+      return `<tr class="scen-row${isActive ? ' scen-row-active' : ''}" data-und="${und}"
+        style="cursor:pointer${isActive ? ';background:var(--surface2)' : ''}">
+        <td>
+          <span style="font-family:var(--fm);font-size:10px;font-weight:600;padding:2px 7px;border-radius:3px;background:var(--surface2);color:var(--t2)">${und}</span>
+          <span style="font-family:var(--fm);font-size:10px;font-weight:600;padding:2px 7px;border-radius:3px;background:${isBull ? 'var(--p01-bg)' : 'var(--neg-bg)'};color:${isBull ? 'var(--p01)' : 'var(--neg)'}">${isBull ? 'Bull' : 'Bear'}</span>
+        </td>
+        <td class="val">${sl.toLocaleString('en-IN')}</td>
+        <td class="val" style="font-weight:600">${cur.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+        <td class="val">${target.toLocaleString('en-IN')}</td>
+        <td class="val" style="white-space:nowrap">${dirIcon} ${_dots(sc.pct, dotColor)} ${sc.pct.toFixed(1)}%</td>
+        <td class="val" style="color:${sc.rr >= 1 ? 'var(--pos)' : 'var(--neg)'};font-weight:600">1 : ${sc.rr.toFixed(2)}</td>
+        <td class="${pnlClass(groupPnl)}">${fmtPnl(groupPnl)}</td>
+        <td class="${sc.pnlTgt >= 0 ? 'pos' : 'neg'}">${fmtPnl(sc.pnlTgt)}</td>
+        <td class="${sc.pnlSL >= 0 ? 'pos' : 'neg'}">${fmtPnl(sc.pnlSL)}</td>
+        <td class="scen-row-chevron" style="font-size:10px;color:var(--t3);font-family:var(--fm);text-align:center">${isActive ? '▾' : '▸'}</td>
+      </tr>`;
+    })
+  ).join('');
 
   const summaryCard = document.getElementById('scen-summary-card');
   if (summaryCard) {
     summaryCard.innerHTML = `
       <div class="card-hdr">
         <span class="card-title">${t('rr.rr_summary')}</span>
-        <span class="card-sub">Δ: ${deltaSubParts || '—'} · click row for detail</span>
+        <span class="card-sub">Δ: ${deltaSubParts || '—'} · ↑ toward target · click row for positions &amp; detail</span>
       </div>
       <div class="card-body" style="padding:0">
         <div class="tbl-wrap">
           <table id="scen-compact-tbl">
             <thead><tr>
-              <th>Instrument</th><th>Spot</th>
-              <th>▲ Bull P&amp;L</th><th>Bull %</th>
-              <th>▼ Bear P&amp;L</th><th>Bear %</th>
-              <th>R:R Bull</th><th>R:R Bear</th>
-              <th>Total P&amp;L</th><th></th>
+              <th>${t('rr.col_scenario')}</th>
+              <th>${t('rr.col_stop_loss')}</th>
+              <th>${t('rr.col_current')}</th>
+              <th>${t('rr.col_target')}</th>
+              <th>${t('rr.col_progress')}</th>
+              <th>${t('rr.col_rr')}</th>
+              <th>${t('rr.col_current_pnl')}</th>
+              <th>${t('rr.col_at_target')}</th>
+              <th>${t('rr.col_at_stop')}</th>
+              <th></th>
             </tr></thead>
-            <tbody>${tableRows || '<tr><td colspan="10" style="text-align:center;padding:16px;color:var(--t3);font-family:var(--fm);font-size:12px">No scenario levels configured</td></tr>'}</tbody>
+            <tbody>${summaryRows || '<tr><td colspan="10" style="text-align:center;padding:16px;color:var(--t3);font-family:var(--fm);font-size:12px">No scenario levels configured</td></tr>'}</tbody>
           </table>
         </div>
       </div>`;
@@ -346,21 +394,16 @@ export function renderScenarios() {
       const row = e.target.closest('tr.scen-row');
       if (!row) return;
       const und = row.dataset.und;
-      if (_activeScenUnd === und) {
-        _activeScenUnd = null;
-        document.getElementById('scen-instrument-sections').innerHTML = '';
-      } else {
-        _activeScenUnd = und;
-        _renderScenPanel(und);
+      _activeScenUnd = (_activeScenUnd === und) ? null : und;
+      _refreshScenRows();
+      _refreshScenPanel();
+      if (_activeScenUnd)
         document.getElementById('scen-instrument-sections')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-      // Re-render just the table rows to update active indicator
-      renderScenarios();
     });
   }
 
-  // Keep panel fresh on state updates when already expanded
-  if (_activeScenUnd) _renderScenPanel(_activeScenUnd);
+  // Keep panel data fresh on every state update (prices may have changed)
+  _refreshScenPanel();
 
   document.getElementById('rr-history').innerHTML = renderRRHistory();
 }
