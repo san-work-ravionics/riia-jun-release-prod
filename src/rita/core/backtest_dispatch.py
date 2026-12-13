@@ -100,6 +100,7 @@ def run_backtest(config: BacktestConfig) -> BacktestOutcome:
     model_path = str(candidates[0])
 
     _is_asta = config.model_version.startswith("rita_ddqn_asta")
+    _is_v2   = config.model_version.startswith("rita_ddqn_v2")
 
     # ── 2. Load data ────────────────────────────────────────────────────────
     _WARMUP_ROWS = 250
@@ -141,6 +142,11 @@ def run_backtest(config: BacktestConfig) -> BacktestOutcome:
     if _is_asta:
         from rita.core.asta_trading_env import run_episode_asta
         episode = run_episode_asta(model, filtered)
+    elif _is_v2:
+        from rita.core.trading_env_v2 import run_episode_v2
+        from rita.core.instrument_config import load_instrument_env_config
+        env_config = load_instrument_env_config(instrument)
+        episode = run_episode_v2(model, filtered, env_config=env_config)
     else:
         episode = trading_env.run_episode(model, filtered)
 
