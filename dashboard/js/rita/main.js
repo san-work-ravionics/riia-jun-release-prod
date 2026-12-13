@@ -156,7 +156,7 @@ async function selectGeoInstrument(id) {
   await loadActiveInstrument();
   const instrumentSections = new Set(['trades', 'performance', 'scenarios', 'risk', 'market-signals', 'diagnostics', 'explain', 'technical-analysis', 'asta-signals', 'learnings', 'strategy-compare', 'model-eval']);
   await Promise.all([
-    loadHealth(), loadPerfSummary(), loadDrift(), loadProgress(), loadMarketSignals(),
+    loadHealth(), loadPerfSummary(), loadDrift(), loadProgress(), loadMarketSignals(id),
     ...(instrumentSections.has(section) && _sectionLoaders[section] ? [_sectionLoaders[section]()] : []),
   ]);
 }

@@ -73,9 +73,11 @@ export function showStrategyCommentary(text) {
  * Called at end of loadMarketSignals() after loadGeoPanels().
  * Shows '—' on failure; never throws.
  */
-export async function loadOverviewCommentary() {
+export async function loadOverviewCommentary(instrument = null) {
   try {
-    const res = await api('/api/v1/commentary', 'POST', { app: 'rita', page: 'overview' });
+    const body = { app: 'rita', page: 'overview' };
+    if (instrument) body.instrument = instrument;
+    const res = await api('/api/v1/commentary', 'POST', body);
     const text = (res && res.commentary) ? res.commentary : '—';
     showOverviewCommentary(text);
   } catch (_) {

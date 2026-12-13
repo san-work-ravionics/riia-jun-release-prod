@@ -6,6 +6,7 @@ import { loadOverviewCommentary } from './commentary.js';
 import { t } from '../shared/i18n.js';
 
 let _msTimeframe = 'daily';
+let _userInstrument = null; // null = cross-instrument overview; set when user explicitly selects an instrument
 
 function _getInstrument() {
   return (localStorage.getItem('ritaInstrument') || 'NIFTY').toUpperCase();
@@ -35,7 +36,8 @@ export function switchMsTab(tf) {
   loadMarketSignals();
 }
 
-export async function loadMarketSignals() {
+export async function loadMarketSignals(selectedInstrument = undefined) {
+  if (selectedInstrument !== undefined) _userInstrument = selectedInstrument;
   const periods = _msTimeframe === 'monthly' ? 60 : _msTimeframe === 'weekly' ? 104 : 252;
   const inst = _getInstrument();
   setEl('ms-data-range', `Loading ${inst}…`);
@@ -62,10 +64,16 @@ export async function loadMarketSignals() {
     const pvSub = document.getElementById('ms-pv-subtitle');
     if (pvSub) pvSub.textContent = `— close price · ${tfLabel.toLowerCase()} volume`;
 
-    // x-axis tick formatter — monthly shows "YYYY-MM", weekly shows "MM-DD", daily shows "MM-DD"
-    const _xFmt = _msTimeframe === 'monthly'
-      ? (v) => typeof v === 'string' ? v.slice(0, 7) : v
-      : (v) => typeof v === 'string' ? v.slice(5)    : v;
+    // x-axis tick formatter — monthly shows "Mon 'YY", weekly/daily shows "D Mon"
+    const _MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const _xFmt = (v) => {
+      if (typeof v !== 'string') return v;
+      const p = v.split('-');
+      if (p.length < 2) return v;
+      const mon = _MON[parseInt(p[1], 10) - 1] || p[1];
+      if (_msTimeframe === 'monthly') return `${mon} '${p[0].slice(2)}`;
+      return `${parseInt(p[2] || '0', 10)} ${mon}`;
+    };
     const _xTicks = _msTimeframe === 'monthly' ? 12 : _msTimeframe === 'weekly' ? 16 : 12;
 
     // ── Signal summary KPIs ─────────────────────────────────
@@ -198,7 +206,7 @@ export async function loadMarketSignals() {
       : mkAlert('neu', t('ms.no_signals'));
 
     loadGeoPanels();
-    loadOverviewCommentary();
+    loadOverviewCommentary(_userInstrument);
 
   } catch (e) {
     console.warn('market signals error', e);

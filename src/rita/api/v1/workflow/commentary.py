@@ -247,8 +247,40 @@ def _compute_composite_score(classifications: dict[str, dict]) -> list[str]:
 
 # ── Handlers ──────────────────────────────────────────────────────────────────
 
+_LABEL_DESC: dict[str, str] = {
+    "STRONG": "showing strong momentum",
+    "RECOVERING": "in recovery",
+    "NEUTRAL": "trading sideways",
+    "CONSOLIDATING": "consolidating",
+    "WEAK": "in a weak trend",
+}
+
+
 def _handle_overview(req: CommentaryRequest) -> dict[str, Any]:
-    """Cross-instrument overview commentary for the RITA Overview page."""
+    """Cross-instrument overview commentary for the RITA Overview page.
+
+    When ``req.instrument`` is provided, returns a per-instrument narrative
+    instead of the cross-instrument summary.
+    """
+    if req.instrument:
+        inst = req.instrument.upper()
+        try:
+            classification = _classify_instrument(inst)
+        except Exception as exc:
+            log.warning("commentary.overview_instrument_error", instrument=inst, error=str(exc))
+            classification = {"weekly": "NEUTRAL", "monthly": "NEUTRAL"}
+
+        weekly = classification.get("weekly", "NEUTRAL")
+        monthly = classification.get("monthly", "NEUTRAL")
+        narrative = (
+            f"{inst} is {_LABEL_DESC.get(weekly, 'neutral')} on a weekly basis "
+            f"and {_LABEL_DESC.get(monthly, 'neutral')} over the monthly timeframe. "
+            f"Weekly signal: {weekly} · Monthly signal: {monthly}. "
+            "Signals computed from SMA-20, RSI-14, EMA-20 slope, and volume momentum."
+        )
+        return {"commentary": narrative, "instruments_analyzed": [inst]}
+
+    # Cross-instrument overview
     classifications: dict[str, dict] = {}
     instruments_analyzed: list[str] = []
 
