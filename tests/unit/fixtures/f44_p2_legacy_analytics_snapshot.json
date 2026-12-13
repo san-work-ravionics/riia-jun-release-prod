@@ -192,7 +192,9 @@
   }
  },
  "portfolio_meta": {
+  "currency": "EUR",
   "name": "Legacy EUR",
+  "total_value": 50000.0,
   "total_value_eur": 50000.0,
   "updated_at": "2026-10-01 12:00:00"
  },
@@ -208,6 +210,9 @@
    "ltp": 27662.1615,
    "pnl": 0.0,
    "position_eur": 30000.0,
+   "prob_exceed_1s": null,
+   "prob_exceed_2s": null,
+   "prob_exceed_3s": null,
    "qty": 1,
    "region": "India",
    "side": "Long",
@@ -225,6 +230,9 @@
    "ltp": 749.1835,
    "pnl": 0.0,
    "position_eur": 20000.0,
+   "prob_exceed_1s": null,
+   "prob_exceed_2s": null,
+   "prob_exceed_3s": null,
    "qty": 1,
    "region": "EU",
    "side": "Long",
@@ -235,12 +243,12 @@
  "realized_pnl": 0.0,
  "scenario_levels": {
   "ASML": {
-   "sl": 435.28,
-   "target": 906.14
+   "sl": 658.57,
+   "target": 794.49
   },
   "NIFTY": {
-   "sl": 16071.72,
-   "target": 33457.38
+   "sl": 24316.29,
+   "target": 29335.1
   }
  },
  "stress": [
