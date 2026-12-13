@@ -370,6 +370,31 @@ def upsert_cache_delta(db: Session, instrument_id: str) -> int:
         .all()
     }
 
+    # Backfill shares_traded=NULL on existing rows (happens when records were seeded before volume data)
+    if "Volume" in df.columns:
+        null_vol_dates: set[date] = {
+            row[0]
+            for row in db.query(MarketDataCacheModel.date)
+            .filter(
+                MarketDataCacheModel.underlying == instrument_id,
+                MarketDataCacheModel.shares_traded.is_(None),
+            )
+            .all()
+        }
+        backfill_dates = null_vol_dates & dates_in_file
+        if backfill_dates:
+            for ts, row in df.iterrows():
+                if ts.date() not in backfill_dates:
+                    continue
+                vol = row.get("Volume")
+                if pd.notna(vol) and int(vol) > 0:
+                    db.query(MarketDataCacheModel).filter(
+                        MarketDataCacheModel.underlying == instrument_id,
+                        MarketDataCacheModel.date == ts.date(),
+                    ).update({"shares_traded": int(vol)})
+            db.commit()
+            log.info("data_refresh.volume_backfill", instrument=instrument_id, rows=len(backfill_dates))
+
     # Determine new dates only
     new_dates = dates_in_file - existing_dates
     if not new_dates:

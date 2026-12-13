@@ -59,23 +59,6 @@ def market_signals(
         daily_dates  = pd.to_datetime([str(rec.date) for rec in nifty])
         bar_dates    = [str(rec.date) for rec in nifty]
 
-        # Data-refresh rows have shares_traded=None; supplement from CSV when all zero
-        if not daily_volume.any():
-            try:
-                from rita.core.data_loader import load_instrument_data
-                _vol_df = load_instrument_data(inst)
-                if "Volume" in _vol_df.columns:
-                    _vol_map = {
-                        str(d.date()): float(v)
-                        for d, v in zip(_vol_df.index, _vol_df["Volume"])
-                        if not pd.isna(v)
-                    }
-                    daily_volume = pd.Series(
-                        [_vol_map.get(d, 0.0) for d in bar_dates], dtype=float
-                    )
-            except Exception:
-                pass
-
     if timeframe in ("weekly", "monthly"):
         df_daily = pd.DataFrame(
             {"close": daily_close.values, "high": daily_high.values,

@@ -348,8 +348,8 @@ class TestUpsertCacheDeltaNoDuplicates:
                 f"Existing dates {existing_dates.intersection(dates_passed)} were re-inserted"
             )
 
-        # Confirm db.commit() was called
-        mock_db.commit.assert_called_once()
+        # Confirm db.commit() was called (may be called more than once: backfill + insert)
+        mock_db.commit.assert_called()
 
 
 # ---------------------------------------------------------------------------
