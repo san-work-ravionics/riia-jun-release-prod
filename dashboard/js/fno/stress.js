@@ -16,10 +16,17 @@ export function computeFilteredStress() {
     (state.currentUnd === 'ALL' || g.und === state.currentUnd) &&
     (state.currentExpiry === 'ALL' || g.exp === state.currentExpiry)
   );
-  const moves = [-0.04, -0.02, 0.0, 0.02, 0.04];
   const refInst = sel || 'NIFTY';
   const refSpot = ((state.marketData[refInst] || state.marketData.NIFTY || {}).close) || 0;
-  return moves.map(move => {
+  // σ-based moves: 1σ and 2σ monthly from the reference instrument's ann_vol_pct
+  const refPos = (state.positions || []).find(p => p.und === refInst)
+    || (state.positions || []).find(p => p.und === 'NIFTY');
+  const annVol = refPos?.ann_vol_pct ? parseFloat(refPos.ann_vol_pct) / 100 : 0.20;
+  const s1 = annVol / Math.sqrt(12);
+  const s2 = s1 * 2;
+  const moves   = [-s2, -s1, 0.0, s1, s2];
+  const sigmaLabels = ['−2σ', '−1σ', null, '+1σ', '+2σ'];
+  return moves.map((move, i) => {
     let totalPnl = 0;
     filtered.forEach(g => {
       const spot = (state.marketData[g.und] || {}).close || 0;
@@ -27,7 +34,7 @@ export function computeFilteredStress() {
     });
     return {
       move_pct:    move * 100,
-      move_label:  (move > 0 ? '+' : '') + (move * 100).toFixed(0) + '%',
+      move_label:  sigmaLabels[i] || ((move > 0 ? '+' : '') + (move * 100).toFixed(1) + '%'),
       nifty_level: refSpot ? Math.round(refSpot * (1 + move)) : null,
       ref_label:   refInst,
       pnl:         Math.round(totalPnl),
@@ -48,10 +55,10 @@ export function renderStressScenarios() {
   const rowEl = document.getElementById('stress-row');
   if (rowEl) {
     const body = scenarios.map(s => {
-      const isFlat = s.move_pct === 0;
+      const isFlat = s.move_pct === 0 || Math.abs(s.move_pct) < 0.001;
       const instLbl = s.nifty_level ? `${_esc(s.ref_label)} ~${s.nifty_level.toLocaleString('en-IN')}` : '—';
       return `<tr class="rk-stress-row${isFlat ? ' flat' : ''}">
-        <td class="rk-stress-move">${isFlat ? t('stress.flat') : s.move_label}</td>
+        <td class="rk-stress-move">${isFlat ? t('stress.flat') : _esc(s.move_label)}</td>
         <td class="num rk-stress-lvl">${instLbl}</td>
         <td class="num rk-stress-pnl ${pnlClass(s.pnl)}">${fmtPnl(s.pnl)}</td>
       </tr>`;

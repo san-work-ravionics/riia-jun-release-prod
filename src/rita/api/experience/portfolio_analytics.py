@@ -446,15 +446,32 @@ def _compute_greeks_for_holding(
         )
 
 
+def _asta_sl_target(inst: str, db: Session) -> tuple[float | None, float | None]:
+    """Read latest ASTA signal SL and target from the model cache (cache-read only, never builds)."""
+    try:
+        from rita.services.asta_trace_service import AstaTraceService
+        out = AstaTraceService(db).trace(inst)
+        if out.status == "ok" and out.last_signal:
+            sl = out.last_signal.stop_loss
+            tgt = out.last_signal.target
+            if sl and tgt and sl > 0 and tgt > 0:
+                return float(sl), float(tgt)
+    except Exception:
+        pass
+    return None, None
+
+
 def _build_scenarios(
     holdings: list[HoldingItem],
     vol_map: dict[str, float],
     spot_map: dict[str, float],
     total_value_eur: float,
+    db: Session | None = None,
 ) -> dict[str, ScenarioLevelSchema]:
-    """Compute σ-anchored scenario levels per instrument.
+    """Compute scenario levels per instrument.
 
-    target = spot × (1 + 1σ),  sl = spot × (1 − 2σ).
+    Primary: latest ASTA signal stop_loss / target from the model cache.
+    Fallback (no model): monthly σ-anchored levels (ann_vol / √12).
     Only instruments present in spot_map are included.
     """
     result: dict[str, ScenarioLevelSchema] = {}
@@ -463,11 +480,19 @@ def _build_scenarios(
         spot = spot_map.get(inst)
         if spot is None or spot <= 0:
             continue
-        ann_vol = vol_map.get(inst, _FALLBACK_VOL_PCT) / 100.0
-        result[inst] = ScenarioLevelSchema(
-            target=round(spot * (1.0 + ann_vol), 2),
-            sl=round(spot * (1.0 - 2.0 * ann_vol), 2),
-        )
+
+        sl, tgt = None, None
+        if db is not None:
+            sl, tgt = _asta_sl_target(inst, db)
+
+        if sl is None or tgt is None:
+            # Fallback: monthly σ levels (annual ÷ √12) — avoids the old ±annual error
+            ann_vol = vol_map.get(inst, _FALLBACK_VOL_PCT) / 100.0
+            monthly_vol = ann_vol / (12 ** 0.5)
+            tgt = round(spot * (1.0 + monthly_vol), 2)
+            sl = round(spot * (1.0 - 2.0 * monthly_vol), 2)
+
+        result[inst] = ScenarioLevelSchema(target=tgt, sl=sl)
     return result
 
 
@@ -674,7 +699,7 @@ def get_portfolio_analytics(
     except Exception:
         hedge_plan = None
 
-    hedged_ids: set[str] = set(hedge_plan.hedged_ids or []) if hedge_plan else set()
+    hedged_ids: set[str] = {h.upper() for h in (hedge_plan.hedged_ids or [])} if hedge_plan else set()
     coverage_pct: int = int(hedge_plan.coverage) if hedge_plan else 50
 
     # ── E6: load market data ──────────────────────────────────────────────────
@@ -771,7 +796,7 @@ def get_portfolio_analytics(
     )
 
     # ── Scenario levels ───────────────────────────────────────────────────────
-    scenario_levels = _build_scenarios(holdings, vol_map, spot_map, total_value)
+    scenario_levels = _build_scenarios(holdings, vol_map, spot_map, total_value, db)
 
     # ── Payoff + stress ───────────────────────────────────────────────────────
     hedged_alloc_eur = sum(

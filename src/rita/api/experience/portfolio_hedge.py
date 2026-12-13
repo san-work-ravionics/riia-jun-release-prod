@@ -278,7 +278,9 @@ def get_portfolio_hedge(
         eligible = inst_id in _FNO_ELIGIBLE
         if eligible:
             hedge_type = "put_spread" if alloc >= 20 else "protective_put"
-        elif h.instrument_id.endswith(".NS") or inst_id in {"NIFTY", "BANKNIFTY"}:
+        elif inst_id in {"NIFTY", "BANKNIFTY"}:
+            hedge_type = "protective_put"
+        elif h.instrument_id.endswith(".NS"):
             hedge_type = "nifty_proxy"
         elif inst_id in _US_INTL_TICKERS or (
             len(inst_id) <= 5 and inst_id.isalpha() and inst_id not in _FNO_ELIGIBLE
@@ -291,6 +293,12 @@ def get_portfolio_hedge(
         strike_pct, strike_label, cost_pct, protected_pct, call_sell_cost_pct = _coverage_params(
             coverage, vol, hedge_type, alloc, cost_t_months
         )
+        # Enrich strike_label with actual strike price when spot is available
+        inst_recs = sorted(by_inst.get(inst_id, []), key=lambda r: r.date)
+        ltp = float(inst_recs[-1].close) if inst_recs and inst_recs[-1].close else None
+        if ltp and ltp > 0 and not isinstance(strike_pct, str):
+            put_k = round(ltp * (1 + strike_pct / 100))  # strike_pct is negative for puts
+            strike_label = f"{strike_pct:+.1f}% OTM ≈ {put_k:,}"
 
         # Real hedge cost for India F&O names / indices: live Zerodha option quotes, else the
         # deployed snapshot CSV; the model estimate stays when neither is available.

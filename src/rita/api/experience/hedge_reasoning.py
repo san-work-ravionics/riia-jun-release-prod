@@ -593,7 +593,7 @@ def _build_step_hedge(
         put_strike_price = round(spot * (1 - strike_pct / 100), 2)
 
         call_sell_data = {
-            "strike_label": f"+{strike_pct:.1f}% OTM",
+            "strike_label": f"+{strike_pct:.1f}% OTM ≈ {call_strike_price:,.0f}",
             "strike_pct": strike_pct,
             "premium_pct": call_prem_pct,
             "premium_eur": call_prem_eur,
@@ -601,7 +601,7 @@ def _build_step_hedge(
             "breakeven": round(spot - call_prem_eur / n_shares, 2) if n_shares > 0 else spot,
         }
         put_buy_data = {
-            "strike_label": f"-{strike_pct:.1f}% OTM",
+            "strike_label": f"-{strike_pct:.1f}% OTM ≈ {put_strike_price:,.0f}",
             "strike_pct": -strike_pct,
             "premium_pct": put_prem_pct,
             "premium_eur": round(-put_prem_eur, 2),
