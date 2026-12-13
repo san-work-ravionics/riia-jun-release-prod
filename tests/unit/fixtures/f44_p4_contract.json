@@ -822,6 +822,8 @@
      "detail": null,
      "engine": "rita_ddqn_asta",
      "instrument_id": "NIFTY",
+     "last_buy_signal": null,
+     "last_sell_signal": null,
      "last_signal": {
       "confidence": 0.75,
       "date": "2026-10-23",
@@ -1035,6 +1037,8 @@
      "detail": null,
      "engine": "rita_ddqn_asta",
      "instrument_id": "NIFTY",
+     "last_buy_signal": null,
+     "last_sell_signal": null,
      "last_signal": {
       "confidence": 0.75,
       "date": "2026-10-23",

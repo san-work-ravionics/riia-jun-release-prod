@@ -409,6 +409,8 @@ export default {
   'rr.daily_history': 'Daily Progress History',
   'rr.history_sub': 'Unrealized P&L = open positions MTM · Realized P&L = closed positions that day · Progress % = SL→Target distance',
   'rr.rr_summary': 'Risk-Reward Summary',
+  'rr.bull_rr_summary': 'Bull R-R Summary',
+  'rr.bear_rr_summary': 'Bear R-R Summary',
   'rr.col_scenario': 'Scenario',
   'rr.col_stop_loss': 'Stop Loss',
   'rr.col_current': 'Current',

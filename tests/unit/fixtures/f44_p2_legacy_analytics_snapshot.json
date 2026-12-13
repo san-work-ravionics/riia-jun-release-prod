@@ -243,12 +243,24 @@
  "realized_pnl": 0.0,
  "scenario_levels": {
   "ASML": {
-   "sl": 658.57,
-   "target": 794.49
+   "bear": {
+    "sl": 794.49,
+    "target": 703.87
+   },
+   "bull": {
+    "sl": 658.57,
+    "target": 794.49
+   }
   },
   "NIFTY": {
-   "sl": 24316.29,
-   "target": 29335.1
+   "bear": {
+    "sl": 29335.1,
+    "target": 25989.22
+   },
+   "bull": {
+    "sl": 24316.29,
+    "target": 29335.1
+   }
   }
  },
  "stress": [

@@ -69,9 +69,14 @@ class NetGreeksSchema(BaseModel):
     vega: float
 
 
-class ScenarioLevelSchema(BaseModel):
+class ScenarioModeLevels(BaseModel):
     target: float
     sl: float
+
+
+class ScenarioLevelSchema(BaseModel):
+    bull: ScenarioModeLevels
+    bear: ScenarioModeLevels
 
 
 class PayoffCurveSchema(BaseModel):

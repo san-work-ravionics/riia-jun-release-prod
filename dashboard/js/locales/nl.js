@@ -394,6 +394,8 @@ export default {
   'rr.daily_history': 'Dagelijkse Voortgangsgeschiedenis',
   'rr.history_sub': 'Ongerealiseerde W&V = open posities MTM · Gerealiseerde W&V = gesloten posities die dag · Voortgang % = SL→Doel afstand',
   'rr.rr_summary': 'Risico-Beloning Samenvatting',
+  'rr.bull_rr_summary': 'Bull R-K Samenvatting',
+  'rr.bear_rr_summary': 'Bear R-K Samenvatting',
   'rr.col_scenario': 'Scenario',
   'rr.col_stop_loss': 'Stop Loss',
   'rr.col_current': 'Huidig',

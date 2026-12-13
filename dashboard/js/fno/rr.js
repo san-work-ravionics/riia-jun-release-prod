@@ -4,8 +4,6 @@ import { state } from './state.js';
 import { fmtPnl, pnlClass } from './utils.js';
 import { apiBase } from './api.js';
 
-let _activeScenUnd = null;
-
 // 5-dot proximity indicator: ●●●○○  filled count = round(pct/20)
 function _dots(pct, filledColor) {
   const n = Math.round(Math.max(0, Math.min(100, pct)) / 20);
@@ -302,27 +300,6 @@ function _hasScenLevels(und) {
       && state.marketData?.[und];
 }
 
-function _refreshScenRows() {
-  document.querySelectorAll('#scen-compact-tbl .scen-row').forEach(r => {
-    const on = r.dataset.und === _activeScenUnd;
-    r.classList.toggle('scen-row-active', on);
-    r.style.background = on ? 'var(--surface2)' : '';
-    const chevron = r.querySelector('.scen-row-chevron');
-    if (chevron) chevron.textContent = on ? '▾' : '▸';
-  });
-}
-
-function _refreshScenPanel() {
-  const sectionsEl = document.getElementById('scen-instrument-sections');
-  if (!sectionsEl) return;
-  if (!_activeScenUnd || !_hasScenLevels(_activeScenUnd)) { sectionsEl.innerHTML = ''; return; }
-  const und = _activeScenUnd;
-  sectionsEl.innerHTML = `<div id="scen-section-${und.toLowerCase()}"
-    style="padding-top:16px;border-top:2px solid var(--p01)">
-    ${renderBullBearKpis(und)}${renderView(und, 'bull')}${renderView(und, 'bear')}
-  </div>`;
-}
-
 export function renderScenarios() {
   const allInsts = Object.keys(state.scenarioLevels || {}).filter(und => _hasScenLevels(und));
   const activeInsts = state.currentUnd === 'ALL'
@@ -331,10 +308,11 @@ export function renderScenarios() {
 
   const deltaSubParts = allInsts.map(und => `${und} ${state.portDelta[und] ?? '—'}`).join(' · ');
 
-  // ── Summary table — always visible, 2 rows per instrument (bull + bear) ──
-  const summaryRows = activeInsts.flatMap(und =>
-    ['bull', 'bear'].map(mode => {
-      const isBull   = mode === 'bull';
+  function _modeTable(mode) {
+    const isBull   = mode === 'bull';
+    const color    = isBull ? 'var(--p01)' : 'var(--neg)';
+    const title    = isBull ? `▲ ${t('rr.bull_rr_summary')}` : `▼ ${t('rr.bear_rr_summary')}`;
+    const rows = activeInsts.map(und => {
       const { sl, target } = state.scenarioLevels[und][mode];
       const cur      = state.marketData[und].close;
       const sc       = computeScen(sl, target, cur, state.portDelta[und]);
@@ -343,13 +321,8 @@ export function renderScenarios() {
                      : dir === 'away'   ? '<span style="color:var(--p03)">↓</span>' : '—';
       const dotColor = dir === 'toward' ? 'var(--pos)' : dir === 'away' ? 'var(--p03)' : (isBull ? 'var(--p01)' : 'var(--neg)');
       const groupPnl = state.positions.filter(p => p.und === und && getBullBear(p) === mode).reduce((s, p) => s + p.pnl, 0);
-      const isActive = _activeScenUnd === und;
-      return `<tr class="scen-row${isActive ? ' scen-row-active' : ''}" data-und="${und}"
-        style="cursor:pointer${isActive ? ';background:var(--surface2)' : ''}">
-        <td>
-          <span style="font-family:var(--fm);font-size:10px;font-weight:600;padding:2px 7px;border-radius:3px;background:var(--surface2);color:var(--t2)">${und}</span>
-          <span style="font-family:var(--fm);font-size:10px;font-weight:600;padding:2px 7px;border-radius:3px;background:${isBull ? 'var(--p01-bg)' : 'var(--neg-bg)'};color:${isBull ? 'var(--p01)' : 'var(--neg)'}">${isBull ? 'Bull' : 'Bear'}</span>
-        </td>
+      return `<tr>
+        <td><span style="font-family:var(--fm);font-size:10px;font-weight:600;padding:2px 7px;border-radius:3px;background:var(--surface2);color:var(--t2)">${und}</span></td>
         <td class="val">${sl.toLocaleString('en-IN')}</td>
         <td class="val" style="font-weight:600">${cur.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
         <td class="val">${target.toLocaleString('en-IN')}</td>
@@ -358,21 +331,16 @@ export function renderScenarios() {
         <td class="${pnlClass(groupPnl)}">${fmtPnl(groupPnl)}</td>
         <td class="${sc.pnlTgt >= 0 ? 'pos' : 'neg'}">${fmtPnl(sc.pnlTgt)}</td>
         <td class="${sc.pnlSL >= 0 ? 'pos' : 'neg'}">${fmtPnl(sc.pnlSL)}</td>
-        <td class="scen-row-chevron" style="font-size:10px;color:var(--t3);font-family:var(--fm);text-align:center">${isActive ? '▾' : '▸'}</td>
       </tr>`;
-    })
-  ).join('');
-
-  const summaryCard = document.getElementById('scen-summary-card');
-  if (summaryCard) {
-    summaryCard.innerHTML = `
+    }).join('');
+    return `<div class="card" style="margin-bottom:16px;">
       <div class="card-hdr">
-        <span class="card-title">${t('rr.rr_summary')}</span>
-        <span class="card-sub">Δ: ${deltaSubParts || '—'} · ↑ toward target · click row for positions &amp; detail</span>
+        <span class="card-title" style="color:${color}">${title}</span>
+        <span class="card-sub">Δ: ${deltaSubParts || '—'} · ↑ toward target</span>
       </div>
       <div class="card-body" style="padding:0">
         <div class="tbl-wrap">
-          <table id="scen-compact-tbl">
+          <table>
             <thead><tr>
               <th>${t('rr.col_scenario')}</th>
               <th>${t('rr.col_stop_loss')}</th>
@@ -383,27 +351,21 @@ export function renderScenarios() {
               <th>${t('rr.col_current_pnl')}</th>
               <th>${t('rr.col_at_target')}</th>
               <th>${t('rr.col_at_stop')}</th>
-              <th></th>
             </tr></thead>
-            <tbody>${summaryRows || '<tr><td colspan="10" style="text-align:center;padding:16px;color:var(--t3);font-family:var(--fm);font-size:12px">No scenario levels configured</td></tr>'}</tbody>
+            <tbody>${rows || `<tr><td colspan="9" style="text-align:center;padding:16px;color:var(--t3);font-family:var(--fm);font-size:12px">No scenario levels configured</td></tr>`}</tbody>
           </table>
         </div>
-      </div>`;
-
-    summaryCard.querySelector('#scen-compact-tbl tbody')?.addEventListener('click', e => {
-      const row = e.target.closest('tr.scen-row');
-      if (!row) return;
-      const und = row.dataset.und;
-      _activeScenUnd = (_activeScenUnd === und) ? null : und;
-      _refreshScenRows();
-      _refreshScenPanel();
-      if (_activeScenUnd)
-        document.getElementById('scen-instrument-sections')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    });
+      </div>
+    </div>`;
   }
 
-  // Keep panel data fresh on every state update (prices may have changed)
-  _refreshScenPanel();
+  const summaryCard = document.getElementById('scen-summary-card');
+  if (summaryCard) {
+    summaryCard.innerHTML = _modeTable('bull') + _modeTable('bear');
+  }
+
+  const panelEl = document.getElementById('scen-instrument-sections');
+  if (panelEl) panelEl.innerHTML = '';
 
   document.getElementById('rr-history').innerHTML = renderRRHistory();
 }

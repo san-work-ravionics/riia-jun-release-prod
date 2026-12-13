@@ -287,6 +287,10 @@ class AstaTraceService:
         payload["signals"] = signals
         last = _signal_rows(fresh[fresh["asta_signal"].isin(["BUY", "SELL"])].tail(1))
         payload["last_signal"] = last[0] if last else None
+        buy_rows = _signal_rows(fresh[fresh["asta_signal"] == "BUY"].tail(1))
+        sell_rows = _signal_rows(fresh[fresh["asta_signal"] == "SELL"].tail(1))
+        payload["last_buy_signal"] = buy_rows[0] if buy_rows else None
+        payload["last_sell_signal"] = sell_rows[0] if sell_rows else None
 
         if verified:
             live = fresh[fresh.index >= pd.Timestamp(test_start)]

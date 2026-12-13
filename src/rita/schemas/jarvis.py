@@ -377,6 +377,8 @@ class AstaTraceOut(BaseModel):
     since: date | None = None
     return_since: float | None = None
     last_signal: AstaSignalOut | None = None
+    last_buy_signal: AstaSignalOut | None = None
+    last_sell_signal: AstaSignalOut | None = None
     model_note: str | None = None
     live_replay_note: str | None = None
     detail: AstaDetailOut | None = None

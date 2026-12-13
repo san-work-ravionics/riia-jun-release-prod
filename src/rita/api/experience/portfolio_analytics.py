@@ -51,6 +51,7 @@ from rita.schemas.portfolio_analytics import (
     PortfolioMetaSchema,
     PositionItemSchema,
     ScenarioLevelSchema,
+    ScenarioModeLevels,
     StressEventSchema,
 )
 from rita.schemas.user_portfolio import HoldingItem
@@ -199,10 +200,10 @@ MOCK_PORTFOLIO: dict = {
         "NIFTY": 0.52, "BANKNIFTY": 0.55, "ASML": 1.0, "NVIDIA": 1.0,
     },
     "scenario_levels": {
-        "NIFTY":     {"target": 26649.0, "sl": 15503.0},
-        "BANKNIFTY": {"target": 57632.0, "sl": 33344.0},
-        "ASML":      {"target": 1167.0,  "sl": 508.0},
-        "NVIDIA":    {"target": 191.3,   "sl": 47.6},
+        "NIFTY":     {"bull": {"target": 26649.0, "sl": 21800.0}, "bear": {"target": 21800.0, "sl": 26649.0}},
+        "BANKNIFTY": {"bull": {"target": 57632.0, "sl": 46000.0}, "bear": {"target": 46000.0, "sl": 57632.0}},
+        "ASML":      {"bull": {"target": 1167.0,  "sl": 850.0},   "bear": {"target": 850.0,   "sl": 1167.0}},
+        "NVIDIA":    {"bull": {"target": 191.3,   "sl": 110.0},   "bear": {"target": 110.0,   "sl": 191.3}},
     },
     "payoff": {
         "portfolio": {
@@ -446,19 +447,36 @@ def _compute_greeks_for_holding(
         )
 
 
-def _asta_sl_target(inst: str, db: Session) -> tuple[float | None, float | None]:
-    """Read latest ASTA signal SL and target from the model cache (cache-read only, never builds)."""
+def _asta_sl_target(
+    inst: str, db: Session
+) -> tuple[float | None, float | None, float | None, float | None]:
+    """Return (bull_sl, bull_tgt, bear_sl, bear_tgt) from last BUY / SELL signals.
+
+    Bull levels come from the last BUY signal; bear levels from the last SELL signal.
+    Either pair may be None when no matching signal exists.
+    """
     try:
         from rita.services.asta_trace_service import AstaTraceService
         out = AstaTraceService(db).trace(inst)
-        if out.status == "ok" and out.last_signal:
-            sl = out.last_signal.stop_loss
-            tgt = out.last_signal.target
-            if sl and tgt and sl > 0 and tgt > 0:
-                return float(sl), float(tgt)
+        if out.status != "ok":
+            return None, None, None, None
+
+        bull_sl = bull_tgt = bear_sl = bear_tgt = None
+
+        buy_sig = out.last_buy_signal
+        if buy_sig and buy_sig.stop_loss and buy_sig.target and buy_sig.stop_loss > 0 and buy_sig.target > 0:
+            bull_sl = float(buy_sig.stop_loss)
+            bull_tgt = float(buy_sig.target)
+
+        sell_sig = out.last_sell_signal
+        if sell_sig and sell_sig.stop_loss and sell_sig.target and sell_sig.stop_loss > 0 and sell_sig.target > 0:
+            bear_tgt = float(sell_sig.target)
+            bear_sl = float(sell_sig.stop_loss)
+
+        return bull_sl, bull_tgt, bear_sl, bear_tgt
     except Exception:
         pass
-    return None, None
+    return None, None, None, None
 
 
 def _build_scenarios(
@@ -468,10 +486,11 @@ def _build_scenarios(
     total_value_eur: float,
     db: Session | None = None,
 ) -> dict[str, ScenarioLevelSchema]:
-    """Compute scenario levels per instrument.
+    """Compute independent bull and bear scenario levels per instrument.
 
-    Primary: latest ASTA signal stop_loss / target from the model cache.
-    Fallback (no model): monthly σ-anchored levels (ann_vol / √12).
+    Bull levels: last BUY signal stop_loss / target.
+    Bear levels: last SELL signal target (downside) / stop_loss (upside SL).
+    Fallback (no signal): monthly σ-anchored levels (ann_vol / √12).
     Only instruments present in spot_map are included.
     """
     result: dict[str, ScenarioLevelSchema] = {}
@@ -481,18 +500,25 @@ def _build_scenarios(
         if spot is None or spot <= 0:
             continue
 
-        sl, tgt = None, None
+        bull_sl = bull_tgt = bear_sl = bear_tgt = None
         if db is not None:
-            sl, tgt = _asta_sl_target(inst, db)
+            bull_sl, bull_tgt, bear_sl, bear_tgt = _asta_sl_target(inst, db)
 
-        if sl is None or tgt is None:
-            # Fallback: monthly σ levels (annual ÷ √12) — avoids the old ±annual error
-            ann_vol = vol_map.get(inst, _FALLBACK_VOL_PCT) / 100.0
-            monthly_vol = ann_vol / (12 ** 0.5)
-            tgt = round(spot * (1.0 + monthly_vol), 2)
-            sl = round(spot * (1.0 - 2.0 * monthly_vol), 2)
+        ann_vol = vol_map.get(inst, _FALLBACK_VOL_PCT) / 100.0
+        monthly_vol = ann_vol / (12 ** 0.5)
 
-        result[inst] = ScenarioLevelSchema(target=tgt, sl=sl)
+        if bull_sl is None or bull_tgt is None:
+            bull_tgt = round(spot * (1.0 + monthly_vol), 2)
+            bull_sl = round(spot * (1.0 - 2.0 * monthly_vol), 2)
+
+        if bear_sl is None or bear_tgt is None:
+            bear_tgt = round(spot * (1.0 - monthly_vol), 2)
+            bear_sl = round(spot * (1.0 + monthly_vol), 2)
+
+        result[inst] = ScenarioLevelSchema(
+            bull=ScenarioModeLevels(sl=bull_sl, target=bull_tgt),
+            bear=ScenarioModeLevels(sl=bear_sl, target=bear_tgt),
+        )
     return result
 
 

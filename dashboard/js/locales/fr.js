@@ -394,6 +394,8 @@ export default {
   'rr.daily_history': 'Historique de Progression Journalière',
   'rr.history_sub': "P&P non réalisé = positions ouvertes MTM · P&P réalisé = positions clôturées ce jour · Progrès % = distance SL→Cible",
   'rr.rr_summary': 'Résumé Risque-Rendement',
+  'rr.bull_rr_summary': 'Résumé R-R Haussier',
+  'rr.bear_rr_summary': 'Résumé R-R Baissier',
   'rr.col_scenario': 'Scénario',
   'rr.col_stop_loss': 'Stop Loss',
   'rr.col_current': 'Actuel',

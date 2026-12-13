@@ -156,17 +156,23 @@ class TestScenarioLevelsSchema:
             "_normScenarioLevels in app-init.js will receive undefined"
         )
 
-    def test_scenario_level_schema_has_target_and_sl(self):
-        """ScenarioLevelSchema must have target and sl fields."""
+    def test_scenario_level_schema_has_bull_and_bear(self):
+        """ScenarioLevelSchema must have bull and bear sub-level fields."""
         level_fields = set(ScenarioLevelSchema.model_fields.keys())
-        assert "target" in level_fields, "ScenarioLevelSchema missing target field"
-        assert "sl" in level_fields, "ScenarioLevelSchema missing sl field"
+        assert "bull" in level_fields, "ScenarioLevelSchema missing bull field"
+        assert "bear" in level_fields, "ScenarioLevelSchema missing bear field"
 
     def test_scenario_level_schema_instantiation(self):
-        """ScenarioLevelSchema instantiates with target and sl."""
-        level = ScenarioLevelSchema(target=26649.0, sl=15503.0)
-        assert level.target == 26649.0
-        assert level.sl == 15503.0
+        """ScenarioLevelSchema instantiates with independent bull and bear levels."""
+        from rita.schemas.portfolio_analytics import ScenarioModeLevels
+        level = ScenarioLevelSchema(
+            bull=ScenarioModeLevels(target=26649.0, sl=15503.0),
+            bear=ScenarioModeLevels(target=20000.0, sl=28000.0),
+        )
+        assert level.bull.target == 26649.0
+        assert level.bull.sl == 15503.0
+        assert level.bear.target == 20000.0
+        assert level.bear.sl == 28000.0
 
     def test_scenario_levels_dict_type_in_response(self):
         """PortfolioAnalyticsResponse.scenario_levels annotation is dict[str, ...]."""
