@@ -13,7 +13,7 @@ const COLS = 18;
 const WHEN = { open: 'at open', intraday: 'intraday', close: 'at close' };
 
 let _entries = [];
-let _source = 'nse';
+let _source = 'all';  // No BANKNIFTY bhav data yet — all entries are BSM; default to All
 
 function _gapCell(e) {
   const arrow = e.gap_dir === 'up' ? '▲' : e.gap_dir === 'down' ? '▼' : '•';

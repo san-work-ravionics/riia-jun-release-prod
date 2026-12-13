@@ -12,7 +12,7 @@ export const BN_INTRADAY_PATH = '/api/experience/fno/banknifty-experiment-backte
 const COLS = 17;
 
 let _entries = [];
-let _source = 'nse';
+let _source = 'all';  // No BANKNIFTY bhav data yet — all entries are BSM; default to All
 
 function _row(e) {
   return `

@@ -377,5 +377,7 @@ jobs:
       - name: Warm backtest cache on EC2
         run: |
           ssh -o StrictHostKeyChecking=no ubuntu@${{ secrets.AWS_EC2_IP }} \
-            "curl -sf --max-time 120 'http://localhost:8000/api/experience/fno/experiment-backtest?target_pct=15.0&sl_pct=5.0' -o /dev/null && echo 'intraday cache warm ok' || echo 'intraday warm failed (non-fatal)' ; \
-             curl -sf --max-time 120 'http://localhost:8000/api/experience/fno/experiment-gap-backtest?target_pct=15.0&sl_pct=5.0' -o /dev/null && echo 'gap cache warm ok' || echo 'gap warm failed (non-fatal)'"
+            "curl -sf --max-time 300 'http://localhost:8000/api/experience/fno/experiment-backtest?target_pct=15.0&sl_pct=5.0' -o /dev/null && echo 'nifty intraday cache warm ok' || echo 'nifty intraday warm failed (non-fatal)' ; \
+             curl -sf --max-time 300 'http://localhost:8000/api/experience/fno/experiment-gap-backtest?target_pct=15.0&sl_pct=5.0' -o /dev/null && echo 'nifty gap cache warm ok' || echo 'nifty gap warm failed (non-fatal)' ; \
+             curl -sf --max-time 60 'http://localhost:8000/api/experience/fno/banknifty-experiment-backtest?target_pct=15.0&sl_pct=5.0' -o /dev/null && echo 'banknifty intraday cache warm ok' || echo 'banknifty intraday warm failed (non-fatal)' ; \
+             curl -sf --max-time 60 'http://localhost:8000/api/experience/fno/banknifty-experiment-gap-backtest?target_pct=15.0&sl_pct=5.0' -o /dev/null && echo 'banknifty gap cache warm ok' || echo 'banknifty gap warm failed (non-fatal)'"
