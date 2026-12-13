@@ -33,12 +33,9 @@ def _csv_path(settings: Settings) -> Path:
     return Path(settings.data.input_dir) / "NIFTY" / "nifty_experiment_daily.csv"
 
 
-def _cache_file(settings: Settings, name: str, target_pct: float, sl_pct: float) -> Path:
-    return Path(settings.data.input_dir).parent / "backtest-cache" / f"{name}-t{target_pct}-sl{sl_pct}.json"
-
-
-def _bhav_pickle(settings: Settings, underlying: str) -> Path:
-    return Path(settings.data.output_dir) / "cache" / f"bhav_nearest_expiry_{underlying}.pkl"
+def _cache_file(settings: Settings, name: str, target_pct: float, sl_pct: float, bhav_count: int = 0) -> Path:
+    # bhav_count in the filename auto-invalidates the cache when new bhav rows are imported.
+    return Path(settings.data.input_dir).parent / "backtest-cache" / f"{name}-t{target_pct}-sl{sl_pct}-b{bhav_count}.json"
 
 
 def _read_cache(path: Path, *sources: Path) -> dict | None:
@@ -76,19 +73,20 @@ def get_experiment_backtest(
 ) -> ExperimentBacktestPayload:
     csv_path = _csv_path(settings)
     extend_path = Path(settings.data.input_dir) / "NIFTY" / "nifty_daily.csv"
+    repo = NseOptionBhavRepository(db)
+    bhav_count = repo.count_by_underlying("NIFTY")
 
-    cache = _cache_file(settings, "intraday", target_pct, sl_pct)
-    cached = _read_cache(cache, csv_path, extend_path, _bhav_pickle(settings, "NIFTY"))
+    cache = _cache_file(settings, "intraday", target_pct, sl_pct, bhav_count)
+    cached = _read_cache(cache, csv_path, extend_path)
     if cached:
         return ExperimentBacktestPayload(summary=cached["summary"], entries=cached["entries"])
 
-    option_prices = NseOptionBhavRepository(db).get_option_prices()
     result = run_backtest(
         csv_path=csv_path,
         lot_size=settings.instruments.nifty.lot_size,
         target_pct=target_pct,
         sl_pct=sl_pct,
-        option_prices=option_prices,
+        option_prices=repo.as_lookup("NIFTY"),
         extend_csv_path=extend_path,
     )
     _write_cache(cache, result)
@@ -105,9 +103,11 @@ def get_experiment_gap_backtest(
     """Gaps experiment: strangle bought at 3 PM, held overnight until target / stop-loss / expiry."""
     csv_path = _csv_path(settings)
     extend_path = Path(settings.data.input_dir) / "NIFTY" / "nifty_daily.csv"
+    repo = NseOptionBhavRepository(db)
+    bhav_count = repo.count_by_underlying("NIFTY")
 
-    cache = _cache_file(settings, "gap", target_pct, sl_pct)
-    cached = _read_cache(cache, csv_path, extend_path, _bhav_pickle(settings, "NIFTY"))
+    cache = _cache_file(settings, "gap", target_pct, sl_pct, bhav_count)
+    cached = _read_cache(cache, csv_path, extend_path)
     if cached:
         return GapBacktestPayload(summary=cached["summary"], entries=cached["entries"])
 
@@ -116,7 +116,7 @@ def get_experiment_gap_backtest(
         lot_size=settings.instruments.nifty.lot_size,
         target_pct=target_pct,
         sl_pct=sl_pct,
-        option_prices=NseOptionBhavRepository(db).get_option_prices(),
+        option_prices=repo.as_lookup("NIFTY"),
         extend_csv_path=extend_path,
     )
     _write_cache(cache, result)
@@ -131,8 +131,11 @@ def get_banknifty_experiment_backtest(
     db: Session = Depends(get_db),
 ) -> ExperimentBacktestPayload:
     csv_path = Path(settings.data.input_dir) / "BANKNIFTY" / "banknifty_daily.csv"
-    cache = _cache_file(settings, "banknifty-intraday", target_pct, sl_pct)
-    cached = _read_cache(cache, csv_path, _bhav_pickle(settings, "BANKNIFTY"))
+    repo = NseOptionBhavRepository(db)
+    bhav_count = repo.count_by_underlying("BANKNIFTY")
+
+    cache = _cache_file(settings, "banknifty-intraday", target_pct, sl_pct, bhav_count)
+    cached = _read_cache(cache, csv_path)
     if cached:
         return ExperimentBacktestPayload(summary=cached["summary"], entries=cached["entries"])
     result = run_backtest(
@@ -140,7 +143,7 @@ def get_banknifty_experiment_backtest(
         lot_size=settings.instruments.banknifty.lot_size,
         target_pct=target_pct,
         sl_pct=sl_pct,
-        option_prices=NseOptionBhavRepository(db).get_option_prices("BANKNIFTY"),
+        option_prices=repo.as_lookup("BANKNIFTY"),
     )
     _write_cache(cache, result)
     return ExperimentBacktestPayload(summary=result["summary"], entries=result["entries"])
@@ -155,8 +158,11 @@ def get_banknifty_experiment_gap_backtest(
 ) -> GapBacktestPayload:
     """BankNifty Gaps experiment: strangle bought at 3 PM, held overnight until target / stop-loss / expiry."""
     csv_path = Path(settings.data.input_dir) / "BANKNIFTY" / "banknifty_daily.csv"
-    cache = _cache_file(settings, "banknifty-gap", target_pct, sl_pct)
-    cached = _read_cache(cache, csv_path, _bhav_pickle(settings, "BANKNIFTY"))
+    repo = NseOptionBhavRepository(db)
+    bhav_count = repo.count_by_underlying("BANKNIFTY")
+
+    cache = _cache_file(settings, "banknifty-gap", target_pct, sl_pct, bhav_count)
+    cached = _read_cache(cache, csv_path)
     if cached:
         return GapBacktestPayload(summary=cached["summary"], entries=cached["entries"])
     result = run_gap_backtest(
@@ -164,7 +170,7 @@ def get_banknifty_experiment_gap_backtest(
         lot_size=settings.instruments.banknifty.lot_size,
         target_pct=target_pct,
         sl_pct=sl_pct,
-        option_prices=NseOptionBhavRepository(db).get_option_prices("BANKNIFTY"),
+        option_prices=repo.as_lookup("BANKNIFTY"),
     )
     _write_cache(cache, result)
     return GapBacktestPayload(summary=result["summary"], entries=result["entries"])

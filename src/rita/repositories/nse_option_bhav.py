@@ -310,6 +310,15 @@ class NseOptionBhavRepository:
         mn, mx = row
         return (str(mn) if mn else None, str(mx) if mx else None)
 
+    def as_lookup(self, underlying: str = "NIFTY") -> "DbBhavLookup":
+        """Return a lazy per-row lookup using the composite index.
+
+        Avoids the full-table scan of get_option_prices(). Each unique
+        (date, strike, option_type) key is queried once and cached in-memory
+        for the lifetime of this lookup object (one request).
+        """
+        return DbBhavLookup(self._db, underlying)
+
     def bulk_insert(self, records: list[dict], batch_size: int = 5000) -> int:
         """Insert records in batches. Returns total inserted."""
         underlyings: set[str] = set()
@@ -329,3 +338,43 @@ class NseOptionBhavRepository:
         self._db.commit()
         invalidate_cache()
         return count
+
+
+class DbBhavLookup:
+    """Lazy per-row bhav lookup using the composite index (underlying, date, strike, option_type).
+
+    Replaces the full 700k-row in-memory dict for the backtest hot path. Each unique
+    key is queried once per request and memoised inside this object. Duck-typed to
+    match the dict interface used by run_backtest / run_gap_backtest (.get(key)).
+    """
+
+    def __init__(self, db: Session, underlying: str = "NIFTY") -> None:
+        self._db = db
+        self._underlying = underlying
+        self._memo: dict[tuple, dict | None] = {}
+
+    def get(self, key: tuple, default: dict | None = None) -> dict | None:
+        if key not in self._memo:
+            date_str, strike, option_type = key
+            m = NseOptionBhavModel
+            rows = (
+                self._db.query(m)
+                .filter(
+                    m.underlying == self._underlying,
+                    m.date == date_str,
+                    m.strike == strike,
+                    m.option_type == option_type,
+                )
+                .order_by(m.expiry.asc())
+                .all()
+            )
+            # Nearest expiry >= trade date (same logic as the full-dict build).
+            future = [r for r in rows if str(r.expiry) >= date_str]
+            src = future[0] if future else (rows[-1] if rows else None)
+            self._memo[key] = (
+                {"open": src.open, "high": src.high, "low": src.low, "close": src.close,
+                 "expiry": str(src.expiry), "oi": src.oi}
+                if src else None
+            )
+        result = self._memo[key]
+        return result if result is not None else default
