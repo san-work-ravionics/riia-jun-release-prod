@@ -171,8 +171,9 @@ function urgencyScore(holding, alert) {
 
 function renderRow(holding, alert, tradeInfo, idx) {
   const { symbol, qty, avg_cost, ltp, invested, pnl, net_chg_pct, day_chg_pct } = holding;
-  const sl     = alert?.sl     ?? null;
-  const target = alert?.target ?? null;
+  // ASTA model SL/target take priority over static alerts.json entries
+  const sl     = holding.asta_sl     ?? alert?.sl     ?? null;
+  const target = holding.asta_target ?? alert?.target ?? null;
   const name   = alert?.name   ?? symbol;
 
   const status     = computeStatus(ltp, sl, target, day_chg_pct);
@@ -204,8 +205,8 @@ function renderRow(holding, alert, tradeInfo, idx) {
 
 function renderDetailRow(holding, alert, tradeInfo, idx) {
   const { qty, avg_cost, ltp, invested, day_chg_pct } = holding;
-  const sl     = alert?.sl     ?? null;
-  const target = alert?.target ?? null;
+  const sl     = holding.asta_sl     ?? alert?.sl     ?? null;
+  const target = holding.asta_target ?? alert?.target ?? null;
   const name   = alert?.name   ?? holding.name ?? holding.symbol;
 
   const status = computeStatus(ltp, sl, target, day_chg_pct);
@@ -266,10 +267,10 @@ export async function init() {
       ? `live from Zerodha · ${holdings.length - nMf} stocks + ${nMf} mutual funds${portfolioData.note ? ' · ' + portfolioData.note : ''}`
       : `<span style="color:var(--warn)">${portfolioData.note || 'saved portfolio file'}</span>`);
 
-    // ── Status counts
+    // ── Status counts (ASTA model SL/target take priority over static alerts.json)
     const statuses = holdings.map(h => {
       const a = alerts.find(x => x.symbol === h.symbol);
-      return computeStatus(h.ltp, a?.sl ?? null, a?.target ?? null, h.day_chg_pct);
+      return computeStatus(h.ltp, h.asta_sl ?? a?.sl ?? null, h.asta_target ?? a?.target ?? null, h.day_chg_pct);
     });
     const urgentCnt = statuses.filter(s => ['urgent','sl-breach'].includes(s.code)).length;
     const watchCnt  = statuses.filter(s => ['near-sl','watch','in-range-lower'].includes(s.code)).length;
@@ -291,8 +292,8 @@ export async function init() {
 
     // ── Sort by urgency
     const sorted = [...holdings].sort((a, b) => {
-      const aa = alerts.find(x => x.symbol === a.symbol);
-      const ba = alerts.find(x => x.symbol === b.symbol);
+      const aa = { sl: a.asta_sl ?? alerts.find(x => x.symbol === a.symbol)?.sl ?? null, target: a.asta_target ?? alerts.find(x => x.symbol === a.symbol)?.target ?? null };
+      const ba = { sl: b.asta_sl ?? alerts.find(x => x.symbol === b.symbol)?.sl ?? null, target: b.asta_target ?? alerts.find(x => x.symbol === b.symbol)?.target ?? null };
       return urgencyScore(a, aa) - urgencyScore(b, ba);
     });
 

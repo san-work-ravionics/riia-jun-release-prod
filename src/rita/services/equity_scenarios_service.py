@@ -109,6 +109,32 @@ def _file_rows(db: Session) -> tuple[list[dict[str, Any]], Optional[str]]:
     return rows, latest
 
 
+def _enrich_asta_levels(rows: list[dict[str, Any]], db: Session) -> None:
+    """Attach asta_sl / asta_target from the latest ASTA signal to each holding in-place.
+
+    Cache-read only — never builds the model. Symbols without an ASTA model get null.
+    """
+    try:
+        from rita.services.asta_trace_service import AstaTraceService
+        svc = AstaTraceService(db)
+        for row in rows:
+            sym = row.get("symbol", "")
+            try:
+                out = svc.trace(sym)
+                if out.status == "ok" and out.last_signal:
+                    row["asta_sl"]     = out.last_signal.stop_loss
+                    row["asta_target"] = out.last_signal.target
+                else:
+                    row["asta_sl"] = row["asta_target"] = None
+            except Exception:
+                row["asta_sl"] = row["asta_target"] = None
+    except Exception as exc:
+        log.warning("equity_scenarios.asta_enrich_failed", error=type(exc).__name__)
+        for row in rows:
+            row.setdefault("asta_sl", None)
+            row.setdefault("asta_target", None)
+
+
 def open_holdings(db: Session, client: Any) -> dict[str, Any]:
     eq = mf = None
     try:
@@ -123,9 +149,11 @@ def open_holdings(db: Session, client: Any) -> dict[str, Any]:
             rows += kite_mf_rows(mf.data)
         else:
             note = "Mutual funds unavailable from Zerodha" + (f" ({mf.message})" if mf is not None and mf.message else "") + "."
+        _enrich_asta_levels(rows, db)
         return {"source": "zerodha", "last_updated": date.today().isoformat(), "note": note, "holdings": rows}
     rows, latest = _file_rows(db)
     reason = (eq.message or eq.reason) if eq is not None else "gateway unreachable"
+    _enrich_asta_levels(rows, db)
     return {"source": "file", "last_updated": latest or date.today().isoformat(),
             "note": f"Zerodha not available ({reason}) — showing the saved portfolio file, without mutual funds.",
             "holdings": rows}

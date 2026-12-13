@@ -53,7 +53,9 @@ def test_open_holdings_live_without_funds_says_so():
 def test_open_holdings_falls_back_to_the_file(monkeypatch):
     monkeypatch.setattr(svc, "_file_rows", lambda db: ([{"symbol": "X"}], "2026-12-04"))
     r = svc.open_holdings(None, NS(holdings=lambda: BAD, mf_holdings=lambda: BAD))
-    assert r["source"] == "file" and r["holdings"] == [{"symbol": "X"}] and "Not logged in" in r["note"]
+    h = r["holdings"][0]
+    assert r["source"] == "file" and h["symbol"] == "X" and "Not logged in" in r["note"]
+    assert "asta_sl" in h and "asta_target" in h
 
 
 def test_closed_today_keeps_flat_equity_rows_only():
