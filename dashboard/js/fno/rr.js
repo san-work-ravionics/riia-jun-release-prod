@@ -4,6 +4,8 @@ import { state } from './state.js';
 import { fmtPnl, pnlClass } from './utils.js';
 import { apiBase } from './api.js';
 
+let _activeScenUnd = null;
+
 // Bull = FUT Long, CE Long, PE Short  |  Bear = FUT Short, CE Short, PE Long
 export function getBullBear(p) {
   if (p.type === 'FUT') return p.side === 'Long' ? 'bull' : 'bear';
@@ -272,86 +274,93 @@ function _hasScenLevels(und) {
       && state.marketData?.[und];
 }
 
+function _renderScenPanel(und) {
+  const sectionsEl = document.getElementById('scen-instrument-sections');
+  if (!sectionsEl) return;
+  if (!und || !_hasScenLevels(und)) { sectionsEl.innerHTML = ''; return; }
+  const kpis  = renderBullBearKpis(und);
+  const views = renderView(und, 'bull') + renderView(und, 'bear');
+  sectionsEl.innerHTML = `<div id="scen-section-${und.toLowerCase()}"
+    style="margin-top:0;padding-top:16px;border-top:2px solid var(--p01)">
+    ${kpis}${views}
+  </div>`;
+}
+
 export function renderScenarios() {
-  // Instruments come from scenarioLevels keys (portfolio-driven, not hardcoded)
   const allInsts = Object.keys(state.scenarioLevels || {}).filter(und => _hasScenLevels(und));
   const activeInsts = state.currentUnd === 'ALL'
     ? allInsts
     : allInsts.filter(und => und === state.currentUnd);
 
-  // Render dynamic instrument sections
-  const sectionsEl = document.getElementById('scen-instrument-sections');
-  if (sectionsEl) {
-    sectionsEl.innerHTML = activeInsts.map(und => {
-      const kpis  = _hasScenLevels(und) ? renderBullBearKpis(und) : '';
-      const views = _hasScenLevels(und)
-        ? renderView(und, 'bull') + renderView(und, 'bear')
-        : `<div style="padding:20px;font-family:var(--fm);font-size:12px;color:var(--t3);">No scenario levels available for ${und}.</div>`;
-      const tagCls = und.toLowerCase() === 'banknifty' ? 'banknifty' : und.toLowerCase() === 'nifty' ? 'nifty' : '';
-      return `<div id="scen-section-${und.toLowerCase()}">
-        <div class="und-section-hdr">
-          <span class="und-section-tag ${tagCls}" style="font-family:var(--fm);font-size:11px;font-weight:600;padding:2px 10px;border-radius:3px">${und}</span>
-          <div class="line"></div>
-        </div>
-        ${kpis}
-        ${views}
-      </div>`;
-    }).join('');
-    if (activeInsts.length === 0) {
-      sectionsEl.innerHTML = '<div style="padding:20px;font-family:var(--fm);font-size:12px;color:var(--t3);">No scenario levels configured for portfolio instruments.</div>';
-    }
-  }
-
-  // Summary card — all portfolio instruments
-  const summaryDefs = allInsts
-    .flatMap(und => ['bull', 'bear'].map(mode => ({
-      und, mode: mode.charAt(0).toUpperCase() + mode.slice(1),
-      sl:     state.scenarioLevels[und][mode].sl,
-      target: state.scenarioLevels[und][mode].target,
-      cur:    state.marketData[und].close,
-      delta:  state.portDelta[und]
-    }))).filter(r => state.currentUnd === 'ALL' || r.und === state.currentUnd);
-
   const deltaSubParts = allInsts.map(und => `${und} ${state.portDelta[und] ?? '—'}`).join(' · ');
 
-  const summaryRows = summaryDefs.map(r => {
-    const sc      = computeScen(r.sl, r.target, r.cur, r.delta);
-    const dir     = getProgressDir(r.und, r.mode.toLowerCase());
-    const isBull  = r.mode === 'Bull';
-    const dirIcon = dir === 'toward' ? '<span style="color:var(--pos)">↑</span>' : dir === 'away' ? '<span style="color:var(--p03)">↓</span>' : '—';
-    const groupPnl = state.positions.filter(p => p.und === r.und && getBullBear(p) === r.mode.toLowerCase()).reduce((s, p) => s + p.pnl, 0);
-    return `<tr>
-      <td>
-        <span style="font-family:var(--fm);font-size:10px;font-weight:600;padding:2px 7px;border-radius:3px;background:var(--surface2);color:var(--t2);">${r.und}</span>
-        <span style="font-family:var(--fm);font-size:10px;font-weight:600;padding:2px 7px;border-radius:3px;background:${isBull ? 'var(--p01-bg)' : 'var(--neg-bg)'};color:${isBull ? 'var(--p01)' : 'var(--neg)'};">${r.mode}</span>
-      </td>
-      <td class="val">${r.sl.toLocaleString('en-IN')}</td>
-      <td class="val" style="font-weight:600">${r.cur.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
-      <td class="val">${r.target.toLocaleString('en-IN')}</td>
-      <td class="val">${dirIcon} ${sc.pct.toFixed(1)}%</td>
-      <td class="val" style="color:${sc.rr >= 1 ? 'var(--pos)' : 'var(--neg)'};font-weight:600">1 : ${sc.rr.toFixed(2)}</td>
-      <td class="${pnlClass(groupPnl)}">${fmtPnl(groupPnl)}</td>
-      <td class="${sc.pnlTgt >= 0 ? 'pos' : 'neg'}">${fmtPnl(sc.pnlTgt)}</td>
-      <td class="${sc.pnlSL >= 0 ? 'pos' : 'neg'}">${fmtPnl(sc.pnlSL)}</td>
+  // ── Compact one-row-per-instrument table ─────────────────────────────────
+  const tableRows = activeInsts.map(und => {
+    const bullSc   = computeScen(state.scenarioLevels[und].bull.sl, state.scenarioLevels[und].bull.target, state.marketData[und].close, state.portDelta[und]);
+    const bearSc   = computeScen(state.scenarioLevels[und].bear.sl, state.scenarioLevels[und].bear.target, state.marketData[und].close, state.portDelta[und]);
+    const bullPnl  = state.positions.filter(p => p.und === und && getBullBear(p) === 'bull').reduce((s, p) => s + p.pnl, 0);
+    const bearPnl  = state.positions.filter(p => p.und === und && getBullBear(p) === 'bear').reduce((s, p) => s + p.pnl, 0);
+    const totalPnl = bullPnl + bearPnl;
+    const bullDir  = getProgressDir(und, 'bull');
+    const bearDir  = getProgressDir(und, 'bear');
+    const dirIcon  = d => d === 'toward' ? '<span style="color:var(--pos)">↑</span>' : d === 'away' ? '<span style="color:var(--p03)">↓</span>' : '—';
+    const isActive = _activeScenUnd === und;
+    const rowStyle = isActive ? 'cursor:pointer;background:var(--surface2);font-weight:600' : 'cursor:pointer';
+    return `<tr class="scen-row${isActive ? ' scen-row-active' : ''}" data-und="${und}" style="${rowStyle}">
+      <td style="font-family:var(--fm);font-weight:600;font-size:12px">${und}</td>
+      <td class="val">${state.marketData[und].close.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+      <td class="${pnlClass(bullPnl)}">▲ ${fmtPnl(bullPnl)}</td>
+      <td class="val">${dirIcon(bullDir)} ${bullSc.pct.toFixed(1)}%</td>
+      <td class="${pnlClass(bearPnl)}">▼ ${fmtPnl(bearPnl)}</td>
+      <td class="val">${dirIcon(bearDir)} ${bearSc.pct.toFixed(1)}%</td>
+      <td class="val" style="color:${bullSc.rr >= 1 ? 'var(--pos)' : 'var(--neg)'}">1:${bullSc.rr.toFixed(1)}</td>
+      <td class="val" style="color:${bearSc.rr >= 1 ? 'var(--pos)' : 'var(--neg)'}">1:${bearSc.rr.toFixed(1)}</td>
+      <td class="${pnlClass(totalPnl)}" style="font-weight:600">${fmtPnl(totalPnl)}</td>
+      <td style="font-size:10px;color:var(--t3);font-family:var(--fm);text-align:center">${isActive ? '▾' : '▸'}</td>
     </tr>`;
   }).join('');
 
-  document.getElementById('scen-summary-card').innerHTML = `
-    <div class="card-hdr">
-      <span class="card-title">${t('rr.rr_summary')}</span>
-      <span class="card-sub">Net Δ: ${deltaSubParts || '—'} · ↑ = moving toward target</span>
-    </div>
-    <div class="card-body" style="padding:0">
-      <div class="tbl-wrap">
-        <table>
-          <thead><tr>
-            <th>${t('rr.col_scenario')}</th><th>${t('rr.col_stop_loss')}</th><th>${t('rr.col_current')}</th><th>${t('rr.col_target')}</th>
-            <th>${t('rr.col_progress')}</th><th>${t('rr.col_rr')}</th><th>${t('rr.col_current_pnl')}</th><th>${t('rr.col_at_target')}</th><th>${t('rr.col_at_stop')}</th>
-          </tr></thead>
-          <tbody>${summaryRows || '<tr><td colspan="9" style="text-align:center;padding:16px;color:var(--t3);font-family:var(--fm);font-size:12px">No scenario levels configured</td></tr>'}</tbody>
-        </table>
+  const summaryCard = document.getElementById('scen-summary-card');
+  if (summaryCard) {
+    summaryCard.innerHTML = `
+      <div class="card-hdr">
+        <span class="card-title">${t('rr.rr_summary')}</span>
+        <span class="card-sub">Δ: ${deltaSubParts || '—'} · click row for detail</span>
       </div>
-    </div>`;
+      <div class="card-body" style="padding:0">
+        <div class="tbl-wrap">
+          <table id="scen-compact-tbl">
+            <thead><tr>
+              <th>Instrument</th><th>Spot</th>
+              <th>▲ Bull P&amp;L</th><th>Bull %</th>
+              <th>▼ Bear P&amp;L</th><th>Bear %</th>
+              <th>R:R Bull</th><th>R:R Bear</th>
+              <th>Total P&amp;L</th><th></th>
+            </tr></thead>
+            <tbody>${tableRows || '<tr><td colspan="10" style="text-align:center;padding:16px;color:var(--t3);font-family:var(--fm);font-size:12px">No scenario levels configured</td></tr>'}</tbody>
+          </table>
+        </div>
+      </div>`;
+
+    summaryCard.querySelector('#scen-compact-tbl tbody')?.addEventListener('click', e => {
+      const row = e.target.closest('tr.scen-row');
+      if (!row) return;
+      const und = row.dataset.und;
+      if (_activeScenUnd === und) {
+        _activeScenUnd = null;
+        document.getElementById('scen-instrument-sections').innerHTML = '';
+      } else {
+        _activeScenUnd = und;
+        _renderScenPanel(und);
+        document.getElementById('scen-instrument-sections')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      // Re-render just the table rows to update active indicator
+      renderScenarios();
+    });
+  }
+
+  // Keep panel fresh on state updates when already expanded
+  if (_activeScenUnd) _renderScenPanel(_activeScenUnd);
 
   document.getElementById('rr-history').innerHTML = renderRRHistory();
 }

@@ -170,10 +170,11 @@ function urgencyScore(holding, alert) {
 // ── Table row renderer ────────────────────────────────────────────────────────
 
 function renderRow(holding, alert, tradeInfo, idx) {
-  const { symbol, avg_cost, ltp, pnl, net_chg_pct, day_chg_pct } = holding;
+  const { symbol, qty, avg_cost, ltp, invested, pnl, net_chg_pct, day_chg_pct } = holding;
   // ASTA model SL/target take priority over static alerts.json entries
   const sl     = holding.asta_sl     ?? alert?.sl     ?? null;
   const target = holding.asta_target ?? alert?.target ?? null;
+  const name   = alert?.name   ?? symbol;
 
   const status     = computeStatus(ltp, sl, target, day_chg_pct);
   const rowCls     = status.cls === 'err'  ? 'row-danger'
@@ -194,8 +195,10 @@ function renderRow(holding, alert, tradeInfo, idx) {
       <span class="sc-sym">${isMf ? holding.name : symbol}${isMf ? '<span class="trailing-pill">MF</span>' : ''}${isTrailing ? '<span class="trailing-pill">T</span>' : ''}</span>
       <span class="badge badge-${status.cls} sc-inline-badge">${status.label}</span>
     </td>
+    <td class="sc-val">${INR(avg_cost)}</td>
     <td><span class="sc-val">${INR(ltp)}</span> <span class="sc-day ${dayDir}">${dayTxt}</span></td>
     <td><span class="sc-pnl ${pnlCls}">${INR(pnl)}</span> <span class="sc-day ${pnlCls}">(${KPCT(net_chg_pct)})</span></td>
+    <td class="sc-val">${INR(invested)}</td>
     <td class="sc-pos-cell"><div class="pos-dots">${buildDotHtml(filled)}</div></td>
   </tr>`;
 }
@@ -204,38 +207,28 @@ function renderDetailRow(holding, alert, tradeInfo, idx) {
   const { qty, avg_cost, ltp, invested, day_chg_pct } = holding;
   const sl     = holding.asta_sl     ?? alert?.sl     ?? null;
   const target = holding.asta_target ?? alert?.target ?? null;
-  const name   = alert?.name ?? holding.name ?? holding.symbol;
-  const isMf   = holding.kind === 'mf';
+  const name   = alert?.name   ?? holding.name ?? holding.symbol;
 
   const status = computeStatus(ltp, sl, target, day_chg_pct);
   const rec    = buildRecommendation(status, ltp, sl, target, day_chg_pct, avg_cost);
   const { nEntries, firstDate, strategy } = tradeInfo;
   const daysIn = firstDate ? daysAgo(firstDate) : '—';
-  const filled = calcFilled(sl, target, ltp, avg_cost);
 
   return `
   <tr class="sc-detail-row" id="detail-${idx}">
-    <td colspan="4">
+    <td colspan="6">
       <div class="sc-detail-panel">
-        <div class="sc-detail-grid">
-          <div class="sc-detail-left">
-            <div class="sc-detail-name">${name}</div>
-            <div class="sc-detail-kpis">
-              <div class="sc-dkpi"><span class="sc-dkpi-l">Avg Cost</span><span class="sc-dkpi-v">${INR(avg_cost)}</span></div>
-              <div class="sc-dkpi"><span class="sc-dkpi-l">Invested</span><span class="sc-dkpi-v">${INR(invested)}</span></div>
-              <div class="sc-dkpi"><span class="sc-dkpi-l">Qty</span><span class="sc-dkpi-v">${qty} ${isMf ? 'units' : 'sh'}</span></div>
-              <div class="sc-dkpi"><span class="sc-dkpi-l">Entries</span><span class="sc-dkpi-v">${nEntries} · ${strategy}</span></div>
-              ${firstDate ? `<div class="sc-dkpi"><span class="sc-dkpi-l">First buy</span><span class="sc-dkpi-v">${firstDate} <span style="color:var(--t4)">(${daysIn})</span></span></div>` : ''}
-            </div>
-          </div>
-          <div class="sc-detail-right">
-            <div class="pos-dots-wrap">
-              <div class="pos-dots">${buildDotHtml(filled)}</div>
-              <div class="pos-dots-stat">${dotStatLine(sl, target, ltp, avg_cost)}</div>
-            </div>
-            <div class="rec rec-${rec.cls}">${rec.text}</div>
-          </div>
+        <div class="sc-detail-top">
+          <span class="sc-detail-name">${name}</span>
+          <span class="pos-dots-stat">${qty} ${holding.kind === 'mf' ? 'units' : 'shares'} · ${daysIn} · ${strategy}</span>
         </div>
+        <div class="pos-dots-stat" style="margin-bottom:8px">${dotStatLine(sl, target, ltp, avg_cost)}</div>
+        <div class="sc-detail-meta">
+          <span class="trade-chip">${nEntries} ${nEntries === 1 ? 'entry' : 'entries'}</span>
+          ${firstDate ? `<span class="trade-chip">First buy <strong>${firstDate}</strong></span>` : ''}
+          <span class="trade-chip">Invested <strong>${INR(invested)}</strong></span>
+        </div>
+        <div class="rec rec-${rec.cls}">${rec.text}</div>
       </div>
     </td>
   </tr>`;
@@ -343,7 +336,7 @@ export async function init() {
   } catch (err) {
     console.error('[equity-scenarios]', err);
     document.getElementById('scenarios-grid').innerHTML =
-      `<tr><td colspan="4" class="load-err">Failed to load data: ${err.message}</td></tr>`;
+      `<tr><td colspan="6" class="load-err">Failed to load data: ${err.message}</td></tr>`;
   }
 }
 
