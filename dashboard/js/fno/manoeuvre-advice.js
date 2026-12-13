@@ -104,10 +104,10 @@ function _outcomeText(g) {
 
 function _hedgeCoverageText(params) {
   if (!params?.und) return 'Select a tile to see hedge coverage.';
-  const { und } = params;
+  const { und, month } = params;
 
-  const greeks = (state.greeksData || []).filter(g => g.und === und);
-  if (!greeks.length) return 'No live position data — open Manoeuvre first.';
+  const greeks = (state.greeksData || []).filter(g => g.und === und && g.exp === month);
+  if (!greeks.length) return `No ${und} ${month} positions — hedge coverage N/A.`;
 
   const spot = (state.marketData[und] || {}).close;
   if (!spot) return 'No spot price available for coverage calculation.';
