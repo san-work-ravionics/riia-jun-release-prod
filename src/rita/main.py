@@ -157,6 +157,26 @@ async def lifespan(app: FastAPI):
     except Exception as _exc:
         log.warning("db.migration_failed", error=str(_exc))
 
+    # ── Reset stuck backtest/training runs (daemon threads die on restart) ───
+    try:
+        from rita.database import SessionLocal as _SL
+        _rdb = _SL()
+        try:
+            _rdb.execute(text(
+                "UPDATE backtest_runs SET status='failed', ended_at=CURRENT_TIMESTAMP "
+                "WHERE status IN ('running', 'pending')"
+            ))
+            _rdb.execute(text(
+                "UPDATE training_runs SET status='failed', ended_at=CURRENT_TIMESTAMP "
+                "WHERE status IN ('running', 'pending')"
+            ))
+            _rdb.commit()
+            log.info("startup.reset_stuck_runs")
+        finally:
+            _rdb.close()
+    except Exception as _exc:
+        log.warning("startup.reset_stuck_runs_failed", error=str(_exc))
+
     # ── Seed instruments table (one-time, skipped if rows already exist) ─────
     try:
         import datetime as _dt

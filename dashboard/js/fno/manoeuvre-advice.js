@@ -1,6 +1,8 @@
 import { api } from './api.js';
 import { fmtPnl } from './utils.js';
 import { manGetAdviceParams } from './manoeuvre.js';
+import { state } from './state.js';
+import { portfolioTotal } from '../shared/portfolio-currency.js';
 
 let _adviceSeq = 0;
 
@@ -100,6 +102,52 @@ function _outcomeText(g) {
   return text;
 }
 
+function _hedgeCoverageText(params) {
+  if (!params?.und) return 'Select a tile to see hedge coverage.';
+  const { und } = params;
+
+  const greeks = (state.greeksData || []).filter(g => g.und === und);
+  if (!greeks.length) return 'No live position data — open Manoeuvre first.';
+
+  const spot = (state.marketData[und] || {}).close;
+  if (!spot) return 'No spot price available for coverage calculation.';
+
+  const refPos = (state.positions || []).find(p => p.und === und);
+  const annVol = refPos?.ann_vol_pct ? parseFloat(refPos.ann_vol_pct) / 100 : 0.20;
+  const sigma1 = annVol / Math.sqrt(12);
+
+  let pnlUp = 0, pnlDown = 0;
+  greeks.forEach(g => {
+    pnlUp   += g.delta * spot *  sigma1;
+    pnlDown += g.delta * spot * -sigma1;
+  });
+
+  const sigma1Pct  = (sigma1 * 100).toFixed(1);
+  const spotDown   = Math.round(spot * (1 - sigma1)).toLocaleString('en-IN');
+  const spotUp     = Math.round(spot * (1 + sigma1)).toLocaleString('en-IN');
+  const fmtV = v  => (v >= 0 ? '+' : '') + Math.round(v).toLocaleString('en-IN');
+
+  let assessment = '';
+  const portValue = portfolioTotal(state.portfolioMeta);
+  if (portValue) {
+    const equity1s = portValue * sigma1;
+    const ratio    = Math.abs(pnlDown) / equity1s;
+    if (ratio > 1.25) {
+      assessment = `⚠ Over-hedged — position responds at ${(ratio * 100).toFixed(0)}% of equity 1σ loss. `
+        + `Premium paid is likely exceeding protection value; consider reducing size.`;
+    } else if (ratio < 0.65) {
+      assessment = `~ Under-hedged — position responds at ${(ratio * 100).toFixed(0)}% of equity 1σ loss. `
+        + `The portfolio is exposed beyond the hedge.`;
+    } else {
+      assessment = `✓ Well-sized — hedge responds at ${(ratio * 100).toFixed(0)}% of equity 1σ loss. Coverage matches the target move.`;
+    }
+  }
+
+  return `1σ monthly for ${und}: ±${sigma1Pct}% (${spotDown} ↔ ${spotUp}). `
+    + `Hedge P&L at −1σ: ${fmtV(pnlDown)} | +1σ: ${fmtV(pnlUp)}. `
+    + (assessment || 'Set portfolio to compare ratio.');
+}
+
 function _renderPanel(data) {
   const params = manGetAdviceParams();
   const displayMonth = params ? `${params.month}-${params.ym.slice(2, 4)}` : null;
@@ -108,6 +156,7 @@ function _renderPanel(data) {
     : 'Behaviour Analysis';
 
   const patterns = [
+    { id: 'man-adv-hedge', label: 'Hedge coverage', text: _hedgeCoverageText(params) },
     { id: 'man-adv-rolling', label: 'Rolling', text: _rollingText(data.rolling) },
     { id: 'man-adv-exit', label: 'Exit timing', text: _exitText(data.exit_timing) },
     { id: 'man-adv-loss', label: 'Loss response', text: _lossText(data.loss_response) },

@@ -210,10 +210,16 @@
     .sc-detail-row{display:none;}
     .sc-detail-row.open{display:table-row;}
     .sc-detail-row td{padding:0;}
-    .sc-detail-panel{padding:14px 16px 14px 36px;background:var(--surface2);border-top:2px solid var(--border2);border-bottom:2px solid var(--border2);}
-    .sc-detail-top{display:flex;align-items:baseline;gap:10px;margin-bottom:6px;}
-    .sc-detail-name{font-size:12px;font-weight:600;color:var(--text);font-family:var(--fm);}
-    .sc-detail-meta{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;}
+    .sc-detail-panel{padding:14px 16px 14px 20px;background:var(--surface2);border-top:2px solid var(--border2);border-bottom:2px solid var(--border2);}
+    .sc-detail-grid{display:grid;grid-template-columns:200px 1fr;gap:20px;}
+    .sc-detail-name{font-size:12px;font-weight:700;color:var(--text);font-family:var(--fm);margin-bottom:10px;}
+    .sc-detail-kpis{display:flex;flex-direction:column;gap:5px;}
+    .sc-dkpi{display:flex;align-items:baseline;gap:8px;}
+    .sc-dkpi-l{font-size:10px;font-family:var(--fm);color:var(--t4);text-transform:uppercase;letter-spacing:.05em;min-width:58px;}
+    .sc-dkpi-v{font-size:12px;font-family:var(--fm);color:var(--t2);}
+    .sc-detail-right{display:flex;flex-direction:column;gap:10px;}
+    .pos-dots-wrap{display:flex;flex-direction:column;gap:4px;}
+    @media(max-width:600px){.sc-detail-grid{grid-template-columns:1fr;}}
     /* Trailing stop pill */
     .trailing-pill{font-size:9px;text-transform:uppercase;letter-spacing:.05em;color:var(--ds);background:var(--ds-bg);border:1px solid var(--ds-bd);border-radius:3px;padding:1px 5px;font-weight:600;font-family:var(--fm);}
     /* 9-dot position indicator */
@@ -243,7 +249,7 @@
     /* ── States ──────────────────────────────────────────────────────────── */
     .es-loading{padding:32px;text-align:center;color:var(--t3);font-size:12px;}
     .load-err{padding:12px 16px;color:var(--danger);background:var(--danger-bg);font-family:var(--fm);font-size:12px;}
-    @media(max-width:860px){.kpi-strip{grid-template-columns:1fr 1fr;}.sc-table thead th:nth-child(6){display:none;}.sc-row td:nth-child(6){display:none;}}
+    @media(max-width:860px){.kpi-strip{grid-template-columns:1fr 1fr;}}
   </style>
 </head>
 <body>
@@ -309,15 +315,13 @@
       <thead>
         <tr>
           <th>Symbol</th>
-          <th>Avg Cost</th>
           <th>LTP</th>
           <th>P&amp;L</th>
-          <th>Invested · Status</th>
           <th>Position</th>
         </tr>
       </thead>
       <tbody id="scenarios-grid">
-        <tr><td colspan="6" class="es-loading">Loading positions…</td></tr>
+        <tr><td colspan="4" class="es-loading">Loading positions…</td></tr>
       </tbody>
     </table>
 
