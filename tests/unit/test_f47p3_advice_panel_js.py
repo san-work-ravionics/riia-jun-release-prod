@@ -152,9 +152,10 @@ _STUBS = {
     "shared/portfolio-currency.js": "export function portfolioTotal(meta) { return (meta && meta.total_value) || 0; }\n",
     "fno/state.js": "export const state = { positions: [], scenarioLevels: {}, marketData: {}, greeksData: [], portfolioMeta: null };\n",
     "fno/kite-session.js": "export function loadKiteStatus(){}\n",
-    # Controllable manoeuvre.js stub — only exports manGetAdviceParams
+    # Controllable manoeuvre.js stub — exports manGetAdviceParams + manPositions
     "fno/manoeuvre.js": (
         "export function manGetAdviceParams() { return globalThis.__adviceParams ?? null; }\n"
+        "export function manPositions() { return globalThis.__manPositions ?? []; }\n"
     ),
     # Controllable api.js — captures URL, returns __apiData
     "fno/api.js": (

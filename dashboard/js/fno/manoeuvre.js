@@ -45,7 +45,7 @@ let _manLiveByKey  = {};     // 'NIFTY|DEC' → liveLegsToRows(view) for each av
 let _manLiveBusy   = false;
 
 // Positions seen by the Manoeuvre page: DB rows, with live legs replacing each refreshed und+exp.
-function manPositions() {
+export function manPositions() {
   const keys = Object.keys(_manLiveByKey);
   if (!keys.length) return state.positions;
   const live = new Set(keys);

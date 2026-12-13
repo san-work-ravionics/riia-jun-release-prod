@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { fmtPnl } from './utils.js';
-import { manGetAdviceParams } from './manoeuvre.js';
+import { manGetAdviceParams, manPositions } from './manoeuvre.js';
 import { state } from './state.js';
 import { portfolioTotal } from '../shared/portfolio-currency.js';
 
@@ -106,8 +106,8 @@ function _hedgeCoverageText(params) {
   if (!params?.und) return 'Select a tile to see hedge coverage.';
   const { und, month } = params;
 
-  const greeks = (state.greeksData || []).filter(g => g.und === und && g.exp === month);
-  if (!greeks.length) return `No ${und} ${month} positions — hedge coverage N/A.`;
+  const positions = manPositions().filter(p => p.und === und && p.exp === month);
+  if (!positions.length) return `No ${und} ${month} positions — hedge coverage N/A.`;
 
   const spot = (state.marketData[und] || {}).close;
   if (!spot) return 'No spot price available for coverage calculation.';
@@ -116,10 +116,19 @@ function _hedgeCoverageText(params) {
   const annVol = refPos?.ann_vol_pct ? parseFloat(refPos.ann_vol_pct) / 100 : 0.20;
   const sigma1 = annVol / Math.sqrt(12);
 
+  // Approximate net delta from FnO positions: FUT=1, CE≈0.5, PE≈-0.5 (ATM)
+  const _posDelta = p => {
+    const sign = p.side === 'Long' ? 1 : -1;
+    if (p.type === 'FUT') return p.qty * sign;
+    if (p.type === 'CE')  return p.qty * sign * 0.5;
+    return p.qty * sign * -0.5;  // PE
+  };
+
   let pnlUp = 0, pnlDown = 0;
-  greeks.forEach(g => {
-    pnlUp   += g.delta * spot *  sigma1;
-    pnlDown += g.delta * spot * -sigma1;
+  positions.forEach(p => {
+    const d = _posDelta(p);
+    pnlUp   += d * spot *  sigma1;
+    pnlDown += d * spot * -sigma1;
   });
 
   const sigma1Pct  = (sigma1 * 100).toFixed(1);
