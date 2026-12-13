@@ -149,7 +149,8 @@ def test_html_60_40_flex_split():
 _STUBS = {
     "shared/i18n.js": "export const t = k => k;\n",
     "shared/charts.js": "export function mkChart(){} export function destroyChart(){}\n",
-    "fno/state.js": "export const state = { positions: [], scenarioLevels: {}, marketData: {} };\n",
+    "shared/portfolio-currency.js": "export function portfolioTotal(meta) { return (meta && meta.total_value) || 0; }\n",
+    "fno/state.js": "export const state = { positions: [], scenarioLevels: {}, marketData: {}, greeksData: [], portfolioMeta: null };\n",
     "fno/kite-session.js": "export function loadKiteStatus(){}\n",
     # Controllable manoeuvre.js stub — only exports manGetAdviceParams
     "fno/manoeuvre.js": (
