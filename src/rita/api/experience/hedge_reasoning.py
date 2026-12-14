@@ -17,11 +17,20 @@ import numpy as np
 import structlog
 from fastapi import APIRouter, HTTPException, Query
 
+from rita.api.experience.portfolio_hedge import _FNO_ELIGIBLE
+from rita.services.kite_market_data import (
+    call_premium_from_csv,
+    fetch_call_premium,
+    fetch_put_premium,
+    put_premium_from_csv,
+)
 from rita.config import get_settings
 from rita.core.investment_horizons import INVESTMENT_HORIZONS
 from rita.schemas.hedge_reasoning import HedgeReasoningResponse, ReasoningStep
 
 log = structlog.get_logger(__name__)
+
+_ZERODHA_NAMES = frozenset(_FNO_ELIGIBLE) | {"NIFTY", "BANKNIFTY"}
 
 router = APIRouter(
     prefix="/api/v1/experience/fno",
@@ -513,6 +522,34 @@ def _build_step_goal_analyst(df) -> dict:
     }
 
 
+# ── Zerodha leg pricing ───────────────────────────────────────────────────────
+
+def _zerodha_leg(kind: str, instrument: str | None, strike_pct: float) -> dict | None:
+    """Real option premium for the leg: live Kite quote, else the deployed snapshot CSV.
+
+    ``kind`` 'call' (sell at the bid, strike_pct > 0) or 'put' (buy at the ask, strike_pct < 0).
+    Returns ``{cost_pct, strike, spot, detail, source}`` or None -> caller falls back to Black-Scholes.
+    Only India F&O names are attempted; never raises.
+    """
+    if not instrument or instrument not in _ZERODHA_NAMES:
+        return None
+    live_fn, csv_fn = (
+        (fetch_call_premium, call_premium_from_csv) if kind == "call"
+        else (fetch_put_premium, put_premium_from_csv)
+    )
+    try:
+        for fn, source in ((live_fn, "zerodha_live"), (csv_fn, "zerodha_snapshot")):
+            res = fn(instrument, strike_pct)
+            if res and res.get("strike") and res.get("spot") and res.get("cost_pct") is not None:
+                return {
+                    "cost_pct": float(res["cost_pct"]), "strike": float(res["strike"]), "price": res.get("price"),
+                    "spot": float(res["spot"]), "detail": res.get("detail"), "source": source,
+                }
+    except Exception:  # noqa: BLE001 — pricing must never break the advisor
+        return None
+    return None
+
+
 def _build_step_hedge(
     regime: str,
     allocation: str,
@@ -520,8 +557,13 @@ def _build_step_hedge(
     spot: float,
     n_shares: int,
     goal_data: dict | None = None,
+    instrument: str | None = None,
 ) -> dict:
-    """Step 7 — HEDGE ADVISOR: decision matrix + BS pricing."""
+    """Step 7 — HEDGE ADVISOR: decision matrix + option pricing.
+
+    Each leg is priced from real Zerodha quotes when ``instrument`` is an India F&O name
+    (live Kite -> deployed snapshot CSV), else Black-Scholes; the leg carries its ``source``.
+    """
     ann_vol = vol_data["ann_vol_253d"]
     vol_regime = vol_data["vol_regime"]
 
@@ -563,7 +605,7 @@ def _build_step_hedge(
     sigma_pct = min(ann_vol / math.sqrt(12), 15.0)  # 1-month 1-sigma as % of spot
     strike_pct = round(sigma_pct, 2)
 
-    # BS pricing
+    # Option pricing: Zerodha where available, else Black-Scholes
     if allocation == "HOLD":
         call_sell_data = {
             "strike_label": "n/a",
@@ -582,31 +624,53 @@ def _build_step_hedge(
             "breakeven": 0.0,
         }
     else:
-        call_prem_pct = _bs_call_pct(ann_vol, strike_pct)
-        put_prem_pct = _bs_put_pct(ann_vol, -strike_pct)
         position_value = spot * n_shares
+
+        # Call leg (sell at the bid) and put leg (buy at the ask): Zerodha live -> snapshot -> BS.
+        call_px = _zerodha_leg("call", instrument, strike_pct)
+        put_px = _zerodha_leg("put", instrument, -strike_pct)
+
+        if call_px:
+            call_prem_pct, call_strike_price = call_px["cost_pct"], call_px["strike"]
+            call_actual_pct = (call_strike_price / call_px["spot"] - 1.0) * 100.0
+        else:
+            # The strike is a 1-month 1-sigma move, so price it over the same 1-month tenor (and the
+            # same monthly basis as portfolio-hedge's cost_pct / call_sell_cost_pct).
+            call_prem_pct = _bs_call_pct(ann_vol, strike_pct, t_months=1.0)
+            call_strike_price = round(spot * (1 + strike_pct / 100), 2)
+            call_actual_pct = strike_pct
+        if put_px:
+            put_prem_pct, put_strike_price = put_px["cost_pct"], put_px["strike"]
+            put_actual_pct = (1.0 - put_strike_price / put_px["spot"]) * 100.0
+        else:
+            put_prem_pct = _bs_put_pct(ann_vol, -strike_pct, t_months=1.0)
+            put_strike_price = round(spot * (1 - strike_pct / 100), 2)
+            put_actual_pct = strike_pct
 
         call_prem_eur = round(position_value * call_prem_pct / 100, 2)
         put_prem_eur = round(position_value * put_prem_pct / 100, 2)
 
-        call_strike_price = round(spot * (1 + strike_pct / 100), 2)
-        put_strike_price = round(spot * (1 - strike_pct / 100), 2)
-
         call_sell_data = {
-            "strike_label": f"+{strike_pct:.1f}% OTM ≈ {call_strike_price:,.0f}",
-            "strike_pct": strike_pct,
+            "strike_label": f"+{call_actual_pct:.1f}% OTM ≈ {call_strike_price:,.0f}",
+            "strike_pct": round(call_actual_pct, 2),
             "premium_pct": call_prem_pct,
             "premium_eur": call_prem_eur,
             "max_value_eur": round(call_strike_price * n_shares + call_prem_eur, 2),
             "breakeven": round(spot - call_prem_eur / n_shares, 2) if n_shares > 0 else spot,
+            "source": call_px["source"] if call_px else "black_scholes",
+            "detail": call_px["detail"] if call_px else None,
+            "premium_px": call_px["price"] if call_px else None,
         }
         put_buy_data = {
-            "strike_label": f"-{strike_pct:.1f}% OTM ≈ {put_strike_price:,.0f}",
-            "strike_pct": -strike_pct,
+            "strike_label": f"-{put_actual_pct:.1f}% OTM ≈ {put_strike_price:,.0f}",
+            "strike_pct": round(-put_actual_pct, 2),
             "premium_pct": put_prem_pct,
             "premium_eur": round(-put_prem_eur, 2),
             "floor_value_eur": round(put_strike_price * n_shares - put_prem_eur, 2),
             "breakeven": round(spot + put_prem_eur / n_shares, 2) if n_shares > 0 else spot,
+            "source": put_px["source"] if put_px else "black_scholes",
+            "detail": put_px["detail"] if put_px else None,
+            "premium_px": put_px["price"] if put_px else None,
         }
 
     goal_not_triggered = goal_data is not None and goal_data.get("hedge_trigger") == "not_triggered"
@@ -623,8 +687,8 @@ def _build_step_hedge(
             f"Goal target achieved (excess {goal_data['excess_pct']:+.2f}%). "
             f"Recommending protective put costing <= hedge budget to lock in "
             f"net return of {monthly_target:.2f}%. "
-            f"Buy 1 sigma OTM puts at -{strike_pct:.1f}% strike. "
-            f"Cost {put_buy_data['premium_pct']:.1f}% premium "
+            f"Buy 1 sigma OTM puts at {put_buy_data['strike_label']}. "
+            f"Cost {put_buy_data['premium_pct']:.2f}% premium "
             f"(EUR {abs(put_buy_data['premium_eur']):,.2f} on position). "
             f"Floor at EUR {put_buy_data['floor_value_eur']:,.2f}. "
             f"Breakeven: EUR {put_buy_data['breakeven']:,.2f}."
@@ -644,16 +708,16 @@ def _build_step_hedge(
             )
         if primary == "call_sell":
             narrative += (
-                f"Sell 1 sigma OTM calls at +{strike_pct:.1f}% strike. "
-                f"Collect {call_sell_data['premium_pct']:.1f}% premium "
+                f"Sell 1 sigma OTM calls at {call_sell_data['strike_label']}. "
+                f"Collect {call_sell_data['premium_pct']:.2f}% premium "
                 f"(EUR {call_sell_data['premium_eur']:,.2f} on position). "
                 f"Cap upside at EUR {call_sell_data['max_value_eur']:,.2f}. "
                 f"Breakeven: EUR {call_sell_data['breakeven']:,.2f}. "
             )
         else:
             narrative += (
-                f"Buy 1 sigma OTM puts at -{strike_pct:.1f}% strike. "
-                f"Cost {put_buy_data['premium_pct']:.1f}% premium "
+                f"Buy 1 sigma OTM puts at {put_buy_data['strike_label']}. "
+                f"Cost {put_buy_data['premium_pct']:.2f}% premium "
                 f"(EUR {abs(put_buy_data['premium_eur']):,.2f} on position). "
                 f"Floor at EUR {put_buy_data['floor_value_eur']:,.2f}. "
                 f"Breakeven: EUR {put_buy_data['breakeven']:,.2f}. "
@@ -682,6 +746,16 @@ def _build_step_hedge(
         },
         "verdict": verdict,
     }
+
+
+def _overall_source(hedge_data: dict) -> str:
+    """Summarise the two legs' pricing sources for the response-level ``data_source``."""
+    srcs = {(hedge_data.get(k) or {}).get("source", "black_scholes") for k in ("call_sell", "put_buy")}
+    if srcs <= {"black_scholes"}:
+        return "black_scholes"
+    if "black_scholes" not in srcs:
+        return "zerodha_snapshot" if "zerodha_snapshot" in srcs else "zerodha_live"
+    return "zerodha + black_scholes"
 
 
 # ── Endpoint ──────────────────────────────────────────────────────────────────
@@ -749,7 +823,7 @@ def get_hedge_reasoning(
     step6 = _build_step_goal_analyst(df)
     goal_data = step6["data"]
 
-    step7 = _build_step_hedge(regime, allocation, vol_data, spot, n_shares, goal_data)
+    step7 = _build_step_hedge(regime, allocation, vol_data, spot, n_shares, goal_data, instrument=inst)
     recommendation = step7["data"]["primary_recommendation"]
 
     total_score = scored["total_score"]
@@ -777,5 +851,5 @@ def get_hedge_reasoning(
         recommendation=recommendation,
         confidence=confidence,
         spot_price=round(spot, 2),
-        data_source="black_scholes",
+        data_source=_overall_source(step7["data"]),
     )

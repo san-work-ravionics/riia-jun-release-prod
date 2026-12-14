@@ -68,6 +68,7 @@ export const state = {
     totalValueEur: null,          // F44 P2: portfolio total in the portfolio currency (total_value ?? total_value_eur)
     apiHedge: null,               // GET portfolio-hedge response
     advisor: { key: null, data: null, error: null },  // key = `${instrumentId}|${nShares}`
+    advisorPicks: {},   // instrumentId -> { key, data } — the advisor's recommendation for every held instrument (table rows)
     eqScenarios: {},              // `${id}|${nShares}` -> equity-hedge-scenarios response
     savedPlan: null,              // last hedge-plan row (GET / PUT response)
     saveStatus: 'idle',           // 'idle' | 'saving' | 'saved' | 'error'

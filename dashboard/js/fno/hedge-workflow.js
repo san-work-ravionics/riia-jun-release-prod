@@ -568,7 +568,8 @@ export async function loadHedgeWorkflow(stepOverride) {
       hw.hedgedDefaulted = true;
     }
     if (STEPS.includes(stepOverride)) step = stepOverride;
-    else if (plan?.last_step && STEPS.includes(plan.last_step)) step = plan.last_step;
+    // Always open on Exposure (user decision 2026-12-14): the saved plan's last_step is no
+    // longer used to pick the opening step; only an explicit deep-link override changes it.
   } catch (e) {
     console.warn('[hedge-workflow] load failed', e);
   }

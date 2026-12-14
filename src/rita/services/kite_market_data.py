@@ -138,34 +138,36 @@ def fetch_kite_quote(
         return None
 
 
-def fetch_put_premium(
+def _fetch_option_premium(
+    option_type: str,
     instrument_id: str,
     strike_pct: float,
     spread_width_pct: Optional[float] = None,
     today: Optional[date] = None,
 ) -> Optional[dict[str, Any]]:
-    """Real put-hedge cost from Kite option quotes (direct Kite client).
+    """Real option premium from Kite quotes for the contract nearest ``spot * (1 + strike_pct/100)``.
 
-    Same semantics as the retired ``kite_middleware_client.fetch_put_premium``.
-    Returns ``{cost_pct, expiry, detail, spot}`` or ``None`` when anything is unavailable.
-    Never raises.
+    ``option_type`` 'PE' = buy the put (pay the best ask); 'CE' = sell the call (receive the best bid).
+    Returns ``{cost_pct, expiry, detail, spot, strike, symbol}`` or ``None`` when anything is
+    unavailable. Never raises.
     """
     try:
         client = KiteGatewayClient.from_settings()
         cfg = get_settings().integrations
         today = today or date.today()
         name = _NFO_NAME_ALIAS.get(instrument_id, instrument_id)
+        # Buying a put lifts the ask ('sell' book side); selling a call hits the bid ('buy' side).
+        px_side = "sell" if option_type == "PE" else "buy"
 
         instr_result = client.instruments_nfo()
         if not instr_result.ok or not isinstance(instr_result.data, list):
             return None
 
-        # Filter PE contracts for this underlying.
         contracts: list[dict[str, Any]] = []
         for row in instr_result.data:
             if not isinstance(row, dict):
                 continue
-            if row.get("name") != name or row.get("instrument_type") != "PE":
+            if row.get("name") != name or row.get("instrument_type") != option_type:
                 continue
             try:
                 exp = date.fromisoformat(str(row["expiry"])[:10])
@@ -183,7 +185,6 @@ def fetch_put_premium(
         if expiry is None:
             return None
 
-        # Spot quote.
         spot_sym = cfg.kite_index_quote_symbols.get(instrument_id, f"NSE:{name}")
         spot_result = client.quote([spot_sym])
         if not spot_result.ok or not isinstance(spot_result.data, dict):
@@ -194,7 +195,6 @@ def fetch_put_premium(
         if not spot:
             return None
 
-        # Nearest strike helper.
         def nearest(target: float) -> Optional[dict[str, Any]]:
             legs = [c for c in contracts if c["expiry"] == expiry and c.get("symbol")]
             return min(legs, key=lambda c: abs(c["strike"] - target)) if legs else None
@@ -202,21 +202,20 @@ def fetch_put_premium(
         buy_leg = nearest(spot * (1.0 + strike_pct / 100.0))
         sell_leg = (
             nearest(spot * (1.0 + (strike_pct - spread_width_pct) / 100.0))
-            if spread_width_pct else None
+            if spread_width_pct and option_type == "PE" else None
         )
         if buy_leg is None:
             return None
-        if spread_width_pct and (sell_leg is None or sell_leg["strike"] >= buy_leg["strike"]):
+        if spread_width_pct and option_type == "PE" and (sell_leg is None or sell_leg["strike"] >= buy_leg["strike"]):
             return None
 
-        # Option quotes.
         keys = [f"NFO:{buy_leg['symbol']}"] + ([f"NFO:{sell_leg['symbol']}"] if sell_leg else [])
         opt_result = client.quote(keys)
         if not opt_result.ok or not isinstance(opt_result.data, dict):
             return None
 
         data = opt_result.data
-        buy_px = _px(data.get(keys[0]), "sell")
+        buy_px = _px(data.get(keys[0]), px_side)
         if buy_px is None:
             return None
         net = buy_px
@@ -232,23 +231,49 @@ def fetch_put_premium(
             "expiry": expiry.isoformat(),
             "detail": f"{detail} (expiry {expiry.isoformat()})",
             "spot": spot,
+            "strike": buy_leg["strike"],
+            "symbol": buy_leg["symbol"],
+            "price": round(net, 2),   # option premium per unit, in the contract's currency (INR)
         }
     except Exception as exc:
-        log.warning("kite_market_data.fetch_put_premium_unexpected", instrument_id=instrument_id, error=str(exc))
+        log.warning("kite_market_data.fetch_option_premium_unexpected", instrument_id=instrument_id,
+                    option_type=option_type, error=str(exc))
         return None
 
 
-def put_premium_from_csv(
+def fetch_put_premium(
+    instrument_id: str,
+    strike_pct: float,
+    spread_width_pct: Optional[float] = None,
+    today: Optional[date] = None,
+) -> Optional[dict[str, Any]]:
+    """Real put-hedge cost (buy at the ask) from Kite option quotes. Never raises."""
+    return _fetch_option_premium("PE", instrument_id, strike_pct, spread_width_pct, today)
+
+
+def fetch_call_premium(
+    instrument_id: str,
+    strike_pct: float,
+    today: Optional[date] = None,
+) -> Optional[dict[str, Any]]:
+    """Real covered-call premium received (sell at the bid) from Kite quotes. ``strike_pct`` is
+    positive for an OTM call (+5.3 -> strike nearest spot * 1.053). Never raises."""
+    return _fetch_option_premium("CE", instrument_id, strike_pct, None, today)
+
+
+def _premium_from_csv(
+    option_type: str,
     instrument_id: str,
     strike_pct: float,
     spread_width_pct: Optional[float] = None,
     path: Optional[Path] = None,
     today: Optional[date] = None,
 ) -> Optional[dict[str, Any]]:
-    """Same pricing as fetch_put_premium, from the deployed CSV snapshot (prod has no Kite session).
+    """Same pricing as the live helpers, from the deployed CSV snapshot (prod has no Kite session).
 
-    Uses the snapshot's own spot so the % is self-consistent.  ``None`` when the file/instrument
-    is missing, the snapshot is older than ``_CSV_MAX_AGE_DAYS``, or its expiry has passed.
+    Only rows whose tradingsymbol ends with ``option_type`` ('PE'/'CE') are used. Uses the snapshot's
+    own spot so the % is self-consistent. ``None`` when the file/instrument/side is missing, the
+    snapshot is older than ``_CSV_MAX_AGE_DAYS``, or its expiry has passed.
     """
     try:
         if path is None:
@@ -260,6 +285,8 @@ def put_premium_from_csv(
         with path.open(newline="") as fh:
             for r in csv.DictReader(fh):
                 if r.get("instrument") != instrument_id:
+                    continue
+                if not str(r.get("tradingsymbol", "")).endswith(option_type):
                     continue
                 try:
                     legs.append({
@@ -284,12 +311,16 @@ def put_premium_from_csv(
             return min(legs, key=lambda c: abs(c["strike"] - target))
 
         buy = nearest(spot * (1.0 + strike_pct / 100.0))
-        buy_px = buy["ask"] if buy["ask"] else buy["ltp"]
+        if option_type == "PE":
+            buy_px = buy["ask"] if buy["ask"] else buy["ltp"]
+            basis = "last traded" if buy["bid"] == buy["ask"] == buy["ltp"] else "ask"
+        else:   # CE: premium received for the short call -> best bid
+            buy_px = buy["bid"] if buy["bid"] else buy["ltp"]
+            basis = "last traded" if buy["bid"] == buy["ask"] == buy["ltp"] else "bid"
         if not buy_px:
             return None
-        basis = "last traded" if buy["bid"] == buy["ask"] == buy["ltp"] else "ask"
         net, detail = buy_px, f"Zerodha snapshot {as_of.isoformat()} ({basis}): {buy['symbol']} @ {buy_px:g}"
-        if spread_width_pct:
+        if spread_width_pct and option_type == "PE":
             sell = nearest(spot * (1.0 + (strike_pct - spread_width_pct) / 100.0))
             sell_px = sell["bid"] if sell["bid"] else sell["ltp"]
             if not sell_px or sell["strike"] >= buy["strike"]:
@@ -302,10 +333,129 @@ def put_premium_from_csv(
             "detail": f"{detail} (expiry {expiry.isoformat()})",
             "spot": spot,
             "as_of": as_of.isoformat(),
+            "strike": buy["strike"],
+            "symbol": buy["symbol"],
+            "price": round(net, 2),   # option premium per unit, in the contract's currency (INR)
         }
     except Exception as exc:
-        log.warning("kite_market_data.put_csv_unexpected", instrument_id=instrument_id, error=str(exc))
+        log.warning("kite_market_data.premium_csv_unexpected", instrument_id=instrument_id,
+                    option_type=option_type, error=str(exc))
         return None
+
+
+def put_premium_from_csv(
+    instrument_id: str,
+    strike_pct: float,
+    spread_width_pct: Optional[float] = None,
+    path: Optional[Path] = None,
+    today: Optional[date] = None,
+) -> Optional[dict[str, Any]]:
+    """Put-hedge cost (ask) from the deployed snapshot CSV."""
+    return _premium_from_csv("PE", instrument_id, strike_pct, spread_width_pct, path, today)
+
+
+def call_premium_from_csv(
+    instrument_id: str,
+    strike_pct: float,
+    path: Optional[Path] = None,
+    today: Optional[date] = None,
+) -> Optional[dict[str, Any]]:
+    """Covered-call premium received (bid) from the deployed snapshot CSV."""
+    return _premium_from_csv("CE", instrument_id, strike_pct, None, path, today)
+
+
+# ── Snapshot producer (puts + calls) — run locally via scripts/fetch_kite_option_premiums.py ──
+
+_CHAIN_BAND = 0.15          # keep strikes within ±15% of spot (the advisor's 1-sigma strike is capped at 15%)
+_QUOTE_CHUNK = 200
+
+
+def _quote_bisect(client: Any, keys: list[str], out: dict[str, Any]) -> None:
+    """Quote ``keys`` into ``out``; when a batch is rejected (one bad symbol fails the whole
+    request), split it in half until the bad symbol is isolated and skipped."""
+    if not keys:
+        return
+    res = client.quote(keys)
+    if res.ok and isinstance(res.data, dict):
+        out.update(res.data)
+        return
+    if len(keys) == 1:
+        return
+    mid = len(keys) // 2
+    _quote_bisect(client, keys[:mid], out)
+    _quote_bisect(client, keys[mid:], out)
+
+
+def fetch_option_chain(instrument_id: str, today: Optional[date] = None) -> list[dict[str, Any]]:
+    """PE + CE ladder (nearest >=20-day expiry, strikes within ±15% of spot) with bid/ask/ltp.
+
+    Rows match ``PUT_CSV_FIELDS``. Empty list when Kite is unavailable. Never raises.
+    """
+    try:
+        client = KiteGatewayClient.from_settings()
+        cfg = get_settings().integrations
+        today = today or date.today()
+        name = _NFO_NAME_ALIAS.get(instrument_id, instrument_id)
+        instr = client.instruments_nfo()
+        if not instr.ok or not isinstance(instr.data, list):
+            return []
+        contracts: list[dict[str, Any]] = []
+        for row in instr.data:
+            if not isinstance(row, dict) or row.get("name") != name:
+                continue
+            if row.get("instrument_type") not in ("PE", "CE"):
+                continue
+            try:
+                exp = date.fromisoformat(str(row["expiry"])[:10])
+                strike_val = float(row["strike"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if row.get("tradingsymbol"):
+                contracts.append({"expiry": exp, "strike": strike_val, "symbol": row["tradingsymbol"]})
+        expiry = _pick_expiry(contracts, today) if contracts else None
+        if expiry is None:
+            return []
+        spot_sym = cfg.kite_index_quote_symbols.get(instrument_id, f"NSE:{name}")
+        sq = client.quote([spot_sym])
+        sd = sq.data.get(spot_sym) if sq.ok and isinstance(sq.data, dict) else None
+        spot = sd.get("last_price") if isinstance(sd, dict) else None
+        if not isinstance(spot, (int, float)) or spot <= 0:
+            return []
+        legs = [c for c in contracts if c["expiry"] == expiry
+                and spot * (1 - _CHAIN_BAND) <= c["strike"] <= spot * (1 + _CHAIN_BAND)]
+        rows: list[dict[str, Any]] = []
+        quotes: dict[str, Any] = {}
+        for i in range(0, len(legs), _QUOTE_CHUNK):
+            _quote_bisect(client, [f"NFO:{c['symbol']}" for c in legs[i:i + _QUOTE_CHUNK]], quotes)
+        for c in legs:
+            q = quotes.get(f"NFO:{c['symbol']}")
+            if not isinstance(q, dict):
+                continue
+            depth = q.get("depth") or {}
+            bid = ((depth.get("buy") or [{}])[0] or {}).get("price") if isinstance(depth, dict) else None
+            ask = ((depth.get("sell") or [{}])[0] or {}).get("price") if isinstance(depth, dict) else None
+            ltp = q.get("last_price")
+            if not (bid or ask or ltp):
+                continue
+            rows.append({
+                "as_of": today.isoformat(), "instrument": instrument_id, "spot": float(spot),
+                "expiry": expiry.isoformat(), "strike": c["strike"], "tradingsymbol": c["symbol"],
+                "bid": bid or "", "ask": ask or "", "ltp": ltp or "",
+            })
+        rows.sort(key=lambda r: (r["tradingsymbol"][-2:], r["strike"]))
+        return rows
+    except Exception as exc:
+        log.warning("kite_market_data.fetch_option_chain_unexpected", instrument_id=instrument_id, error=str(exc))
+        return []
+
+
+def write_option_csv(path: Path, rows: list[dict[str, Any]]) -> None:
+    """Write snapshot rows (``PUT_CSV_FIELDS`` columns) to ``path``, creating parent dirs."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=PUT_CSV_FIELDS)
+        w.writeheader()
+        w.writerows(rows)
 
 
 def fetch_live_orders() -> ClientResult:

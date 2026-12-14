@@ -123,7 +123,7 @@ function _renderAdvisor(instant = false) {
     return tile(
       star + name,
       ok ? _esc(o.strike_label) : '—',
-      ok ? `${key === 'put_buy' ? 'Cost' : 'Premium'}: ${o.premium_pct != null ? Number(o.premium_pct).toFixed(2) : '—'}% ${eur(o.premium_eur)}` : 'n/a'
+      ok ? `${key === 'put_buy' ? 'Cost' : 'Premium'}: ${o.premium_pct != null ? Number(o.premium_pct).toFixed(2) : '—'}% ${eur(o.premium_eur)}${o.premium_px != null ? ` &middot; ${sym}${Number(o.premium_px).toLocaleString('en-IN', { maximumFractionDigits: 2 })}/unit` : ''}${_srcTag(o.source)}` : 'n/a'
     );
   };
   const rec = d.recommendation || 'no_hedge';
@@ -144,6 +144,85 @@ function _renderAdvisor(instant = false) {
   setEl('hw-rec-note', _recNote(id));
 }
 
+// "Strike & cost" cell for the row's selected strategy. portfolio-hedge prices the PUT leg
+// (strike_label / cost_pct / monthly_cost_eur); a covered call is the mirrored OTM strike
+// priced with call_sell_cost_pct (same monthly basis), so the cell never shows put numbers
+// next to a "Covered call" selection.
+// Source tag for a priced cell: Zerodha (live / snapshot) vs a model estimate.
+function _srcTag(src) {
+  const z = src === 'kite' || src === 'kite_csv' || src === 'zerodha_live' || src === 'zerodha_snapshot';
+  const label = src === 'kite_csv' || src === 'zerodha_snapshot' ? 'Zerodha snapshot' : z ? 'Zerodha live' : 'BS est.';
+  return ` <span style="opacity:.6;font-size:10px">&middot; ${label}</span>`;
+}
+
+function _strikeAndCost(a, strategy, sym = '') {
+  // Zerodha's own premium per unit, in the contract currency (INR for India F&O).
+  const px = (v) => (v != null && Number.isFinite(Number(v)) ? ` &middot; ${sym}${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 2 })}/unit` : '');
+  if (strategy !== 'call_sell') {
+    return `${_esc(a.strike_label)} &middot; ${Number(a.cost_pct).toFixed(2)}%${a.monthly_cost_eur != null ? ` (${pSym()}${Number(a.monthly_cost_eur).toFixed(0)})` : ''}${px(a.cost_premium_px)}${_srcTag(a.cost_source)}`;
+  }
+  const pct = Math.abs(Number(a.strike_pct));
+  // Zerodha-priced: the backend returns the real listed call strike; else mirror the put strike.
+  let label = a.call_sell_strike_label ? _esc(a.call_sell_strike_label) : `+${pct.toFixed(1)}% OTM`;
+  if (!a.call_sell_strike_label) {
+    const put = /≈\s*([\d,]+)/.exec(a.strike_label || '');
+    if (put && Number.isFinite(pct)) {
+      const putK = Number(put[1].replace(/,/g, ''));
+      const spot = putK / (1 + Number(a.strike_pct) / 100);   // strike_pct is negative for the put
+      if (Number.isFinite(spot) && spot > 0) label += ` ≈ ${Math.round(spot * (1 + pct / 100)).toLocaleString('en-US')}`;
+    }
+  }
+  const c = a.call_sell_cost_pct;
+  if (c == null) return `${label} &middot; —`;
+  const amt = a.position_eur != null ? ` (${pSym()}${(a.position_eur * c / 100).toFixed(0)})` : '';
+  return `${label} &middot; ${Number(c).toFixed(2)}%${amt}${px(a.call_sell_premium_px)}${_srcTag(a.call_sell_source)}`;
+}
+
+// The advisor's own recommendation for an instrument: its HEDGE_ADVISOR step data
+// (call_sell / put_buy legs: listed strike, premium %, premium amount, per-unit price, source).
+function _advisorLegs(data) {
+  const steps = data?.steps || [];
+  const hs = steps.find((s) => s.agent === 'HEDGE_ADVISOR') || steps[steps.length - 1];
+  return hs?.data || null;
+}
+
+// "Strike & cost" cell from the advisor's pick for the row's strategy — the same contract the
+// advisor tile shows (a real listed strike, premium in the instrument's currency, e.g. INR).
+// Returns null until the advisor has answered for this instrument (caller falls back).
+function _pickCell(id, strategy) {
+  const hw = _hw();
+  const pick = id === hw.instrumentId && hw.advisor.data ? hw.advisor.data : hw.advisorPicks[id]?.data;
+  const o = _advisorLegs(pick)?.[strategy];
+  if (!o || !o.strike_label || o.strike_label === 'n/a') return null;
+  const sym = CCY_SYMBOL[hw.instruments[id]?.currency] || '';
+  const money = (n) => `${sym}${Math.abs(Number(n)).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  const pct = o.premium_pct != null ? `${Number(o.premium_pct).toFixed(2)}%` : '—';
+  const total = o.premium_eur != null ? ` (${money(o.premium_eur)})` : '';
+  const unit = o.premium_px != null ? ` &middot; ${sym}${Number(o.premium_px).toLocaleString('en-IN', { maximumFractionDigits: 2 })}/unit` : '';
+  return `${_esc(o.strike_label)} &middot; ${pct}${total}${unit}${_srcTag(o.source)}`;
+}
+
+// Fetch (cache-keyed) the advisor for every held instrument so each table row shows its pick.
+// The advisor's verdict seeds the strategy once per instrument; a user choice is never overridden.
+async function _loadAllPicks(force = false) {
+  const hw = _hw();
+  const ids = (hw.portfolioHoldings || []).map((h) => h.instrument_id).filter((id) => id !== hw.instrumentId);
+  await Promise.allSettled(ids.map(async (id) => {
+    const nShares = _nSharesFor(id);
+    const key = `${id}|${nShares}`;
+    if (!force && hw.advisorPicks[id]?.key === key && hw.advisorPicks[id].data) return;
+    let url = `/api/v1/experience/fno/hedge-reasoning?instrument=${encodeURIComponent(id)}`;
+    if (nShares != null) url += `&n_shares=${nShares}`;
+    const data = await apiFetch(url);
+    if (!data) return;
+    hw.advisorPicks[id] = { key, data };
+    if ((data.recommendation === 'put_buy' || data.recommendation === 'call_sell') && !hw.selectionLocked.has(id)) {
+      hw.selections[id] = data.recommendation;
+    }
+  }));
+  _renderSelectionTable();
+}
+
 function _renderSelectionTable() {
   const hw = _hw();
   const holdings = hw.portfolioHoldings || [];
@@ -162,10 +241,8 @@ function _renderSelectionTable() {
       const type = a
         ? hedgeLabel(a.hedge_type)
         : hedgeLabel(hedgeType(id, hw.instruments[id]?.region, h.allocation_pct));
-      const cost = a
-        ? `${_esc(a.strike_label)} &middot; ${Number(a.cost_pct).toFixed(2)}%${a.monthly_cost_eur != null ? ` (${pSym()}${Number(a.monthly_cost_eur).toFixed(0)})` : ''}`
-        : '—';
       const sel = hw.selections[id] || 'put_buy';
+      const cost = _pickCell(id, sel) || (a ? _strikeAndCost(a, sel, CCY_SYMBOL[hw.instruments[id]?.currency] || '') : '—');
       const opts = Object.entries(STRATEGY_LABELS)
         .map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`)
         .join('');
@@ -227,6 +304,7 @@ async function _loadAdvisor(force) {
     hw.selections[id] = data.recommendation;
   }
   hw.advisor = { key, data, error: null };
+  hw.advisorPicks[id] = { key, data };   // keep it for the table row once another instrument is active
   _renderAdvisor(false);
   _renderStatus(`Hedge Advisor (${_esc(data.data_source)})`, true);
   _renderSelectionTable();
@@ -254,6 +332,7 @@ export async function loadRecommendationStep() {
   }
   _ensureSelections();
   _renderSelectionTable();
+  _loadAllPicks(false);   // fills in the other instruments' advisor picks, then re-renders the table
 }
 
 // ── window.hwToggleHedged(id) / hwSelectStrategy(id, strategy) ──────────────
@@ -279,4 +358,5 @@ export function hwSelectStrategy(id, strategy) {
 export async function hwRerunAdvisor() {
   await _loadAdvisor(true);
   _renderSelectionTable();
+  _loadAllPicks(true);
 }

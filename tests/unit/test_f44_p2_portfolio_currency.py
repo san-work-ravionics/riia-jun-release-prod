@@ -268,7 +268,8 @@ def test_portfolio_hedge_uses_total_value_and_currency(client, db):
     db.commit()
     from unittest.mock import patch
     mod = "rita.api.experience.portfolio_hedge"
-    with patch(f"{mod}.fetch_put_premium", return_value=None), patch(f"{mod}.put_premium_from_csv", return_value=None):
+    with patch(f"{mod}.fetch_put_premium", return_value=None), patch(f"{mod}.put_premium_from_csv", return_value=None), \
+         patch(f"{mod}.fetch_call_premium", return_value=None), patch(f"{mod}.call_premium_from_csv", return_value=None):
         r = client.get("/api/v1/experience/fno/portfolio-hedge?coverage=50")
         r2 = client.get("/api/v1/experience/fno/portfolio-hedge?coverage=50&total_value=2000000&total_value_eur=1")
     assert r.status_code == 200, r.text

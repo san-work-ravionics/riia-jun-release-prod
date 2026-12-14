@@ -31,7 +31,8 @@ def _get(client, *, live, snap):
     with patch(f"{_P}.UserPortfolioKeyRepo") as k, patch(f"{_P}.UserPortfolioRepo") as p, \
          patch(f"{_P}.MarketDataCacheRepository") as m, \
          patch(f"{_P}.fetch_put_premium", return_value=live) as fl, \
-         patch(f"{_P}.put_premium_from_csv", return_value=snap) as fc:
+         patch(f"{_P}.put_premium_from_csv", return_value=snap) as fc, \
+         patch(f"{_P}.fetch_call_premium", return_value=None), patch(f"{_P}.call_premium_from_csv", return_value=None):
         k.return_value.find_by_user_id.return_value = MagicMock(key_id="k")
         p.return_value.find_active_by_key_id.return_value = pf
         m.return_value.read_all.return_value = []
@@ -47,7 +48,8 @@ def test_monthly_cost_eur_is_the_eur_value_of_cost_pct_and_put_cost_eur_unchange
     with patch(f"{_P}.UserPortfolioKeyRepo") as k, patch(f"{_P}.UserPortfolioRepo") as p, \
          patch(f"{_P}.MarketDataCacheRepository") as m, \
          patch(f"{_P}.fetch_put_premium", return_value={"cost_pct": 0.9, "detail": "live"}), \
-         patch(f"{_P}.put_premium_from_csv", return_value=None):
+         patch(f"{_P}.put_premium_from_csv", return_value=None), \
+         patch(f"{_P}.fetch_call_premium", return_value=None), patch(f"{_P}.call_premium_from_csv", return_value=None):
         k.return_value.find_by_user_id.return_value = MagicMock(key_id="k")
         p.return_value.find_active_by_key_id.return_value = pf
         m.return_value.read_all.return_value = []

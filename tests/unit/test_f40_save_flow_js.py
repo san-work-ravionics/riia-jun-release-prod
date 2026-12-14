@@ -182,7 +182,7 @@ def test_save_step_shows_latest_save_with_strategy_per_instrument(jsroot):
     r = _flow(jsroot, r"""
 opts.plan = { key_id:'k', hedged_ids:['RELIANCE','INFY'], coverage:65, scenario_tab:'ps', duration:'1y', last_step:'save',
   selections: { RELIANCE: 'call_sell' }, updated_at:'2026-10-03T00:00:00Z' };
-await wf.loadHedgeWorkflow();
+await wf.loadHedgeWorkflow('save');   // opening step is always Exposure; the deep-link override reaches Save
 await sleep(50);
 console.log(JSON.stringify({ table: els['hw-save-history-table'].innerHTML, note: els['hw-save-history-note'].innerHTML,
   hist: log.filter(l => l.includes('/portfolio/hedge-history')).length }));""")

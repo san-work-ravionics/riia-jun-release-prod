@@ -487,7 +487,8 @@ def test_property_no_network_on_any_portfolio_or_fx_path(client, db, net_guard):
     mod = "rita.api.experience.portfolio_hedge"
     statuses = {}
     # the Kite middleware put-premium read on portfolio-hedge is pre-P2 and not a portfolio/FX read
-    with patch(f"{mod}.fetch_put_premium", return_value=None), patch(f"{mod}.put_premium_from_csv", return_value=None):
+    with patch(f"{mod}.fetch_put_premium", return_value=None), patch(f"{mod}.put_premium_from_csv", return_value=None), \
+         patch(f"{mod}.fetch_call_premium", return_value=None), patch(f"{mod}.call_premium_from_csv", return_value=None):
         for loc, ids, tv in (("india", ["NIFTY", "RELIANCE"], 1_000_000), ("us", ["NVIDIA"], 20_000),
                              (None, ["ASML", "NIFTY"], 30_000)):
             body = {"location": loc, "total_value": tv,
@@ -624,7 +625,8 @@ def test_legacy_row_round_trips_unchanged_through_every_reader(client, db, backf
 
     _seed_prices(db, ["ASML", "NIFTY"])
     mod = "rita.api.experience.portfolio_hedge"
-    with patch(f"{mod}.fetch_put_premium", return_value=None), patch(f"{mod}.put_premium_from_csv", return_value=None):
+    with patch(f"{mod}.fetch_put_premium", return_value=None), patch(f"{mod}.put_premium_from_csv", return_value=None), \
+         patch(f"{mod}.fetch_call_premium", return_value=None), patch(f"{mod}.call_premium_from_csv", return_value=None):
         ph = client.get("/api/v1/experience/fno/portfolio-hedge?coverage=50").json()
     assert ph["currency"] == "EUR"
     assert {h["instrument_id"]: h["position_eur"] for h in ph["holdings"]} == {"ASML": 3000.0, "NIFTY": 2000.0}

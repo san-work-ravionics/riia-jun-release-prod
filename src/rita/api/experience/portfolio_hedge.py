@@ -24,7 +24,12 @@ from rita.repositories.user_portfolio import UserPortfolioRepo
 from rita.repositories.user_portfolio_key import UserPortfolioKeyRepo
 from rita.services.user_portfolio_service import portfolio_currency, portfolio_total
 from rita.schemas.user_portfolio import HoldingItem
-from rita.services.kite_market_data import fetch_put_premium, put_premium_from_csv
+from rita.services.kite_market_data import (
+    call_premium_from_csv,
+    fetch_call_premium,
+    fetch_put_premium,
+    put_premium_from_csv,
+)
 
 router = APIRouter(prefix="/api/v1/experience/fno", tags=["experience:portfolio-hedge"])
 
@@ -56,7 +61,12 @@ class HedgeHolding(BaseModel):
     cost_detail: str | None = None   # e.g. 'Zerodha RELIANCE26OCT2400PE @ 31.5 (expiry 2026-10-27)'
     protected_pct: int
     ann_vol_pct: float        # annualised realised volatility %
-    call_sell_cost_pct: float # monthly BS call premium at symmetric OTM level
+    call_sell_cost_pct: float # monthly call premium at the symmetric OTM level (Zerodha when call_sell_source != 'estimated', else BS)
+    call_sell_source: str = "estimated"      # 'kite' | 'kite_csv' | 'estimated'
+    call_sell_strike_label: str | None = None  # listed call strike when priced from Zerodha, e.g. '+8.4% OTM ≈ 70,000'
+    call_sell_detail: str | None = None
+    cost_premium_px: float | None = None       # Zerodha put premium per unit, instrument currency (INR); None when estimated
+    call_sell_premium_px: float | None = None  # Zerodha call premium per unit, instrument currency (INR)
     duration: str             # '1m' | '3m' | '1y'
     # EUR-denominated fields (None when portfolio has no total_value_eur stored)
     position_eur: float | None = None        # allocation_pct/100 * total_value_eur
@@ -302,17 +312,37 @@ def get_portfolio_hedge(
 
         # Real hedge cost for India F&O names / indices: live Zerodha option quotes, else the
         # deployed snapshot CSV; the model estimate stays when neither is available.
-        cost_source, cost_detail = "estimated", None
+        cost_source, cost_detail, cost_premium_px = "estimated", None, None
         if eligible or inst_id in {"NIFTY", "BANKNIFTY"}:
             spread = 6.0 if hedge_type == "put_spread" else None
             kite = fetch_put_premium(inst_id, strike_pct, spread_width_pct=spread)
-            if kite is not None:
-                cost_pct, cost_source, cost_detail = kite["cost_pct"], "kite", kite["detail"]
-            else:
+            src = "kite"
+            if kite is None:
                 # Prod has no Kite: use the snapshot CSV fetched locally and deployed as data.
-                snap = put_premium_from_csv(inst_id, strike_pct, spread_width_pct=spread)
-                if snap is not None:
-                    cost_pct, cost_source, cost_detail = snap["cost_pct"], "kite_csv", snap["detail"]
+                kite = put_premium_from_csv(inst_id, strike_pct, spread_width_pct=spread)
+                src = "kite_csv"
+            if kite is not None:
+                cost_pct, cost_source, cost_detail = kite["cost_pct"], src, kite["detail"]
+                cost_premium_px = kite.get("price")
+                # Show the real listed strike (e.g. 58,900) — not spot × (1 − x%), which is no contract.
+                if spread is None and kite.get("strike") and kite.get("spot"):
+                    actual = (kite["strike"] / kite["spot"] - 1.0) * 100.0
+                    strike_label = f"{actual:+.1f}% OTM ≈ {kite['strike']:,.0f}"
+
+        # Covered-call premium (sell at the bid) at the mirrored OTM strike: live Zerodha quote, else
+        # the deployed snapshot CSV; the BS estimate from _coverage_params stays when neither exists.
+        call_sell_source, call_sell_strike_label, call_sell_detail, call_sell_premium_px = "estimated", None, None, None
+        if eligible or inst_id in {"NIFTY", "BANKNIFTY"}:
+            call_pct = abs(strike_pct)
+            for _fn, _src in ((fetch_call_premium, "kite"), (call_premium_from_csv, "kite_csv")):
+                ck = _fn(inst_id, call_pct)
+                if ck is not None:
+                    call_sell_cost_pct, call_sell_source, call_sell_detail = ck["cost_pct"], _src, ck["detail"]
+                    call_sell_premium_px = ck.get("price")
+                    if ck.get("strike") and ck.get("spot"):
+                        actual = (ck["strike"] / ck["spot"] - 1.0) * 100.0
+                        call_sell_strike_label = f"+{actual:.1f}% OTM ≈ {ck['strike']:,.0f}"
+                    break
 
         # Quarterly risk from full history
         all_recs = sorted(by_inst.get(inst_id, []), key=lambda r: r.date)
@@ -349,6 +379,11 @@ def get_portfolio_hedge(
             protected_pct=protected_pct,
             ann_vol_pct=round(vol, 2),
             call_sell_cost_pct=call_sell_cost_pct,
+            call_sell_source=call_sell_source,
+            call_sell_strike_label=call_sell_strike_label,
+            call_sell_detail=call_sell_detail,
+            cost_premium_px=cost_premium_px,
+            call_sell_premium_px=call_sell_premium_px,
             duration="1y",
             position_eur=pos_eur,
             put_cost_eur=put_cost_eur,

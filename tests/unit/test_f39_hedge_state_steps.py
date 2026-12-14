@@ -247,7 +247,7 @@ console.log(JSON.stringify({ cov, coverage: hw.coverage, puts: puts.map(p => p.c
 
 # ── restore / ensureExposure / empty state ──────────────────────────────────────────
 
-def test_restore_to_later_step_loads_exposure_first_and_only_once(jsroot):
+def test_restore_always_opens_on_exposure_and_loads_it_only_once(jsroot):
     r = _flow(jsroot, r"""
 opts.plan = { key_id:'k', hedged_ids:['INFY'], coverage:65, scenario_tab:'ps', duration:'1y', last_step:'save', updated_at:'2026-10-03T00:00:00Z' };
 await wf.loadHedgeWorkflow();
@@ -256,7 +256,8 @@ await wf.ensureExposure(); await wf.ensureExposure();
 const loads2 = log.filter(l => l.includes('/user-portfolio')).length;
 console.log(JSON.stringify({ step: hw.step, loaded: hw.exposureLoadedAt != null, hedged: hw.hedgedIds,
   holdings: hw.portfolioHoldings.length, loads1, loads2, puts: puts.length }));""")
-    assert r["step"] == "save" and r["loaded"] is True
+    # 2026-12-14: the saved last_step ('save') no longer picks the opening step — always Exposure.
+    assert r["step"] == "exposure" and r["loaded"] is True
     assert r["holdings"] == 2 and r["hedged"] == ["INFY"]
     assert r["loads1"] == 1 and r["loads2"] == 1
     assert r["puts"] == 0              # restore never rewrites the plan
