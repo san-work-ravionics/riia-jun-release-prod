@@ -48,7 +48,7 @@ globalThis.window = globalThis;
 globalThis.sessionStorage = { getItem:k=>store[k]??null, setItem:(k,v)=>{store[k]=String(v)}, removeItem:k=>{delete store[k]} };
 globalThis.location = { hostname:'localhost', href:'http://localhost/' };
 const els = {};
-const WATCH = new Set(['hw-exp-hqs-banner','hw-exp-latest-view','hw-exp-sigma-kpis','hw-stepper','hw-save-history-table','hw-save-history-note','hw-save-summary','hw-save-status']);
+const WATCH = new Set(['hw-exp-hqs-banner','hw-exp-latest-view','hw-exp-sigma-kpis','hw-stepper','hw-save-history-table','hw-save-history-note','hw-save-summary','hw-save-status','hw-wi-panels','hw-wi-sigma-headline','hw-wi-sigma-label','hw-wi-sigma-ticks','hw-wi-scenario-table','hw-wi-eq-title','hw-wi-stress-table','hw-wi-scope-a','hw-wi-scope-b','hw-wi-scope-c','hw-wi-equity-leg','hw-wi-margin-impact']);
 globalThis.document = {
   getElementById: (id) => WATCH.has(id) ? (els[id] ??= { innerHTML: '', style: {} }) : null,
   querySelector:()=>null, querySelectorAll:()=>[], addEventListener(){} };
@@ -209,3 +209,70 @@ def test_actions_table_removed_everywhere():
     for needle in ("hw-save-actions-table", "_renderActionsTable", "/api/v1/portfolio/hedge-history",
                    "not stored with the plan", "history.actions"):
         assert needle not in save_js, needle
+
+
+def test_whatif_sigma_lever_renders_panels_headline_and_follows_the_stop(jsroot):
+    r = _flow(jsroot, r"""
+await wf.hwGoToStep('exposure', false);
+hw.hedgedIds = ['RELIANCE'];
+hw.greeks = [{ und: 'RELIANCE', ann_vol_pct: 24, allocation_pct: 60 }, { und: 'INFY', ann_vol_pct: 20, allocation_pct: 40 }];
+await wf.hwGoToStep('whatif', false);
+await sleep(50);
+wi.hwSetSigmaStop(0);                       // -3σ
+const dn = { panels: els['hw-wi-panels'].innerHTML, head: els['hw-wi-sigma-headline'].innerHTML, label: els['hw-wi-sigma-label'].innerHTML, scen: els['hw-wi-scenario-table'].innerHTML };
+wi.hwSetSigmaStop(6);                       // +3σ
+const up = { head: els['hw-wi-sigma-headline'].innerHTML, label: els['hw-wi-sigma-label'].innerHTML, k: hw.whatIfK, puts: puts.length };
+console.log(JSON.stringify({ dn, up }));""")
+    dn, up = r["dn"], r["up"]
+    assert "Portfolio" in dn["panels"] and "RELIANCE" in dn["panels"] and "INFY" in dn["panels"]
+    assert "with hedge" in dn["panels"] and "not hedged" in dn["panels"]       # RELIANCE hedged, INFY not
+    assert dn["label"] == "−3σ" and "−3σ" in dn["head"] and "Spend" in dn["head"] and "loss" in dn["head"]
+    assert "(selected)" in dn["scen"]
+    assert up["label"] == "+3σ" and "gain" in up["head"] and up["k"] == 3
+    assert up["puts"] == 0                                                        # lever is view-only: nothing saved
+
+
+def test_whatif_portfolio_and_instrument_tiles_set_the_whatif_scope_only(jsroot):
+    r = _flow(jsroot, r"""
+await wf.hwGoToStep('exposure', false);
+hw.hedgedIds = ['RELIANCE', 'INFY'];
+hw.greeks = [{ und: 'RELIANCE', ann_vol_pct: 24, allocation_pct: 60 }, { und: 'INFY', ann_vol_pct: 20, allocation_pct: 40 }];
+await wf.hwGoToStep('whatif', false);
+await sleep(50);
+const snap = () => ({ scope: hw.whatIfScope, expScope: hw.exposureScope, html: els['hw-wi-panels'].innerHTML, head: els['hw-wi-sigma-headline'].innerHTML,
+  tagA: els['hw-wi-scope-a'].innerHTML, stress: els['hw-wi-stress-table'].innerHTML, scen: els['hw-wi-scenario-table'].innerHTML, title: els['hw-wi-eq-title'].innerHTML });
+const port0 = snap();
+await wi.hwWiSelectInstrument('INFY'); await sleep(80);
+const inst = snap();
+wi.hwWiSelectPortfolio();
+const port1 = snap();
+console.log(JSON.stringify({ port0, inst, port1, puts: puts.length }));""")
+    p0, i, p1 = r["port0"], r["inst"], r["port1"]
+    act = lambda h: h.count("geo-kpi-active")
+    # wired to the What-if handlers, never the Exposure ones
+    assert "hwWiSelectPortfolio()" in p0["html"] and 'hwWiSelectInstrument(this.dataset.id)' in p0["html"] and "hwSelectInstrument(" not in p0["html"]
+    assert p0["scope"] == "PORTFOLIO" and act(p0["html"]) == 1 and "· Portfolio" in p0["tagA"]
+    assert i["scope"] == "INFY" and act(i["html"]) == 1 and "· INFY" in i["tagA"] and "— INFY" in i["title"]
+    assert "INFY" in i["stress"] and "RELIANCE" not in i["stress"]            # stress table follows the instrument
+    assert "RELIANCE" in p0["stress"] and "INFY" in p0["stress"]              # portfolio = every hedged instrument
+    assert i["head"] != p0["head"] and i["scen"] != p0["scen"]                # summary + scenario table are scoped
+    assert p1["scope"] == "PORTFOLIO" and p1["head"] == p0["head"] and "— INFY" in p1["title"]   # equity leg keeps last instrument
+    assert i["expScope"] == p0["expScope"] == p1["expScope"]                  # Exposure-step scope untouched
+    assert r["puts"] == 0
+
+
+def test_whatif_equity_leg_says_loading_then_names_the_error(jsroot):
+    r = _flow(jsroot, r"""
+await wf.hwGoToStep('exposure', false);
+hw.hedgedIds = ['RELIANCE'];
+hw.greeks = [{ und: 'RELIANCE', ann_vol_pct: 24, allocation_pct: 60 }];
+hw.instrumentId = 'RELIANCE';
+const p = wi.loadWhatIfStep();               // not awaited: capture the in-flight render
+const during = { leg: els['hw-wi-equity-leg'].innerHTML, margin: els['hw-wi-margin-impact'].innerHTML };
+await p; await sleep(50);                    // the stub answers equity-hedge-scenarios with a 404
+const after = { leg: els['hw-wi-equity-leg'].innerHTML, margin: els['hw-wi-margin-impact'].innerHTML };
+console.log(JSON.stringify({ during, after }));""")
+    d, a = r["during"], r["after"]
+    assert "Loading equity-leg scenarios for RELIANCE" in d["leg"] and "Loading…" in d["margin"]
+    assert "Equity-leg scenarios for RELIANCE unavailable —" in a["leg"] and "(unavailable)" not in a["leg"]
+    assert "Loading…" not in a["margin"]

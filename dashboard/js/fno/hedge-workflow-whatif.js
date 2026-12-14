@@ -20,6 +20,7 @@ import { state } from './state.js';
 import {
   buildRows, aggregates, hedgedPL, PAYOFF_MOVES, SCENARIO_MOVES,
   nSharesInfo, sharesNotice, estimateEquityHedgeMargin, estRisk,
+  hedgeImpactAt, buildVolMap, portfolioVolPct,
 } from './hedge-calc.js';
 import { hwMarkDirty, authHeaders, TAB_LABELS, STRATEGY_LABELS } from './hedge-workflow-save.js';
 import { CCY_SYMBOL, pSym, getPortfolioCurrency } from '../shared/portfolio-currency.js';
@@ -28,6 +29,9 @@ import { fxForInstrument } from '../shared/fx.js';
 const _COVERAGE_REFETCH_MS = 300;
 const _CCY_SYMBOL = CCY_SYMBOL;   // per-instrument symbols
 
+// Equity-leg fetch state for the active instrument: {id, state:'loading'|'error', msg} — so the panel
+// says "Loading…" while fetching and names the error if it fails, instead of a bare "(unavailable)".
+let _eqState = null;
 let _wiToken = 0;
 let _covTimer = null;
 
@@ -107,6 +111,7 @@ async function _fetchEquityScenarios(id) {
     return await api('/api/v1/portfolio/equity-hedge-scenarios', 'POST', body);
   } catch (e) {
     console.warn('[hedge-workflow] equity-hedge-scenarios failed', e);
+    _eqState = { id, state: 'error', msg: String(e?.message || e || 'request failed') };
     return null;
   }
 }
@@ -186,15 +191,153 @@ function _renderControls() {
   );
 }
 
-function _renderAggregatesAndTables() {
+
+// ── Lever: monthly market move in σ (downside + upside) ─────────────────────
+// Same maths as the Save step's "How this hedge helps" (hedgeImpact): the Portfolio uses the
+// portfolio's own volatility, each instrument uses its own. Nothing is persisted.
+const SIGMA_STOPS = [-3, -2, -1, 0, 1, 2, 3];
+const _kLabel = (k) => (k === 0 ? 'Flat' : `${k > 0 ? '+' : '−'}${Math.abs(k)}σ`);
+const _REGION_ORDER = ['India', 'US', 'EU', 'Other'];
+const _REGION_LABELS = { India: 'India', US: 'United States', EU: 'Europe', Other: 'Other' };
+
+function _money(v) {
+  if (v == null || !Number.isFinite(Number(v))) return '—';
+  const n = Number(v);
+  return `${n < 0 ? '−' : ''}${pSym()}${Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+}
+
+// What-if scope (independent of the Exposure step's scope): 'PORTFOLIO' or a held instrument id.
+function _scope() {
   const hw = _hw();
+  const sc = hw.whatIfScope;
+  return sc && sc !== 'PORTFOLIO' && (hw.portfolioHoldings || []).some((h) => h.instrument_id === sc) ? sc : 'PORTFOLIO';
+}
+
+// Rows the plots/tables use for the scope: all hedged rows, or just the selected instrument
+// (its own strike/cost at weight 100, as the Save step does per instrument).
+function _scopedRows(rows, scope) {
+  return scope === 'PORTFOLIO' ? rows : rows.filter((r) => r.id === scope).map((r) => ({ ...r, weight: 100 }));
+}
+
+function _lever() {
+  const hw = _hw();
+  const k = SIGMA_STOPS.includes(hw.whatIfK) ? hw.whatIfK : -1;
   const rows = _rows();
+  const vm = buildVolMap(hw.positions, hw.greeks, hw.apiHedge);
+  const portVol = portfolioVolPct(hw.greeks, hw.portfolioHoldings, vm);
+  const total = hw.totalValueEur;
+  const tab = hw.scenarioTab || 'pp';
+  const port = hedgeImpactAt(rows, hw.apiHedge, tab, portVol, total, k);
+  const items = (hw.portfolioHoldings || []).map((h) => {
+    const id = h.instrument_id;
+    const row = rows.find((r) => r.id === id) || null;
+    const expo = total != null ? (total * h.allocation_pct) / 100 : null;
+    const imp = hedgeImpactAt(row ? [{ ...row, weight: 100 }] : [], hw.apiHedge, tab, vm[id], expo, k);
+    return { id, row, expo, imp };
+  });
+  const scope = _scope();
+  const scopeItem = scope === 'PORTFOLIO' ? null : items.find((i) => i.id === scope) || null;
+  return { k, rows, port, items, total, scope, scopeItem, scopeImp: scopeItem ? scopeItem.imp : port };
+}
+
+function _tile(label, hedgedEur, unhedgedEur, costEur, hedged, wide = false, id = null, active = false) {
+  const cls = hedgedEur == null ? '' : hedgedEur < 0 ? 'neg' : 'pos';
+  // Both tiles are clickable and set the What-if scope (this step only): the Portfolio tile →
+  // whole portfolio; an instrument tile → that instrument (also the equity-leg/margin instrument).
+  const click = id
+    ? ` data-id="${_esc(id)}" onclick="hwWiSelectInstrument(this.dataset.id)"`
+    : ' onclick="hwWiSelectPortfolio()"';
+  const act = active ? ' geo-kpi-active' : '';
+  return `<div class="kpi geo-kpi${act}"${click} style="padding:6px 8px;min-width:${wide ? 150 : 118}px;cursor:pointer;">
+    <div class="kpi-label" style="font-size:10px;font-weight:600;line-height:1.3">${label}</div>
+    <div class="kpi-value ${cls}" style="font-size:14px">${_money(hedgedEur)}</div>
+    <div class="kpi-delta neu" style="font-size:10px">${hedged ? 'with hedge' : 'not hedged'}</div>
+    <div class="kpi-delta neu" style="font-size:10px">no hedge: ${_money(unhedgedEur)}</div>
+    <div class="kpi-delta neu" style="font-size:10px">${hedged ? `cost: ${_money(costEur)}/mo` : '&nbsp;'}</div>
+  </div>`;
+}
+
+function _renderLever() {
+  const hw = _hw();
+  const L = _lever();
+  const idx = SIGMA_STOPS.indexOf(L.k);
+  const input = document.getElementById('hw-wi-sigma-input');
+  if (input) input.value = idx;
+  setEl('hw-wi-sigma-label', _kLabel(L.k));
+  setEl('hw-wi-sigma-ticks', SIGMA_STOPS.map((k) => `<span>${_kLabel(k)}</span>`).join(''));
+
+  const hedgedItems = L.items.filter((i) => i.row);
+  const inScope = L.scope === 'PORTFOLIO' ? hedgedItems : hedgedItems.filter((i) => i.id === L.scope);
+  const si = L.scopeImp;
+  const scopeName = L.scope === 'PORTFOLIO' ? 'the portfolio' : _esc(hw.instruments[L.scope]?.name || L.scope);
+  if (!si) {
+    setEl('hw-wi-sigma-headline', '<span class="kpi-sub">Volatility not available — the monthly move cannot be sized.</span>');
+  } else {
+    const exposure = inScope.reduce((s, i) => s + (i.expo || 0), 0);
+    const word = si.movePct < 0 ? 'loss' : si.movePct > 0 ? 'gain' : 'result';
+    const spend = inScope.length
+      ? `Spend <strong>${_money(si.premiumEur)}</strong> a month (${si.premiumPct.toFixed(2)}% of ${scopeName}) to protect <strong>${_money(exposure)}</strong>${L.scope === 'PORTFOLIO' ? ` across ${inScope.length} of ${L.items.length} instruments` : ''}. `
+      : (L.scope === 'PORTFOLIO'
+        ? 'No instruments hedged yet — select some in the Recommendation step. '
+        : `${scopeName} is not hedged — tick it in the Recommendation step to price a hedge. `);
+    setEl(
+      'hw-wi-sigma-headline',
+      `${spend}At <strong>${_kLabel(L.k)}</strong> (${_fmtPct(si.movePct)} in a month) the ${word} on ${scopeName} goes from <strong>${_money(si.unhedgedEur)}</strong> to <strong>${_money(si.hedgedEur)}</strong>${inScope.length ? ' after the premium' : ''}.`
+    );
+  }
+  const tag = L.scope === 'PORTFOLIO' ? ' · Portfolio' : ` · ${_esc(L.scope)}`;
+  for (const id of ['hw-wi-scope-a', 'hw-wi-scope-b', 'hw-wi-scope-c']) setEl(id, tag);
+
+  // Portfolio panel + instrument panels by region (same grouping as the Exposure step).
+  const groups = {};
+  for (const it of L.items) (groups[hw.instruments[it.id]?.region || 'Other'] ||= []).push(it);
+  const order = [..._REGION_ORDER, ...Object.keys(groups).filter((r) => !_REGION_ORDER.includes(r))].filter((r) => groups[r]?.length);
+  const portCard = `<div class="card"><div class="card-hdr"><span class="card-title">Portfolio</span></div>
+    <div style="padding:4px 0">${_tile('All positions', L.port?.hedgedEur, L.port?.unhedgedEur, L.port?.premiumEur, hedgedItems.length > 0, true, null, L.scope === 'PORTFOLIO')}</div></div>`;
+  const cards = order.map((r) => `<div class="card"><div class="card-hdr"><span class="card-title">${_REGION_LABELS[r] || r}</span></div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;padding:4px 0">${groups[r].map((it) => {
+      const name = hw.instruments[it.id]?.name || it.id;
+      return _tile(_esc(name), it.imp?.hedgedEur, it.imp?.unhedgedEur, it.imp?.premiumEur, !!it.row, false, it.id, it.id === L.scope);
+    }).join('')}</div></div>`).join('');
+  setEl('hw-wi-panels', `<div class="card-row" style="margin-bottom:0;grid-template-columns:max-content repeat(${Math.max(order.length, 1)},1fr)">${portCard}${cards}</div>`);
+  return L;
+}
+
+// ── What-if scope (this step only; the Exposure step keeps its own scope) ──────
+export function hwWiSelectPortfolio() {
+  _hw().whatIfScope = 'PORTFOLIO';
+  _renderAggregatesAndTables();
+}
+
+// An instrument tile sets the scope AND the active instrument, so the equity-leg payoff / margin
+// follow it (same instrumentId the other steps use); exposureScope is deliberately left alone.
+export function hwWiSelectInstrument(id) {
+  const hw = _hw();
+  hw.whatIfScope = id;
+  hw.instrumentId = id;
+  _renderAggregatesAndTables();
+  return loadWhatIfStep();
+}
+
+// ── window.hwSetSigmaStop(idx) — lever moved (view-only: nothing is saved) ───
+export function hwSetSigmaStop(idx) {
+  const i = parseInt(idx, 10);
+  if (!(i >= 0 && i < SIGMA_STOPS.length)) return;
+  _hw().whatIfK = SIGMA_STOPS[i];
+  _renderAggregatesAndTables();
+}
+
+function _renderAggregatesAndTables() {
+  const L = _renderLever();
+  const hw = _hw();
+  const rows = _scopedRows(_rows(), L.scope);
   if (!rows.length) {
     hw.payoff = null;
-    setEl('hw-wi-aggregates', `<div class="kpi-sub">Select instruments in the Recommendation step.</div>`);
-    setEl('hw-wi-scenario-table', `<div class="kpi-sub">Select instruments</div>`);
+    const none = L.scope === 'PORTFOLIO' ? 'Select instruments in the Recommendation step.' : `${_esc(L.scope)} is not hedged — tick it in the Recommendation step.`;
+    setEl('hw-wi-aggregates', `<div class="kpi-sub">${none}</div>`);
+    setEl('hw-wi-scenario-table', `<div class="kpi-sub">${none}</div>`);
     setEl('hw-wi-cost-display', '—');
-    setEl('hw-wi-stress-table', `<div class="kpi-sub">Select instruments</div>`);
+    setEl('hw-wi-stress-table', `<div class="kpi-sub">${none}</div>`);
     mkChart('hw-wi-payoff-chart', { type: 'line', data: { labels: [], datasets: [] } });
     return;
   }
@@ -209,7 +352,10 @@ function _renderAggregatesAndTables() {
      <div class="kpi"><div class="kpi-label">Monthly cost</div><div class="kpi-value">${totalCost.toFixed(2)}%</div><div class="kpi-sub">premium drag</div></div>`
   );
 
-  const scen = SCENARIO_MOVES.map((m) => {
+  const sel = L.scopeImp
+    ? `<tr style="background:var(--surface2);font-weight:600"><td>${_kLabel(L.k)} (selected)</td><td style="text-align:right">${_fmtPct(L.scopeImp.movePct, 1)}</td><td style="text-align:right">${_fmtPct(L.scopeImp.hedgedPct, 1)}</td></tr>`
+    : '';
+  const scen = sel + SCENARIO_MOVES.map((m) => {
     const h = hedgedPL(m, hw.scenarioTab, avgStrike, totalCost);
     return `<tr><td>${m === 0 ? 'Flat' : (m > 0 ? '+' : '') + m + '%'}</td><td style="text-align:right">${_fmtPct(m, 0)}</td><td style="text-align:right">${_fmtPct(h, 0)}</td></tr>`;
   }).join('');
@@ -240,6 +386,10 @@ function _renderAggregatesAndTables() {
        <tbody>${stress}</tbody></table>`
   );
 
+  // Lever marker: nearest whole-percent point on the hedged curve (clamped to the chart range).
+  const markerIdx = L.scopeImp
+    ? PAYOFF_MOVES.reduce((best, m, i) => (Math.abs(m - L.scopeImp.movePct) < Math.abs(PAYOFF_MOVES[best] - L.scopeImp.movePct) ? i : best), 0)
+    : -1;
   mkChart('hw-wi-payoff-chart', {
     type: 'line',
     data: {
@@ -247,6 +397,11 @@ function _renderAggregatesAndTables() {
       datasets: [
         { label: 'hedged', data: hedged, borderColor: '#BE185D', borderWidth: 2.5, pointRadius: 0, tension: 0.1, fill: false },
         { label: 'unhedged', data: PAYOFF_MOVES, borderColor: 'rgba(100,116,139,.5)', borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0, fill: false },
+        ...(markerIdx >= 0 ? [{
+          label: `${_kLabel(L.k)} (selected)`, showLine: false, pointRadius: 7, pointHoverRadius: 8,
+          pointBackgroundColor: '#0056B8', borderColor: '#0056B8',
+          data: PAYOFF_MOVES.map((_, i) => (i === markerIdx ? hedged[i] : null)),
+        }] : []),
       ],
     },
     options: {
@@ -266,6 +421,7 @@ function _renderAggregatesAndTables() {
 function _renderEquityLeg() {
   const hw = _hw();
   const id = hw.instrumentId;
+  setEl('hw-wi-eq-title', id ? ` — ${_esc(id)}` : '');
   if (!id) {
     setEl('hw-wi-equity-leg', `<div class="kpi-sub">—</div>`);
     return;
@@ -283,7 +439,14 @@ function _renderEquityLeg() {
   }
   const eq = hw.eqScenarios[_eqKey(id)];
   if (!eq) {
-    setEl('hw-wi-equity-leg', `<div class="kpi-sub">Equity-leg scenarios — (unavailable)</div>`);
+    const st = _eqState && _eqState.id === id ? _eqState : null;
+    const msg = st?.state === 'loading'
+      ? `Loading equity-leg scenarios for ${_esc(id)}…`
+      : st?.state === 'error'
+        ? `Equity-leg scenarios for ${_esc(id)} unavailable — ${_esc(st.msg)}`
+        : `Equity-leg scenarios for ${_esc(id)} — (unavailable)`;
+    setEl('hw-wi-equity-leg', `<div class="kpi-sub">${msg}</div>`);
+    mkChart('hw-wi-equity-payoff-chart', { type: 'line', data: { labels: [], datasets: [] } });
     return;
   }
   const p = eq.portfolio;
@@ -330,8 +493,9 @@ function _renderEquityLeg() {
 function _renderMargin() {
   const m = _hw().marginImpact;
   if (!m) {
-    setEl('hw-wi-margin-impact', `<div class="kpi-label">Margin impact</div><div class="kpi-value">—</div>`);
-    setEl('hw-wi-live-badge', badge('Estimated'));
+    const loading = _eqState?.state === 'loading';
+    setEl('hw-wi-margin-impact', `<div class="kpi-label">Margin impact</div><div class="kpi-value">${loading ? 'Loading…' : '—'}</div>`);
+    setEl('hw-wi-live-badge', loading ? '' : badge('Estimated'));
     return;
   }
   setEl(
@@ -378,6 +542,8 @@ export async function loadWhatIfStep() {
   const token = ++_wiToken;
   const id = hw.instrumentId;
   setEl('hw-wi-status', 'Loading…');
+  const needEq = id && _holding(id) && !hw.eqScenarios[_eqKey(id)];
+  _eqState = needEq ? { id, state: 'loading', msg: '' } : null;
   _renderAll(); // cached values first (no flash)
 
   const [hedgeRes, eqRes] = await Promise.allSettled([
@@ -386,7 +552,8 @@ export async function loadWhatIfStep() {
   ]);
   if (token !== _wiToken || hw.instrumentId !== id) return;
   if (hedgeRes.status === 'fulfilled' && hedgeRes.value) hw.apiHedge = hedgeRes.value;
-  if (eqRes.status === 'fulfilled' && eqRes.value && id) hw.eqScenarios[_eqKey(id)] = eqRes.value;
+  if (eqRes.status === 'fulfilled' && eqRes.value && id) { hw.eqScenarios[_eqKey(id)] = eqRes.value; _eqState = null; }
+  else if (id && _eqState?.state !== 'error') _eqState = { id, state: 'error', msg: 'no response' };
   const failed = [];
   if (!(hedgeRes.status === 'fulfilled' && hedgeRes.value)) failed.push('portfolio-hedge');
   if (id && _holding(id) && !(eqRes.status === 'fulfilled' && eqRes.value)) failed.push('equity-leg');

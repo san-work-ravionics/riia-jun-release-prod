@@ -68,6 +68,8 @@ export const state = {
     totalValueEur: null,          // F44 P2: portfolio total in the portfolio currency (total_value ?? total_value_eur)
     apiHedge: null,               // GET portfolio-hedge response
     advisor: { key: null, data: null, error: null },  // key = `${instrumentId}|${nShares}`
+    whatIfScope: 'PORTFOLIO',   // What-if only (Exposure keeps exposureScope): 'PORTFOLIO' or an instrument id
+    whatIfK: -1,        // What-if lever stop in monthly σ (-3…+3; 0 = flat)
     advisorPicks: {},   // instrumentId -> { key, data } — the advisor's recommendation for every held instrument (table rows)
     eqScenarios: {},              // `${id}|${nShares}` -> equity-hedge-scenarios response
     savedPlan: null,              // last hedge-plan row (GET / PUT response)

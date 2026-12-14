@@ -106,7 +106,7 @@ import { taAnRefresh, taAnFromChanged, taAnToggleEstimate, taAnToggleInfo, taAnS
 import { taImpFilesChosen, taImpUpload, taImpSetFilter, taImpPage, taImpRefresh, taImpDelete, taSampleLoad, taSampleRemove } from './trade-import.js';
 import { loadHedgeWorkflow, hwGoToStep, hwSelectInstrument, hwSelectPortfolio, hwRefreshStep } from './hedge-workflow.js';
 import { hwToggleHedged, hwSelectStrategy, hwRerunAdvisor } from './hedge-workflow-recommendation.js';
-import { hwSetCoverage, hwSetScenarioTab } from './hedge-workflow-whatif.js';
+import { hwSetCoverage, hwSetScenarioTab, hwSetSigmaStop, hwWiSelectPortfolio, hwWiSelectInstrument } from './hedge-workflow-whatif.js';
 import { hwSave, hwSaveSelectRow } from './hedge-workflow-save.js';
 
 window.setLanguage        = setLanguage;
@@ -138,6 +138,9 @@ window.hwToggleHedged      = hwToggleHedged;
 window.hwSelectStrategy    = hwSelectStrategy;
 window.hwRerunAdvisor      = hwRerunAdvisor;
 window.hwSetCoverage       = hwSetCoverage;
+window.hwSetSigmaStop      = hwSetSigmaStop;
+window.hwWiSelectPortfolio = hwWiSelectPortfolio;
+window.hwWiSelectInstrument = hwWiSelectInstrument;
 window.hwSetScenarioTab    = hwSetScenarioTab;
 window.hwSave              = hwSave;
 window.hwSaveSelectRow     = hwSaveSelectRow;

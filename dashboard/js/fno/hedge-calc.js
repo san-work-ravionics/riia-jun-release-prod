@@ -261,6 +261,26 @@ export function hedgeImpact(rows, apiHedge, tab, volPct, exposureEur) {
   };
 }
 
+// One lever stop: monthly move of k·σ (k may be negative or positive; 0 = flat) for the hedged
+// rows, same pricing as hedgeImpact (unchanged hedgedPL). premium* = what the hedge costs per
+// month; payout* = what the options pay out at this move (hedged − unhedged + premium);
+// protected* = net effect after paying the premium. exposureEur converts % into an amount.
+export function hedgeImpactAt(rows, apiHedge, tab, volPct, exposureEur, k) {
+  const s = monthlySigma(volPct);
+  if (s == null) return null;
+  const agg = rows && rows.length ? aggregates(rows, apiHedge) : { totalCost: 0, avgStrike: 0 };
+  const m = s * k * 100;
+  const hedged = rows && rows.length ? hedgedPL(m, tab, agg.avgStrike, agg.totalCost) : m;
+  const eur = (pct) => (exposureEur != null && Number.isFinite(exposureEur) ? exposureEur * pct / 100 : null);
+  return {
+    k, movePct: m, sigmaPct: s * 100,
+    unhedgedPct: m, hedgedPct: hedged, protectedPct: hedged - m,
+    premiumPct: agg.totalCost, payoutPct: hedged - m + agg.totalCost,
+    unhedgedEur: eur(m), hedgedEur: eur(hedged), protectedEur: eur(hedged - m),
+    premiumEur: eur(agg.totalCost), payoutEur: eur(hedged - m + agg.totalCost),
+  };
+}
+
 // Portfolio annual vol (pct): allocation-weighted analytics greeks (the Risk page's
 // Portfolio row), else weighted over holdings that have a vol in volMap.
 export function portfolioVolPct(greeks, holdings, volMap) {
