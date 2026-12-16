@@ -13,6 +13,7 @@ from rita.config import get_settings
 from rita.models.nse_option_bhav import NseOptionBhavModel
 from rita.repositories.nse_option_bhav import NseOptionBhavRepository
 from rita.services.fno_study_service import build_study, quarterly_var, usable_price
+from rita.services.hedge_strikes import one_month_sigma_pct
 
 Row = namedtuple("Row", "strike open close settle_price")
 
@@ -55,7 +56,7 @@ class FakeBhav:
         months = [divmod(on.year * 12 + on.month - 1 + k, 12) for k in range(4)]
         return {e: 100 for y, m in months if (e := self.expiry_of(y, m + 1)) >= on}
 
-    def puts_on(self, underlying, on, expiry):
+    def options_on(self, underlying, on, expiry, option_type):
         if expiry not in self.expiry_oi_on(underlying, on):
             return []
         return [self.row(on, s) for s in range(500, 1101, 25)]
@@ -84,7 +85,8 @@ def test_strike_premium_and_hedged_pnl_at_expiry():
     assert abs(c.put_strike - target) <= 12.5
     assert (c.put_premium, c.put_price_source) == (12.0, "traded")
     assert c.put_value == max(c.put_strike - c.sell_spot, 0)
-    assert c.hedged_pnl == round(c.pnl + c.put_value - 12.0, 2)
+    assert c.call_value == max(c.sell_spot - c.call_strike, 0)
+    assert c.hedged_pnl == round(c.pnl + (c.put_value - 12.0) + (12.0 - c.call_value), 2)
     assert c.buy_price == round(c.buy_spot * 1.011, 2)
 
 
@@ -220,7 +222,7 @@ def test_repository_per_date_reads():
     assert repo.latest_date("BANKNIFTY") is None
     assert repo.date_on_or_before("NIFTY", date(2025, 1, 1)) == date(2025, 1, 1)
     assert repo.expiry_oi_on("NIFTY", date(2025, 1, 1)) == {date(2025, 3, 27): 0}
-    rows = repo.puts_on("NIFTY", date(2025, 1, 1), date(2025, 3, 27))
+    rows = repo.options_on("NIFTY", date(2025, 1, 1), date(2025, 3, 27), "PE")
     assert [(r.strike, r.close) for r in rows] == [(100, 2.0)]
     db.close()
 
@@ -289,3 +291,10 @@ def test_route_skips_an_instrument_without_index_history(monkeypatch):
 
 def test_sigma_lookback_is_configured():
     assert get_settings().fno_study.sigma_lookback == 504
+
+
+def test_both_strikes_follow_the_hedge_workflow_rule():
+    c = _study().contracts[0]
+    assert c.sigma_pct == round(one_month_sigma_pct(c.ann_vol_pct), 2)
+    assert abs(c.put_strike - c.buy_spot * (1 - c.sigma_pct / 100)) <= 12.5
+    assert abs(c.call_strike - c.buy_spot * (1 + c.sigma_pct / 100)) <= 12.5

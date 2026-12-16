@@ -337,15 +337,15 @@ class NseOptionBhavRepository:
         )
         return {expiry: int(oi or 0) for expiry, oi in rows}
 
-    def puts_on(self, underlying: str, on: date, expiry: date) -> list:
-        """PE rows (strike, open, close, settle_price) of one trading date and expiry."""
+    def options_on(self, underlying: str, on: date, expiry: date, option_type: str) -> list:
+        """PE or CE rows (strike, open, close, settle_price) of one trading date and expiry."""
         m = NseOptionBhavModel
         return (
             self._db.query(m.strike, m.open, m.close, m.settle_price)
             .filter(
                 m.underlying == underlying,
                 m.date == on,
-                m.option_type == "PE",
+                m.option_type == option_type,
                 m.expiry == expiry,
             )
             .all()

@@ -18,6 +18,7 @@ import structlog
 from fastapi import APIRouter, HTTPException, Query
 
 from rita.api.experience.portfolio_hedge import _FNO_ELIGIBLE
+from rita.services.hedge_strikes import one_month_sigma_pct, realised_vol_pct
 from rita.services.kite_market_data import (
     call_premium_from_csv,
     fetch_call_premium,
@@ -337,13 +338,8 @@ def _build_step_volatility(df, ann_vol_override: float | None = None) -> dict:
     """Step 5 — VOLATILITY ASSESSOR: realised vol + premium assessment."""
     closes = df["Close"].dropna()
 
-    # 253-day annualised vol
-    if len(closes) >= 253:
-        daily_rets_253 = np.log(closes.iloc[-253:] / closes.iloc[-253:].shift(1)).dropna()
-        ann_vol_253 = float(daily_rets_253.std() * math.sqrt(252) * 100)
-    else:
-        daily_rets_all = np.log(closes / closes.shift(1)).dropna()
-        ann_vol_253 = float(daily_rets_all.std() * math.sqrt(252) * 100) if len(daily_rets_all) > 1 else 25.0
+    # 253-day annualised vol (same rule as the FnO Study)
+    ann_vol_253 = realised_vol_pct(closes.to_numpy())
 
     # 30-day annualised vol
     if len(closes) >= 30:
@@ -602,7 +598,7 @@ def _build_step_hedge(
         secondary_rationale = "Generate income from covered calls to offset put cost."
 
     # Strike at 1 sigma OTM (approx 7.5% for typical vol)
-    sigma_pct = min(ann_vol / math.sqrt(12), 15.0)  # 1-month 1-sigma as % of spot
+    sigma_pct = one_month_sigma_pct(ann_vol)  # 1-month 1-sigma as % of spot
     strike_pct = round(sigma_pct, 2)
 
     # Option pricing: Zerodha where available, else Black-Scholes

@@ -23,7 +23,8 @@ class FuturesContract(BaseModel):
     pnl: float | None
     pnl_pct: float | None
     status: str
-    sigma_pct: float | None = None
+    ann_vol_pct: float | None = None
+    sigma_pct: float | None = None  # 1-month 1-sigma: distance of both strikes from spot
     expiry_date: str | None = None
     put_strike: int | None = None
     put_premium: float | None = None
@@ -31,7 +32,13 @@ class FuturesContract(BaseModel):
     put_value: float | None = None
     put_mark_source: PriceSource | None = None  # open contracts only
     put_mark_date: str | None = None  # open contracts only: bhav date of put_value
-    hedged_pnl: float | None = None
+    call_strike: int | None = None
+    call_premium: float | None = None  # received
+    call_price_source: PriceSource | None = None
+    call_value: float | None = None  # owed
+    call_mark_source: PriceSource | None = None
+    call_mark_date: str | None = None
+    hedged_pnl: float | None = None  # needs both legs
 
 
 class QuarterSummary(BaseModel):

@@ -1,8 +1,9 @@
-"""FnO rolling futures study with a real put hedge (pure calculation, no I/O).
+"""FnO rolling futures study with a put + call hedge (pure calculation, no I/O).
 
-Each month the third-month future is bought (spot x 1.011) together with a put of
-the same expiry, struck 1 sigma below that day's index, and both are held to expiry.
-Put prices come from the option bhav data passed in; a missing price stays missing.
+Each month the third-month future is bought (spot x 1.011), a put is bought and a
+call is sold, all with the same expiry, and held to it. Strikes follow the Hedge
+Advisor rule (services/hedge_strikes.py): 1-month 1 sigma below / above spot.
+Option prices come from the bhav data passed in; a missing price stays missing.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from collections import defaultdict
 from datetime import date
 from typing import Any, Protocol, Sequence
 
+from rita.services.hedge_strikes import VOL_WINDOW, one_month_sigma_pct, realised_vol_pct
 from rita.schemas.fno_study import (
     CumulativePoint,
     FuturesContract,
@@ -36,7 +38,9 @@ class OptionLookup(Protocol):
 
     def expiry_oi_on(self, underlying: str, on: date) -> dict[date, int]: ...
 
-    def puts_on(self, underlying: str, on: date, expiry: date) -> list[Any]: ...
+    def options_on(
+        self, underlying: str, on: date, expiry: date, option_type: str
+    ) -> list[Any]: ...
 
 
 def quarterly_var(closes: Sequence[float], lookback: int) -> tuple[float | None, float | None]:
@@ -113,7 +117,65 @@ def _expiry_and_sell_date(
     return expiry, dates[i - 1] if i else None
 
 
-def _buy_put(
+_LEGS = (("put", "PE", -1), ("call", "CE", 1))  # (field prefix, option type, side of spot)
+
+
+def _open_leg(
+    contract: FuturesContract,
+    bhav: OptionLookup,
+    underlying: str,
+    buy_date: date,
+    expiry: date,
+    leg: str,
+    option_type: str,
+    side: int,
+) -> None:
+    """Strike nearest 1 sigma from spot, and its premium, from the rows of the buy date."""
+    target = contract.buy_spot * (1 + side * contract.sigma_pct / 100)
+    priced = [
+        (row.strike, price)
+        for row in bhav.options_on(underlying, buy_date, expiry, option_type)
+        if (price := usable_price(row)) is not None
+    ]
+    if not priced:
+        return
+    strike, (premium, source) = min(priced, key=lambda p: (abs(p[0] - target), p[0]))
+    setattr(contract, f"{leg}_strike", int(strike))
+    setattr(contract, f"{leg}_premium", round(premium, 2))
+    setattr(contract, f"{leg}_price_source", source)
+
+
+def _value_leg(
+    contract: FuturesContract,
+    bhav: OptionLookup,
+    underlying: str,
+    leg: str,
+    option_type: str,
+    side: int,
+) -> None:
+    """Intrinsic value at expiry, or the latest listed price while the contract is open."""
+    strike = getattr(contract, f"{leg}_strike")
+    if strike is None:
+        return
+    if contract.status == "closed":
+        setattr(contract, f"{leg}_value", round(max(side * (contract.sell_spot - strike), 0.0), 2))
+        return
+    mark_date = bhav.latest_date(underlying)
+    if mark_date is None or str(mark_date) < contract.buy_date:
+        return
+    expiry = date.fromisoformat(contract.expiry_date)
+    for row in bhav.options_on(underlying, mark_date, expiry, option_type):
+        if row.strike == strike and (price := usable_price(row)):
+            # From expiry day on, settle_price of an untraded option holds the index level.
+            if mark_date >= expiry and price[1] == "settlement":
+                return
+            setattr(contract, f"{leg}_value", round(price[0], 2))
+            setattr(contract, f"{leg}_mark_source", price[1])
+            setattr(contract, f"{leg}_mark_date", str(mark_date))
+            return
+
+
+def _hedge(
     contract: FuturesContract,
     bhav: OptionLookup,
     underlying: str,
@@ -121,48 +183,20 @@ def _buy_put(
     year: int,
     month: int,
 ) -> None:
-    """Fill strike, premium and source from the rows of the buy date, if there are any."""
+    """Buy the put, sell the call, and combine them with the future."""
     if contract.sigma_pct is None or contract.expiry_date is None:
         return
-    listed = _monthly_expiry(bhav.expiry_oi_on(underlying, buy_date), year, month)
-    if listed is None:
+    expiry = _monthly_expiry(bhav.expiry_oi_on(underlying, buy_date), year, month)
+    if expiry is None:
         return
-    target = contract.buy_spot * (1 - contract.sigma_pct / 100)
-    priced = [
-        (row.strike, price)
-        for row in bhav.puts_on(underlying, buy_date, listed)
-        if (price := usable_price(row)) is not None
-    ]
-    if not priced:
-        return
-    strike, (premium, source) = min(priced, key=lambda p: (abs(p[0] - target), p[0]))
-    contract.put_strike = int(strike)
-    contract.put_premium = round(premium, 2)
-    contract.put_price_source = source
-
-
-def _value_put(contract: FuturesContract, bhav: OptionLookup, underlying: str) -> None:
-    """Intrinsic value at expiry, or the latest listed price while the contract is open."""
-    if contract.put_strike is None or contract.put_premium is None:
-        return
-    if contract.status == "closed":
-        contract.put_value = round(max(contract.put_strike - contract.sell_spot, 0.0), 2)
-    else:
-        mark_date = bhav.latest_date(underlying)
-        if mark_date is None or str(mark_date) < contract.buy_date:
-            return
-        expiry = date.fromisoformat(contract.expiry_date)
-        for row in bhav.puts_on(underlying, mark_date, expiry):
-            if row.strike == contract.put_strike and (price := usable_price(row)):
-                # From expiry day on, settle_price of an untraded option holds the index level.
-                if mark_date >= expiry and price[1] == "settlement":
-                    break
-                contract.put_mark_source = price[1]
-                contract.put_value = round(price[0], 2)
-                contract.put_mark_date = str(mark_date)
-                break
-    if contract.put_value is not None and contract.pnl is not None:
-        contract.hedged_pnl = round(contract.pnl + contract.put_value - contract.put_premium, 2)
+    for leg, option_type, side in _LEGS:
+        _open_leg(contract, bhav, underlying, buy_date, expiry, leg, option_type, side)
+        _value_leg(contract, bhav, underlying, leg, option_type, side)
+    c = contract
+    if c.pnl is not None and c.put_value is not None and c.call_value is not None:
+        c.hedged_pnl = round(
+            c.pnl + (c.put_value - c.put_premium) + (c.call_premium - c.call_value), 2
+        )
 
 
 def _build_contracts(
@@ -170,7 +204,6 @@ def _build_contracts(
     dates: list[date],
     closes: list[float],
     bhav: OptionLookup,
-    lookback: int,
 ) -> list[FuturesContract]:
     contracts: list[FuturesContract] = []
     i = bisect_left(dates, START_DATE)
@@ -188,7 +221,11 @@ def _build_contracts(
         closed = sell_date is not None
         sell_spot = closes[bisect_left(dates, sell_date)] if closed else closes[-1]
         buy_price = spot * (1 + BASIS_PREMIUM)
-        sigma, _ = quarterly_var(closes[:i], lookback)  # closes before the buy date only
+        # Closes before the buy date only; a full volatility window is required.
+        vol = sigma = None
+        if i >= VOL_WINDOW:
+            vol = realised_vol_pct(closes[:i])
+            sigma = round(one_month_sigma_pct(round(vol, 2)), 2)
         contract = FuturesContract(
             month_label=date(year, month, 1).strftime("%b'%y"),
             buy_date=str(buy_date),
@@ -200,11 +237,11 @@ def _build_contracts(
             pnl=round(sell_spot - buy_price, 2),
             pnl_pct=round((sell_spot / buy_price - 1) * 100, 2),
             status="closed" if closed else "open",
+            ann_vol_pct=None if vol is None else round(vol, 2),
             sigma_pct=sigma,
             expiry_date=str(expiry) if expiry else None,
         )
-        _buy_put(contract, bhav, underlying, buy_date, year, month)
-        _value_put(contract, bhav, underlying)
+        _hedge(contract, bhav, underlying, buy_date, year, month)
         contracts.append(contract)
 
         # The next purchase follows the near month's expiry.
@@ -276,7 +313,7 @@ def build_study(
     today = today or date.today()
     dates = sorted(d for d in closes_by_date if d <= today)
     closes = [float(closes_by_date[d]) for d in dates]
-    contracts = _build_contracts(underlying, dates, closes, bhav, sigma_lookback)
+    contracts = _build_contracts(underlying, dates, closes, bhav)
     if not contracts:
         return None
 

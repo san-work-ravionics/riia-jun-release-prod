@@ -1423,7 +1423,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
     <div class="page-hdr">
       <div>
         <div class="page-title">Study — Rolling Index Futures</div>
-        <div class="page-sub">Third-month future bought monthly from 1 Jan 2025 (spot + 1.1%) · Put of the same expiry, 1σ below the index · Held to expiry · Index points</div>
+        <div class="page-sub">Third-month future bought monthly from 1 Jan 2025 (spot + 1.1%) · Put bought and call sold, same expiry, 1-month 1σ below and above the index · Held to expiry · Index points</div>
       </div>
       <span class="phase-tag p02">Backtest</span>
     </div>
@@ -1435,7 +1435,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
     <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;font-family:var(--fm)">BANKNIFTY</div>
     <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:20px">
       <div class="card" style="text-align:center;padding:16px" id="study-kpi-pnl-BANKNIFTY"><div class="kpi-val">—</div><div class="kpi-sub">total P&L</div></div>
-      <div class="card" style="text-align:center;padding:16px" id="study-kpi-protected-BANKNIFTY"><div class="kpi-val">—</div><div class="kpi-sub">Put hedge effect</div></div>
+      <div class="card" style="text-align:center;padding:16px" id="study-kpi-protected-BANKNIFTY"><div class="kpi-val">—</div><div class="kpi-sub">Put + call hedge effect</div></div>
       <div class="card" style="text-align:center;padding:16px" id="study-kpi-avg-BANKNIFTY"><div class="kpi-val">—</div><div class="kpi-sub">avg P&L per contract</div></div>
       <div class="card" style="text-align:center;padding:16px" id="study-kpi-downside-BANKNIFTY"><div class="kpi-val" style="color:#dc2626">—</div><div class="kpi-sub">Qtr Downside (1σ)</div></div>
       <div class="card" style="text-align:center;padding:16px" id="study-kpi-probability-BANKNIFTY"><div class="kpi-val" style="color:#16a34a">—</div><div class="kpi-sub">Hist. Probability</div></div>
@@ -1446,7 +1446,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
     <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;font-family:var(--fm)">NIFTY</div>
     <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-bottom:20px">
       <div class="card" style="text-align:center;padding:16px" id="study-kpi-pnl-NIFTY"><div class="kpi-val">—</div><div class="kpi-sub">total P&L</div></div>
-      <div class="card" style="text-align:center;padding:16px" id="study-kpi-protected-NIFTY"><div class="kpi-val">—</div><div class="kpi-sub">Put hedge effect</div></div>
+      <div class="card" style="text-align:center;padding:16px" id="study-kpi-protected-NIFTY"><div class="kpi-val">—</div><div class="kpi-sub">Put + call hedge effect</div></div>
       <div class="card" style="text-align:center;padding:16px" id="study-kpi-avg-NIFTY"><div class="kpi-val">—</div><div class="kpi-sub">avg P&L per contract</div></div>
       <div class="card" style="text-align:center;padding:16px" id="study-kpi-downside-NIFTY"><div class="kpi-val" style="color:#dc2626">—</div><div class="kpi-sub">Qtr Downside (1σ)</div></div>
       <div class="card" style="text-align:center;padding:16px" id="study-kpi-probability-NIFTY"><div class="kpi-val" style="color:#16a34a">—</div><div class="kpi-sub">Hist. Probability</div></div>
@@ -1515,7 +1515,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
 
     <!-- Hedge highlight legend -->
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;font-family:var(--fm);font-size:11px;color:var(--t3)">
-      <span><span style="display:inline-block;width:12px;height:12px;background:rgba(22,163,74,.08);border-left:3px solid #16a34a;border-radius:2px;margin-right:4px;vertical-align:middle"></span>Put hedge added points: hedged P&L above unhedged. "settlement price" = the put did not trade that day. "no price" = not available, never estimated.</span>
+      <span><span style="display:inline-block;width:12px;height:12px;background:rgba(22,163,74,.08);border-left:3px solid #16a34a;border-radius:2px;margin-right:4px;vertical-align:middle"></span>Hedge added points: hedged P&L above unhedged. Hedged P&L = future P&L + (put value − put paid) + (call received − call value). Strikes follow the Hedge Workflow: annual volatility ÷ √12. "settlement price" = the option did not trade that day. "no price" = not available, never estimated.</span>
     </div>
 
     <!-- Contracts detail tables — stacked, full width -->
@@ -1523,7 +1523,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       <div class="card" style="padding:0;overflow:hidden">
         <div class="card-hdr">
           <span class="card-title">BANKNIFTY — Contracts</span>
-          <span class="card-sub">future + 1σ put · held to expiry</span>
+          <span class="card-sub">future + 1σ put bought + 1σ call sold · held to expiry</span>
         </div>
         <div class="tbl-wrap" style="max-height:400px;overflow:auto">
           <table style="width:100%;border-collapse:collapse;font-size:12px">
@@ -1537,10 +1537,13 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
                 <th style="padding:7px 8px;text-align:left;font-weight:700">Sell</th>
                 <th style="padding:7px 8px;text-align:left;font-weight:700">P&L</th>
                 <th style="padding:7px 8px;text-align:left;font-weight:700">%</th>
-                <th style="padding:7px 8px;text-align:left;font-weight:700">Sigma</th>
+                <th style="padding:7px 8px;text-align:left;font-weight:700">1σ (1 month)</th>
                 <th style="padding:7px 8px;text-align:left;font-weight:700">Put strike</th>
-                <th style="padding:7px 8px;text-align:left;font-weight:700">Premium</th>
+                <th style="padding:7px 8px;text-align:left;font-weight:700">Put paid</th>
                 <th style="padding:7px 8px;text-align:left;font-weight:700">Put value</th>
+                <th style="padding:7px 8px;text-align:left;font-weight:700">Call strike</th>
+                <th style="padding:7px 8px;text-align:left;font-weight:700">Call received</th>
+                <th style="padding:7px 8px;text-align:left;font-weight:700">Call value</th>
                 <th style="padding:7px 8px;text-align:left;font-weight:700">Hedged P&L</th>
                 <th style="padding:7px 8px;text-align:center;font-weight:700">Status</th>
               </tr>
@@ -1552,7 +1555,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       <div class="card" style="padding:0;overflow:hidden">
         <div class="card-hdr">
           <span class="card-title">NIFTY — Contracts</span>
-          <span class="card-sub">future + 1σ put · held to expiry</span>
+          <span class="card-sub">future + 1σ put bought + 1σ call sold · held to expiry</span>
         </div>
         <div class="tbl-wrap" style="max-height:400px;overflow:auto">
           <table style="width:100%;border-collapse:collapse;font-size:12px">
@@ -1566,10 +1569,13 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
                 <th style="padding:7px 8px;text-align:left;font-weight:700">Sell</th>
                 <th style="padding:7px 8px;text-align:left;font-weight:700">P&L</th>
                 <th style="padding:7px 8px;text-align:left;font-weight:700">%</th>
-                <th style="padding:7px 8px;text-align:left;font-weight:700">Sigma</th>
+                <th style="padding:7px 8px;text-align:left;font-weight:700">1σ (1 month)</th>
                 <th style="padding:7px 8px;text-align:left;font-weight:700">Put strike</th>
-                <th style="padding:7px 8px;text-align:left;font-weight:700">Premium</th>
+                <th style="padding:7px 8px;text-align:left;font-weight:700">Put paid</th>
                 <th style="padding:7px 8px;text-align:left;font-weight:700">Put value</th>
+                <th style="padding:7px 8px;text-align:left;font-weight:700">Call strike</th>
+                <th style="padding:7px 8px;text-align:left;font-weight:700">Call received</th>
+                <th style="padding:7px 8px;text-align:left;font-weight:700">Call value</th>
                 <th style="padding:7px 8px;text-align:left;font-weight:700">Hedged P&L</th>
                 <th style="padding:7px 8px;text-align:center;font-weight:700">Status</th>
               </tr>
