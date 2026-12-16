@@ -88,7 +88,7 @@ def test_lot_size_none_never_guessed():
 
 def test_exclusions_counted():
     trades = [
-        _t(1, "NIFTY25AUG24000CE", "BUY", 65),            # out of window
+        _t(1, "NIFTY25AUG24000CE", "BUY", 65),            # outside the configured months: still shown
         _t(2, "UNKNOWN25NOV1CE", "BUY", 1),               # unresolved
         _t(3, "NIFTY25NOVFUT", "BUY", 65),                # futures -> non_option
         _t(4, "RELIANCE", "BUY", 1, exchange="NSE"),      # equity -> non_option
@@ -96,11 +96,11 @@ def test_exclusions_counted():
         _t(6, "NIFTY25NOV24000CE", "BUY", 65),
     ]
     r = _build(trades=trades, underlying="NIFTY")
-    assert len(r.trades) == 1
-    assert r.excluded.model_dump() == {"non_option": 2, "other_underlying": 1, "out_of_window": 1, "unresolved": 1}
+    assert len(r.trades) == 2
+    assert r.excluded.model_dump() == {"non_option": 2, "other_underlying": 1, "out_of_window": 0, "unresolved": 1}
 
 
-def test_expiry_month_narrowing_and_outside_window_empty():
+def test_expiry_month_narrowing():
     trades = [_t(1, "NIFTY25NOV24000CE", "BUY", 65), _t(2, "NIFTY25OCT24000PE", "BUY", 65)]
     assert [t.tradingsymbol for t in _build(trades=trades, expiry_month=10).trades] == ["NIFTY25OCT24000PE"]
     r = _build(trades=trades, expiry_month=3)

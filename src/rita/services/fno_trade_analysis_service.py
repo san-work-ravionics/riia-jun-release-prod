@@ -63,11 +63,15 @@ def _worst_reason(reasons: list[Optional[str]]) -> Optional[str]:
 
 
 class _Scope:
-    """Classifies a tradingsymbol against the master / window / selected underlying."""
+    """Classifies a tradingsymbol against the master / selected underlying / selected month.
 
-    def __init__(self, master: dict[str, dict[str, Any]], months: list[int],
+    The configured ``trade_analysis.expiry_months`` window is NOT applied: it scopes the
+    imported history, and today's activity must always be shown whatever its expiry.
+    """
+
+    def __init__(self, master: dict[str, dict[str, Any]],
                  underlying: str, expiry_month: Optional[int]) -> None:
-        self.master, self.months = master, months
+        self.master = master
         self.underlying, self.expiry_month = underlying, expiry_month
         self.excluded: dict[str, set[str]] = {
             "non_option": set(), "other_underlying": set(), "out_of_window": set(), "unresolved": set(),
@@ -87,11 +91,8 @@ class _Scope:
         if self.underlying != "ALL" and meta["name"] != self.underlying:
             self.excluded["other_underlying"].add(sym)
             return None
-        if meta["expiry"].month not in self.months:
-            self.excluded["out_of_window"].add(sym)
-            return None
         if self.expiry_month is not None and meta["expiry"].month != self.expiry_month:
-            return None  # user narrowing inside the window: not an exclusion
+            return None  # user narrowing: not an exclusion
         return meta
 
     def counts(self) -> ExcludedCounts:
@@ -137,7 +138,7 @@ def build_live_payload(
             reason=_worst_reason([r.reason for r in legs.values()]),
             message="No live Kite data available.", **base)
 
-    scope = _Scope(master.body, expiry_months, underlying, expiry_month)
+    scope = _Scope(master.body, underlying, expiry_month)
 
     order_rows: list[OrderRow] = []
     for o in (orders.body or {}).get("data") or []:
