@@ -38,7 +38,7 @@ def _run(body: str, tmp_path: Path) -> dict:
     for rel, src in STUBS.items():
         (d / rel).parent.mkdir(parents=True, exist_ok=True)
         (d / rel).write_text(src, encoding="utf-8")
-    for rel in ("fno/utils.js", "fno/manoeuvre-live.js"):
+    for rel in ("fno/utils.js", "fno/manoeuvre-live.js", "fno/manoeuvre-sensitivity.js"):
         shutil.copy(JS / rel, d / rel)
     man = (JS / "fno" / "manoeuvre.js").read_text(encoding="utf-8")
     man += ("\nexport { manClosedRows, manTileTotals, manLoadClosed, manClosedFor, manRecordHistory,"
@@ -162,3 +162,17 @@ def test_save_snapshot_is_gone_from_page_and_bindings():
     for gone in ('id="man-snapshot-btn"', "man-snapshot-notes", "manSaveSnapshot"):
         assert gone not in html and gone not in man and gone not in main, gone
     assert "/man-snapshot'" not in man
+
+
+def test_hundred_point_move_and_bias(tmp_path):
+    out = _run("""
+const s = await import('./fno/manoeuvre-sensitivity.js');
+const fut = { type: 'FUT', side: 'Long', qty: 65 };
+const put = { type: 'PE', side: 'Long', qty: 65, strike_val: 25000, ltp: 200, expiry_date: '2027-01-26' };
+const at = Date.parse('2026-12-16');
+const f = s.tileSensitivity([fut], 26000, at), p = s.tileSensitivity([put], 26000, at);
+console.log(JSON.stringify({ f, p, fb: s.tileBias(f), pb: s.tileBias(p),
+  none: s.tileSensitivity([{ ...put, ltp: null }], 26000, at) }));""", tmp_path)
+    assert out["f"] == {"up": 6500, "down": -6500} and out["fb"] == "bull"
+    assert out["p"]["up"] < 0 < out["p"]["down"] and out["pb"] == "bear"
+    assert out["none"] is None

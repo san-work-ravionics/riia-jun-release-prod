@@ -8,6 +8,7 @@ import { apiBase } from './api.js';
 import { mkChart, destroyChart } from '../shared/charts.js';
 import { fetchManoeuvreLiveAll, liveLegsToRows } from './manoeuvre-live.js';
 import { loadKiteStatus } from './kite-session.js';
+import { MOVE_PTS, tileSensitivity, tileBias } from './manoeuvre-sensitivity.js';
 
 // HTML-escape for labels that may come from Kite data (F46 review C1).
 const _escHtml = s => String(s ?? '').replace(/[&<>"']/g,
@@ -43,6 +44,8 @@ let _manDrag         = null;
 // automatic refresh when the page opens on Manoeuvre).
 let _manLiveByKey  = {};     // 'NIFTY|DEC' → liveLegsToRows(view) for each available view
 let _manLiveBusy   = false;
+let _manSpotByKey  = {};     // 'NIFTY|DEC' → live index level of the last refresh
+let _manTrendByKey = {};     // 'NIFTY|DEC' → recorded month totals [{date, pnl_now}], oldest first
 
 // Positions seen by the Manoeuvre page: DB rows, with live legs replacing each refreshed und+exp.
 export function manPositions() {
@@ -187,6 +190,57 @@ export function manGetAdviceParams() {
 }
 
 // ── Section 1: Month Tiles ────────────────────────────────────────────────────
+const _BIAS = {
+  bull:      ['man.bias_bull', 'pos'],
+  bear:      ['man.bias_bear', 'neg'],
+  both_gain: ['man.bias_both_gain', 'pos'],
+  both_lose: ['man.bias_both_lose', 'neg'],
+  flat:      ['man.bias_flat', ''],
+};
+
+// Rupee change of the tile for ±100 index points, and the direction it is positioned for.
+function manSensitivityHtml(und, exp) {
+  const live = _manSpotByKey[und + '|' + exp];
+  const spot = live ?? (state.marketData[und] || {}).close;
+  const s = tileSensitivity(manPositions().filter(p => p.und === und && p.exp === exp), spot);
+  if (!s) return '';
+  const [key, cls] = _BIAS[tileBias(s)];
+  const val = v => `<span class="${pnlClass(v)}">${fmtPnl(Math.round(v))}</span>`;
+  return `<div class="kpi-sub" style="margin-top:4px;">+${MOVE_PTS} pts ${val(s.up)} · −${MOVE_PTS} pts ${val(s.down)}${live ? '' : ' · ' + t('man.sens_at_close')}</div>
+        <div class="kpi-sub ${cls}" style="font-weight:700;">${t(key)}</div>`;
+}
+
+// Change of the recorded month total: against the previous recorded day and the first one.
+function manTrendHtml(und, exp) {
+  const days = _manTrendByKey[und + '|' + exp] || [];
+  if (!days.length) return '';
+  if (days.length < 2) return `<div class="kpi-sub">${t('man.trend_one_day')}</div>`;
+  const last = days[days.length - 1];
+  const part = from => {
+    const change = last.pnl_now - from.pnl_now;
+    const arrow = change > 0 ? '▲' : change < 0 ? '▼' : '■';
+    return `<span class="${change === 0 ? '' : pnlClass(change)}">${arrow} ${fmtPnl(change)}</span> ${t('man.trend_since')} ${from.date.slice(8)}-${from.date.slice(5, 7)}`;
+  };
+  const rows = [part(days[days.length - 2])];
+  if (days.length > 2) rows.push(part(days[0]));
+  return `<div class="kpi-sub">${rows.join('<br>')}</div>`;
+}
+
+// Recorded history of every month tile; a tile that cannot be read simply shows no trend.
+async function manLoadTrends() {
+  const tiles = manActiveMonths().flatMap(m => ['NIFTY', 'BANKNIFTY'].map(u => [u, m]));
+  await Promise.all(tiles.map(async ([und, month]) => {
+    try {
+      const res = await fetch(apiBase() + `/api/v1/portfolio/man-pnl-history?month=${month}&und=${und}`);
+      const data = res.ok ? await res.json() : {};
+      _manTrendByKey[und + '|' + month] = (data.days || [])
+        .filter(d => d.total && d.total.pnl_now != null)
+        .map(d => ({ date: d.date, pnl_now: d.total.pnl_now }));
+    } catch (e) {
+      console.warn('[manoeuvre] trend load failed for', und, month, e);
+    }
+  }));
+}
 export function renderMonthTiles() {
   const months = manActiveMonths();
   const pnlByMonthUnd = (und, exp) => {
@@ -219,12 +273,22 @@ export function renderMonthTiles() {
       </div>`;
   };
 
-  let html = '<div class="kpi-row man-month-grid">';
-  for (const exp of months) {
-    html += tileHtml('NIFTY', exp);
-    html += tileHtml('BANKNIFTY', exp);
-  }
-  html += '</div>';
+  // Second row, same column order: how the month's P&L is moving and what a 100-point move does.
+  const insightHtml = (und, exp) => {
+    const body = manTrendHtml(und, exp) + manSensitivityHtml(und, exp);
+    const isSelected = exp === manSelectedMonth && und === manSelectedUnd;
+    return `
+      <div class="kpi man-month-tile${isSelected ? ' selected' : ''}" style="${body ? '' : 'opacity:.55;'}"
+           onclick="manSelectTile('${und}','${exp}')">
+        <div style="font-family:var(--fm);font-size:9px;font-weight:700;color:var(--t3);
+                    text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;">${und} ${exp}</div>
+        ${body || '<div class="kpi-sub">—</div>'}
+      </div>`;
+  };
+
+  const tiles = months.flatMap(exp => [['NIFTY', exp], ['BANKNIFTY', exp]]);
+  const row = render => `<div class="kpi-row man-month-grid">${tiles.map(([u, e]) => render(u, e)).join('')}</div>`;
+  const html = row(tileHtml) + row(insightHtml);
 
   const el = document.getElementById('man-month-tiles');
   if (el) el.innerHTML = html;
@@ -899,8 +963,9 @@ export async function manSavePnlSnapshot() {
     const setup = await manFetchSetup(manSelectedUnd, manSelectedMonth);
     const saved = await manRecordHistory(manSelectedUnd, manSelectedMonth, setup);
     if (saved) {
-      await manLoadHistory(manSelectedMonth);
+      await Promise.all([manLoadHistory(manSelectedMonth), manLoadTrends()]);
       renderHistoryCharts(manActiveTab);
+      renderMonthTiles();
     }
   } catch (e) {
     console.warn('[manoeuvre] manual P&L save failed', e);
@@ -924,6 +989,7 @@ export async function initManoeuvre() {
   renderTabStrip();
   renderActiveGroupCard();
   renderPool();
+  manLoadTrends().then(renderMonthTiles);
 }
 
 // ── F46 P2: Refresh from Zerodha ──────────────────────────────────────────────
@@ -984,9 +1050,13 @@ export async function manRefreshLive() {
     }
     if (Object.keys(byKey).length) {
       _manLiveByKey  = byKey;
+      _manSpotByKey  = Object.fromEntries(views
+        .filter(v => v && v.available && v.exp && v.spot != null)
+        .map(v => [v.underlying + '|' + v.exp, v.spot]));
       const d = new Date(data.fetched_at);
       _manLiveNote(t('man.live_refreshed') + ' ' + (isNaN(d.getTime()) ? '' : d.toLocaleTimeString()));
       await manRecordLiveTiles(Object.keys(byKey), closedByKey);
+      await manLoadTrends();
     } else {
       const first = views.find(v => v && v.reason) || {};
       _manLiveNote(_LIVE_LOGIN_REASONS[first.reason] ? t(_LIVE_LOGIN_REASONS[first.reason])
