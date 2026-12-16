@@ -76,12 +76,39 @@ function _renderQuarters(study) {
   }).join('');
 }
 
+// Total row for one expiry year. Premium, put value and hedged P&L add only the contracts that
+// have a put price, so the row says how many that is and what the future alone made on those.
+function _yearTotal(year, rows) {
+  const sum = (list, key) => list.reduce((t, c) => t + (c[key] || 0), 0);
+  const priced = rows.filter(c => c.hedged_pnl != null);
+  const open = rows.filter(c => c.status === 'open').length;
+  const total = sum(rows, 'pnl');
+  const hedged = priced.length ? sum(priced, 'hedged_pnl') : null;
+  const partial = priced.length < rows.length;
+  const note = `${rows.length} contract${rows.length === 1 ? '' : 's'}${open ? `, ${open} open` : ''}${partial ? ` · ${priced.length} of ${rows.length} priced` : ''}`;
+  const hedgedNote = partial && priced.length
+    ? `<div style="color:var(--t3);font-size:9px">future alone on these: ${_fmtPts(sum(priced, 'pnl'))}</div>`
+    : '';
+
+  return `<tr style="border-top:2px solid rgba(0,0,0,.15);border-bottom:2px solid rgba(0,0,0,.15);background:var(--surface);font-weight:700">
+      <td colspan="6" style="padding:7px 8px;font-family:var(--fm);font-size:12px">Total ${year} <span style="font-weight:400;font-size:10px;color:var(--t3)">${note}</span></td>
+      <td style="${_MONO};color:${_signColor(total)}">${_fmtPts(total)}</td>
+      <td colspan="3"></td>
+      <td style="${_MONO}">${priced.length ? _fmtPts(sum(priced, 'put_premium')) : _NO_PRICE}</td>
+      <td style="${_MONO}">${priced.length ? _fmtPts(sum(priced, 'put_value')) : _NO_PRICE}</td>
+      <td style="${_MONO};color:${_signColor(hedged)}">${hedged != null ? _fmtPts(hedged) + hedgedNote : _NO_PRICE}</td>
+      <td></td>
+    </tr>`;
+}
+
 function _renderContracts(study) {
   const tbody = document.getElementById(`study-contracts-body-${study.instrument}`);
   if (!tbody) return;
   const varPct = study.quarterly_var_pct;
 
-  tbody.innerHTML = study.contracts.map(c => {
+  const yearOf = c => `20${c.month_label.slice(-2)}`;  // expiry year, e.g. "Mar'26"
+
+  tbody.innerHTML = study.contracts.map((c, i) => {
     const pnlColor = (c.pnl || 0) >= 0 ? '#16a34a' : '#dc2626';
     const mtmBadge = c.status === 'open'
       ? ' <span style="background:rgba(37,99,235,.1);color:#2563eb;padding:2px 6px;border-radius:100px;font-size:9px;font-weight:700">MTM</span>'
@@ -106,6 +133,12 @@ function _renderContracts(study) {
       ? `<div style="color:var(--t3);font-size:9px">as of ${_fmtDdMm(c.put_mark_date)}${c.put_mark_source === 'settlement' ? ' · settlement price' : ''}</div>`
       : '';
 
+    const year = yearOf(c);
+    const next = study.contracts[i + 1];
+    const totalRow = !next || yearOf(next) !== year
+      ? _yearTotal(year, study.contracts.filter(x => yearOf(x) === year))
+      : '';
+
     return `<tr style="border-bottom:1px solid rgba(0,0,0,.05);${rowStyle}">
       <td style="padding:6px 8px;font-weight:600;font-family:var(--fm);font-size:12px">${c.month_label}${mtmBadge}</td>
       <td style="${_MONO}">${_fmtDdMm(c.buy_date)}</td>
@@ -121,7 +154,7 @@ function _renderContracts(study) {
       <td style="${_MONO}">${c.put_value != null ? _fmtPts(c.put_value) + markTag : _NO_PRICE}</td>
       <td style="${_MONO};font-weight:700;color:${_signColor(c.hedged_pnl)}">${c.hedged_pnl != null ? _fmtPts(c.hedged_pnl) : _NO_PRICE}</td>
       <td style="padding:6px 8px;text-align:center">${statusBadge}</td>
-    </tr>`;
+    </tr>${totalRow}`;
   }).join('');
 }
 
