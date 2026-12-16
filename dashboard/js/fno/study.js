@@ -1,6 +1,6 @@
 // ── FnO Study — Rolling Index Futures Backtest (BANKNIFTY + NIFTY) ───────────
 // Fetches /api/v1/experience/fno/study and renders per-instrument:
-// 1. KPI strip (6 tiles): total P&L, RITA protected, avg, downside, probability, breaches
+// 1. KPI strip (6 tiles): total P&L, put hedge effect, avg, downside, probability, breaches
 // 2. Quarterly risk summary table with VaR vs actual + breach flag
 // 3. Cumulative P&L chart
 // 4. Contracts detail table with SAFE/BREACHED badges
@@ -11,6 +11,11 @@ import { mkChart, C } from '../shared/charts.js';
 const _fmtPts = v => v != null ? v.toLocaleString('en-IN', { maximumFractionDigits: 0 }) : '—';
 const _fmtPct = v => v != null ? (v >= 0 ? '+' : '') + v.toFixed(1) + '%' : '—';
 const _fmtDdMm = v => { if (!v) return '—'; const [,m,d] = v.split('-'); return `${d}-${m}`; };
+const _fmtSigned = v => v != null ? (Math.round(v) > 0 ? '+' : '') + _fmtPts(v) : '—';
+const _signColor = v => v == null ? '#64748b' : v >= 0 ? '#16a34a' : '#dc2626';
+
+const _MONO = "padding:6px 8px;font-family:'IBM Plex Mono',monospace;font-size:11px";
+const _NO_PRICE = '<span style="color:var(--t3);font-size:10px">no price</span>';
 
 const _charts = {};
 
@@ -29,9 +34,8 @@ function _renderKpis(study) {
 
   _setEl(`study-kpi-pnl-${s}`, `<div class="kpi-val" style="color:${study.total_pnl >= 0 ? '#16a34a' : '#dc2626'}">${_fmtPts(study.total_pnl)} pts</div><div class="kpi-sub">total P&L (${closed.length} closed + ${open.length} open)</div>`);
 
-  const ritaPct = study.rita_protected_pct;
-  const ritaColor = ritaPct != null && ritaPct > 0 ? '#16a34a' : '#64748b';
-  _setEl(`study-kpi-protected-${s}`, `<div class="kpi-val" style="color:${ritaColor}">${ritaPct != null ? ritaPct.toFixed(1) + '%' : '—'}</div><div class="kpi-sub">downside absorbed by hedge</div>`);
+  const effect = study.hedge_effect_pts;
+  _setEl(`study-kpi-protected-${s}`, `<div class="kpi-val" style="color:${_signColor(effect)}">${effect != null ? _fmtSigned(effect) + ' pts' : '—'}</div><div class="kpi-sub">Put hedge effect (${study.hedged_contracts} of ${study.total_contracts} contracts)</div>`);
 
   _setEl(`study-kpi-avg-${s}`, `<div class="kpi-val" style="color:${avgPnl >= 0 ? '#16a34a' : '#dc2626'}">${_fmtPts(avgPnl)} pts</div><div class="kpi-sub">avg P&L per contract</div>`);
 
@@ -52,20 +56,19 @@ function _renderQuarters(study) {
 
   tbody.innerHTML = study.quarters.map(q => {
     const retColor = (q.actual_return_pct || 0) >= 0 ? '#16a34a' : '#dc2626';
-    const hedgedColor = (q.hedged_return_pct || 0) >= 0 ? '#16a34a' : '#dc2626';
     const breachBadge = q.var_breached === true
       ? '<span style="background:rgba(220,38,38,.1);color:#dc2626;padding:2px 6px;border-radius:100px;font-size:10px;font-weight:700">BREACHED</span>'
       : q.var_breached === false
         ? '<span style="background:rgba(22,163,74,.1);color:#16a34a;padding:2px 6px;border-radius:100px;font-size:10px;font-weight:700">SAFE</span>'
         : '—';
     const probColor = (q.hist_breach_prob_pct || 0) > 10 ? '#dc2626' : (q.hist_breach_prob_pct || 0) > 5 ? '#d97706' : '#16a34a';
-    const hedgeBetter = (q.hedged_return_pct != null && q.actual_return_pct != null) && q.hedged_return_pct > q.actual_return_pct;
+    const hedgeBetter = q.hedged_pnl != null && q.hedged_pnl > q.total_pnl;
     const qRowStyle = hedgeBetter ? 'border-left:3px solid #16a34a;background:rgba(22,163,74,.04)' : '';
 
     return `<tr style="border-bottom:1px solid rgba(0,0,0,.06);${qRowStyle}">
       <td style="padding:8px;font-weight:700;font-family:var(--fm)">${q.quarter}</td>
       <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:${retColor};font-weight:600">${_fmtPct(q.actual_return_pct)}</td>
-      <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:${hedgedColor};font-weight:600">${_fmtPct(q.hedged_return_pct)}</td>
+      <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:${_signColor(q.hedged_pnl)};font-weight:600">${q.hedged_pnl != null ? _fmtPts(q.hedged_pnl) : _NO_PRICE}</td>
       <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:#dc2626">${q.quarterly_var_pct != null ? '−' + q.quarterly_var_pct.toFixed(1) + '%' : '—'}</td>
       <td style="padding:8px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:${probColor}">${q.hist_breach_prob_pct != null ? q.hist_breach_prob_pct.toFixed(1) + '%' : '—'}</td>
       <td style="padding:8px;text-align:center">${breachBadge}</td>
@@ -92,21 +95,31 @@ function _renderContracts(study) {
         : '<span style="background:rgba(22,163,74,.1);color:#16a34a;padding:2px 6px;border-radius:100px;font-size:10px;font-weight:700">SAFE</span>';
     }
 
-    const hedgeSaved = (c.hedged_pnl != null && c.pnl != null) ? c.hedged_pnl - c.pnl : 0;
-    const hedgeActive = hedgeSaved > 0;
-    const rowStyle = hedgeActive ? 'border-left:3px solid #16a34a;background:rgba(22,163,74,.04)' : '';
-    const hedgeTag = hedgeActive
-      ? ` <span style="background:rgba(22,163,74,.1);color:#16a34a;padding:1px 5px;border-radius:100px;font-size:8px;font-weight:700;margin-left:4px">HEDGE +${_fmtPts(hedgeSaved)}</span>`
+    const hedgeSaved = (c.hedged_pnl != null && c.pnl != null) ? c.hedged_pnl - c.pnl : null;
+    const hedgeHelped = hedgeSaved != null && hedgeSaved > 0;
+    const rowStyle = hedgeHelped ? 'border-left:3px solid #16a34a;background:rgba(22,163,74,.04)' : '';
+
+    const settleTag = c.put_price_source === 'settlement'
+      ? '<div style="color:#d97706;font-size:9px">settlement price</div>'
+      : '';
+    const markTag = c.put_mark_date
+      ? `<div style="color:var(--t3);font-size:9px">as of ${_fmtDdMm(c.put_mark_date)}${c.put_mark_source === 'settlement' ? ' · settlement price' : ''}</div>`
       : '';
 
     return `<tr style="border-bottom:1px solid rgba(0,0,0,.05);${rowStyle}">
-      <td style="padding:6px 8px;font-weight:600;font-family:var(--fm);font-size:12px">${c.month_label}${mtmBadge}${hedgeTag}</td>
-      <td style="padding:6px 8px;font-family:'IBM Plex Mono',monospace;font-size:11px">${_fmtDdMm(c.buy_date)}</td>
-      <td style="padding:6px 8px;font-family:'IBM Plex Mono',monospace;font-size:11px">${_fmtPts(c.buy_spot)}</td>
-      <td style="padding:6px 8px;font-family:'IBM Plex Mono',monospace;font-size:11px">${_fmtPts(c.buy_price)}</td>
-      <td style="padding:6px 8px;font-family:'IBM Plex Mono',monospace;font-size:11px">${_fmtDdMm(c.sell_date)}</td>
-      <td style="padding:6px 8px;font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:700;color:${pnlColor}">${_fmtPts(c.pnl)}</td>
-      <td style="padding:6px 8px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:${pnlColor}">${_fmtPct(c.pnl_pct)}</td>
+      <td style="padding:6px 8px;font-weight:600;font-family:var(--fm);font-size:12px">${c.month_label}${mtmBadge}</td>
+      <td style="${_MONO}">${_fmtDdMm(c.buy_date)}</td>
+      <td style="${_MONO}">${_fmtPts(c.buy_spot)}</td>
+      <td style="${_MONO}">${_fmtPts(c.buy_price)}</td>
+      <td style="${_MONO}">${_fmtDdMm(c.expiry_date)}</td>
+      <td style="${_MONO}">${_fmtDdMm(c.sell_date)}</td>
+      <td style="${_MONO};font-weight:700;color:${pnlColor}">${_fmtPts(c.pnl)}</td>
+      <td style="${_MONO};color:${pnlColor}">${_fmtPct(c.pnl_pct)}</td>
+      <td style="${_MONO}">${c.sigma_pct != null ? c.sigma_pct.toFixed(1) + '%' : '—'}</td>
+      <td style="${_MONO}">${c.put_strike != null ? _fmtPts(c.put_strike) : _NO_PRICE}</td>
+      <td style="${_MONO}">${c.put_premium != null ? _fmtPts(c.put_premium) + settleTag : _NO_PRICE}</td>
+      <td style="${_MONO}">${c.put_value != null ? _fmtPts(c.put_value) + markTag : _NO_PRICE}</td>
+      <td style="${_MONO};font-weight:700;color:${_signColor(c.hedged_pnl)}">${c.hedged_pnl != null ? _fmtPts(c.hedged_pnl) : _NO_PRICE}</td>
       <td style="padding:6px 8px;text-align:center">${statusBadge}</td>
     </tr>`;
   }).join('');
@@ -121,7 +134,7 @@ function _renderCumChart(study) {
 
   const labels = study.cumulative_pnl.map(p => p.contract);
   const values = study.cumulative_pnl.map(p => p.pnl);
-  const hedgedValues = study.cumulative_pnl.map(p => p.hedged_pnl ?? p.pnl);
+  const hedgedValues = study.cumulative_pnl.map(p => p.hedged_pnl); // null = gap, no price
 
   requestAnimationFrame(() => {
     _charts[canvasId] = mkChart(canvasId, {
@@ -159,7 +172,7 @@ function _renderCumChart(study) {
           legend: { display: true, position: 'top', labels: { boxWidth: 14, font: { family: 'IBM Plex Mono', size: 9 } } },
           tooltip: {
             callbacks: {
-              label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toLocaleString('en-IN')} pts`,
+              label: ctx => `${ctx.dataset.label}: ${_fmtPts(ctx.parsed.y)} pts`,
             }
           },
         },

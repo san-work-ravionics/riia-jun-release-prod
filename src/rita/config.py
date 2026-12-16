@@ -615,6 +615,15 @@ class JarvisSettings(BaseSettings):
     asta: JarvisAstaSettings = JarvisAstaSettings()
 
 
+class FnoStudySettings(BaseSettings):
+    """FnO Study page put hedge (``fno_study:`` in base.yaml)."""
+
+    model_config = SettingsConfigDict(extra="forbid")
+
+    # Rolling 63-day returns (closes before the buy date) used for the 1-sigma put strike.
+    sigma_lookback: int = Field(default=504, ge=63)
+
+
 # ---------------------------------------------------------------------------
 # Root Settings
 # ---------------------------------------------------------------------------
@@ -644,6 +653,7 @@ class Settings(BaseSettings):
     retirement_plan: RetirementPlanSettings = RetirementPlanSettings()
     goal_selection: GoalSelectionSettings = GoalSelectionSettings()
     jarvis: JarvisSettings = JarvisSettings()
+    fno_study: FnoStudySettings = FnoStudySettings()
 
     # The active environment name (informational — used during construction).
     env: str = "development"

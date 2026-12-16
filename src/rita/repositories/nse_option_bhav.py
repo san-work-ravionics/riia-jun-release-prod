@@ -9,6 +9,7 @@ import sqlite3
 import tempfile
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
 import structlog
@@ -309,6 +310,46 @@ class NseOptionBhavRepository:
         ).one()
         mn, mx = row
         return (str(mn) if mn else None, str(mx) if mx else None)
+
+    # Per-date reads (FnO study). Each filters underlying + date on ix_bhav_underlying_lookup;
+    # there is no expiry index, so never filter by expiry without a date.
+
+    def latest_date(self, underlying: str) -> date | None:
+        m = NseOptionBhavModel
+        return self._db.query(func.max(m.date)).filter(m.underlying == underlying).scalar()
+
+    def date_on_or_before(self, underlying: str, on: date) -> date | None:
+        m = NseOptionBhavModel
+        return (
+            self._db.query(func.max(m.date))
+            .filter(m.underlying == underlying, m.date <= on)
+            .scalar()
+        )
+
+    def expiry_oi_on(self, underlying: str, on: date) -> dict[date, int]:
+        """Total open interest of each expiry listed in the rows of one trading date."""
+        m = NseOptionBhavModel
+        rows = (
+            self._db.query(m.expiry, func.sum(m.oi))
+            .filter(m.underlying == underlying, m.date == on)
+            .group_by(m.expiry)
+            .all()
+        )
+        return {expiry: int(oi or 0) for expiry, oi in rows}
+
+    def puts_on(self, underlying: str, on: date, expiry: date) -> list:
+        """PE rows (strike, open, close, settle_price) of one trading date and expiry."""
+        m = NseOptionBhavModel
+        return (
+            self._db.query(m.strike, m.open, m.close, m.settle_price)
+            .filter(
+                m.underlying == underlying,
+                m.date == on,
+                m.option_type == "PE",
+                m.expiry == expiry,
+            )
+            .all()
+        )
 
     def as_lookup(self, underlying: str = "NIFTY") -> "DbBhavLookup":
         """Return a lazy per-row lookup using the composite index.

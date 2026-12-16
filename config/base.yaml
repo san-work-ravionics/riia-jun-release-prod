@@ -106,6 +106,10 @@ trade_analysis:
   sample_dir: sample/fno
   sample_file_prefix: SAMPLE_
 
+# FnO Study page: third-month future + 1-sigma put, rolled monthly.
+fno_study:
+  sigma_lookback: 504   # rolling 63-day returns before the buy date (about 2 years)
+
 # F43 "What I Need" retirement plan — location presets. `defaults` is the camelCase
 # RetirementPlanInputs shape (rates as fractions) served by GET
 # /api/experience/invest-game/retirement-plan when the user has no saved plan.
