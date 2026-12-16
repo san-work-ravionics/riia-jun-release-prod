@@ -129,5 +129,12 @@
     "aug_release": ["02fd434 (feat)", "04760b0 (CR fix)", "b4ab0a3 (tests)"],
     "agentic_firm": ["7b2b8ef (specs/feature)", "4c02588 (brief)", "1a16173 (QA brief)", "69c28dd (TechWriter)"]
   },
-  "human_score": {}
+  "human_score": {
+    "accuracy": 4,
+    "relevance": 4,
+    "csat": 4,
+    "planning_ok": true,
+    "time_saved_hours": 8,
+    "notes": ""
+  }
 }
