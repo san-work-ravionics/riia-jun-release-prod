@@ -139,7 +139,8 @@ def run_gap_backtest(
                 return (_bsm_call(spot, call_strike, T, RISK_FREE, _s),
                         _bsm_put(spot, put_strike, T, RISK_FREE, _s))
 
-        if call_entry <= 0 or put_entry <= 0:
+        if call_entry <= 0 or put_entry <= 0 or not held:
+            # no priced entry, or no trading day within the contract's life (data gap): skip this entry day
             i += 1
             continue
 

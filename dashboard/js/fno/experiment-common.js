@@ -200,7 +200,7 @@ export function setActiveTab(p, tab) {
 export async function fetchBacktest(p, path) {
   const { target, sl } = pageInputs(p);
   const data = await apiFetch(`${path}?target_pct=${target}&sl_pct=${sl}`);
-  if (!data) return { error: 'Backtest endpoint unreachable' };
+  if (!data) return { error: 'Backtest failed: the server returned an error or could not be reached' };
   if (data.error || data.detail) return { error: data.error || String(data.detail) };
   return data;
 }

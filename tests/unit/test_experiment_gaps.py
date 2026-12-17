@@ -110,3 +110,13 @@ def test_load_days_appends_only_days_after_the_kite_history(tmp_path):
 
 def test_no_data_is_an_error(tmp_path):
     assert run_gap_backtest(tmp_path / "missing.csv", LOT) == {"error": "No experiment CSV data found"}
+
+
+def test_no_crash_when_data_has_a_gap_after_an_entry_day(tmp_path):
+    """Regression: next row beyond the contract's expiry (data gap) left no held days -> IndexError -> prod 500."""
+    base = _days(60)
+    late = _days(130)[100:]                      # rows ~7 weeks after the last base row
+    for cut in range(40, 60):
+        p = _write(tmp_path / f"g{cut}.csv", base[:cut] + late)
+        r = run_gap_backtest(p, LOT, target_pct=15, sl_pct=5, backtest_start=date(2024, 1, 1))
+        assert "summary" in r
