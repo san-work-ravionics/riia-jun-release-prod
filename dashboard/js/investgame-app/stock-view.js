@@ -123,11 +123,13 @@ function render(v, label) {
     tile('50 vs 200', esc(t.crossState)) + `</div>` +
     line('Long term', esc(t.primaryWhy)) + line('Medium term', esc(t.secondaryWhy)) + line('Cross', cross);
 
-  badge($('sv-dow-badge'), `Primary: ${d.primary.verdict} · ${d.confirmation}`, kindOf(d.primary.verdict));
+  badge($('sv-dow-badge'), `Monthly: ${d.monthly.verdict} · Weekly: ${d.primary.verdict} · Daily: ${d.recent.verdict}`, kindOf(d.primary.verdict));
   const vol = d.volume;
+  dowChart('sv-dow-c0', d.monthly);
   dowChart('sv-dow-c1', d.primary);
   dowChart('sv-dow-c2', d.recent);
   $('sv-dow').innerHTML =
+    line('Long term (monthly)', `<b>${esc(d.monthly.verdict)}</b> — ${esc(d.monthly.reason)}`) +
     line('Primary (weekly)', `<b>${esc(d.primary.verdict)}</b> — ${esc(d.primary.reason)}`) +
     line('Recent (daily)', `<b>${esc(d.recent.verdict)}</b> — ${esc(d.recent.reason)} The two views ${esc(d.primaryVsRecent)}.`) +
     line('Volume check', `Last 26 weeks: ${esc(vol.state)}${vol.ratio != null ? ` (up weeks average ${vol.ratio.toFixed(2)}× the volume of down weeks)` : ''} → ${esc(d.confirmation)}.`) +

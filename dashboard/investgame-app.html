@@ -934,6 +934,7 @@ tr:hover td{background:var(--surface2);}
     <div class="card" id="sv-head"></div>
     <div class="card"><div class="card-hdr"><span class="card-title">Summary</span><span class="badge neu" id="sv-lean"></span></div><div id="sv-summary"></div></div>
     <div class="card"><div class="card-hdr"><span class="card-title">Dow theory</span><span class="badge neu" id="sv-dow-badge"></span></div>
+      <div class="chart-wrap"><div class="chart-title">Long-term trend — monthly closes, swing highs and lows (last 5 years)</div><div class="chart-box" style="height:280px"><canvas id="sv-dow-c0"></canvas></div></div>
       <div class="chart-wrap"><div class="chart-title">Primary trend — weekly closes, swing highs and lows (last 5 years)</div><div class="chart-box" style="height:300px"><canvas id="sv-dow-c1"></canvas></div></div>
       <div class="chart-wrap"><div class="chart-title">Recent trend — daily closes, swing highs and lows (last 9 months)</div><div class="chart-box" style="height:260px"><canvas id="sv-dow-c2"></canvas></div></div>
       <div id="sv-dow"></div></div>
@@ -1677,7 +1678,7 @@ tr:hover td{background:var(--surface2);}
 })();
 </script>
 <script type="module" src="./js/invest-game/main.js"></script>
-<script type="module" src="./js/investgame-app/main.js?v=75"></script>
+<script type="module" src="./js/investgame-app/main.js?v=76"></script>
 <script>fetch('/health').then(r=>r.json()).then(d=>{document.querySelectorAll('.app-ver').forEach(e=>e.textContent='v'+d.version)}).catch(()=>{})</script>
 </body>
 </html>

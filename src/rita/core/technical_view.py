@@ -6,7 +6,7 @@ overall summary. Information only — no signals are traded on and nothing is pl
 
 Rules (all deterministic, stated so they can be reviewed):
 - Trend: price vs 50/200-day averages and the slope of each; 50-vs-200 cross state.
-- Dow theory: swing highs/lows on WEEKLY bars (primary) and DAILY bars (recent). Higher highs +
+- Dow theory: swing highs/lows on MONTHLY bars (long term), WEEKLY bars (primary) and DAILY bars (recent). Higher highs +
   higher lows = uptrend, lower highs + lower lows = downtrend, anything else = mixed. A single
   stock cannot be confirmed by a second index, so confirmation is by volume (up-week volume vs
   down-week volume).
@@ -247,6 +247,8 @@ def _trend_block(df: pd.DataFrame) -> dict[str, Any]:
 
 def _dow_block(df: pd.DataFrame) -> dict[str, Any]:
     weekly = df.resample("W").agg({"High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna()
+    monthly = df.resample("ME").agg({"High": "max", "Low": "min", "Close": "last"}).dropna()
+    long_term = _swing_block(monthly["High"], monthly["Low"], monthly["Close"], order=2, window=72)
     primary = _swing_block(weekly["High"], weekly["Low"], weekly["Close"], order=3, window=260)
     recent = _swing_block(df["High"], df["Low"], df["Close"], order=5, window=180)
 
@@ -274,7 +276,7 @@ def _dow_block(df: pd.DataFrame) -> dict[str, Any]:
         confirm = "no confirmation either way"
     agree = "agree" if primary["verdict"] == recent["verdict"] else "differ"
     return {
-        "primary": primary, "recent": recent, "volume": vol,
+        "monthly": long_term, "primary": primary, "recent": recent, "volume": vol,
         "confirmation": confirm, "primaryVsRecent": agree,
         "note": "A single stock has no second index to confirm against, so volume is used instead.",
     }
