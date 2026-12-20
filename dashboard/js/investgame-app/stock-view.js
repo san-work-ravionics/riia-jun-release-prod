@@ -153,9 +153,9 @@ function render(v, label) {
     line('Drawdown', `${pc(dd.currentPct)} below the period high now; worst ${pc(dd.maxPct)}.`) +
     line('Volume', `20-day average ${big(vu.avg20d)} vs 1-year average ${big(vu.avg1y)}${vu.ratio != null ? ` (${vu.ratio.toFixed(2)}×)` : ''}.`);
 
-  $('sv-summary').innerHTML = ptsHtml +
-    `<div class="sv-sub"><span>Trend</span></div>` + trendLines +
-    `<div class="sv-sub"><span>Other indicators</span></div>` + otherLines;
+  const col = (title, html) => `<div class="sv-col"><div class="sv-sub"><span>${title}</span></div>${html}</div>`;
+  $('sv-summary').innerHTML = `<div class="sv-row sv-row3">` +
+    col('Summary', ptsHtml) + col('Trend', trendLines) + col('Other indicators', otherLines) + `</div>`;
 }
 
 async function search(q) {
