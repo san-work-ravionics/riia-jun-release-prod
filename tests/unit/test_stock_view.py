@@ -1,0 +1,109 @@
+"""Stock View — technical_view core + stock_view service (synthetic data, no network)."""
+import numpy as np
+import pandas as pd
+import pytest
+from fastapi import HTTPException
+
+from rita.core import technical_view as tv
+from rita.services import stock_view as svc
+
+
+def _frame(close, vol=1_000_000.0):
+    close = np.asarray(close, dtype=float)
+    idx = pd.bdate_range("2021-01-04", periods=len(close))
+    return pd.DataFrame({"Open": close, "High": close * 1.01, "Low": close * 0.99,
+                         "Close": close, "Volume": vol}, index=idx)
+
+
+def _wave(n=1300, drift=0.0004, amp=0.06, period=60):
+    t = np.arange(n)
+    return 100 * np.exp(drift * t) * (1 + amp * np.sin(2 * np.pi * t / period))
+
+
+def test_rsi_bounds_and_extremes():
+    up = pd.Series(np.arange(1, 200, dtype=float))
+    assert tv.rsi_series(up).iloc[-1] == 100.0
+    down = pd.Series(np.arange(200, 1, -1, dtype=float))
+    assert tv.rsi_series(down).iloc[-1] < 1.0
+    flat = pd.Series([10.0] * 100)
+    assert tv.rsi_series(flat).iloc[-1] == 50.0
+
+
+def test_uptrend_detected():
+    out = tv.analyse(_frame(_wave(drift=0.0008)))
+    assert out["trend"]["primary"] == "uptrend"
+    assert out["dow"]["primary"]["verdict"] == "uptrend"
+    assert out["price"]["bars"] == 1300
+    assert out["summary"]["lean"] in ("bullish", "mixed")
+
+
+def test_downtrend_detected():
+    out = tv.analyse(_frame(_wave(drift=-0.0008)))
+    assert out["trend"]["primary"] == "downtrend"
+    assert out["dow"]["primary"]["verdict"] == "downtrend"
+
+
+def test_overbought_zone_after_straight_rally():
+    close = np.concatenate([np.full(300, 100.0), 100 + np.arange(1, 31) * 2.0])
+    out = tv.analyse(_frame(close))
+    assert out["rsi"]["zone"] == "overbought"
+    assert out["rsi"]["value"] >= 70
+    assert out["rsi"]["daysSinceOverbought"] == 0
+
+
+def test_short_history_degrades_without_200dma():
+    out = tv.analyse(_frame(_wave(n=120)))
+    assert out["trend"]["sma200"] is None
+    assert out["trend"]["primary"] == "unclear"
+    assert out["trend"]["sma50"] is not None
+
+
+def test_too_few_bars_raises():
+    with pytest.raises(ValueError):
+        tv.analyse(_frame(_wave(n=30)))
+
+
+def test_no_nan_in_output_and_zero_volume_ok():
+    out = tv.analyse(_frame(_wave(), vol=0.0))
+    assert out["other"]["volume"]["ratio"] is None
+    assert out["dow"]["volume"]["state"] == "no volume data"
+
+    def walk(o):
+        if isinstance(o, dict):
+            [walk(v) for v in o.values()]
+        elif isinstance(o, list):
+            [walk(v) for v in o]
+        elif isinstance(o, float):
+            assert np.isfinite(o)
+    walk(out)
+
+
+def test_swing_labels_hh_hl():
+    pts = tv._label_swings(tv.swing_points(
+        pd.Series([1, 2, 3, 2, 1, 2, 4, 2, 1, 2, 5, 2, 1.5, 2, 3], dtype=float, index=pd.RangeIndex(15)),
+        pd.Series([0.5, 1, 2, 1, 0.2, 1, 3, 1, 0.5, 1, 4, 1, 0.8, 1, 2], dtype=float, index=pd.RangeIndex(15)),
+        order=1))
+    labels = [p["label"] for p in pts if p["kind"] == "high" and p["label"]]
+    assert labels and all(lbl == "HH" for lbl in labels)
+
+
+def test_service_validates_ticker_and_caches():
+    svc._cache.clear()
+    with pytest.raises(HTTPException) as e:
+        svc.get_view("bad ticker!")
+    assert e.value.status_code == 422
+    calls = []
+
+    def fetch(t):
+        calls.append(t)
+        return _frame(_wave())
+    a = svc.get_view("nvda", fetch=fetch)
+    b = svc.get_view("NVDA", fetch=fetch)
+    assert calls == ["NVDA"] and a["ticker"] == "NVDA" and a["cached"] is False and b["cached"] is True
+
+
+def test_service_short_history_is_422():
+    svc._cache.clear()
+    with pytest.raises(HTTPException) as e:
+        svc.get_view("TINY", fetch=lambda t: _frame(_wave(n=20)))
+    assert e.value.status_code == 422

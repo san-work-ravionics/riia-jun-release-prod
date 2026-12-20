@@ -1,0 +1,136 @@
+// ── Invest Game App — Stock View ──────────────────────────────────────────────
+// Search any listed stock; the backend fetches ~5y daily prices (yfinance, cached 1h) and
+// returns the technical view. This module only renders it (information only — no plots yet).
+//   GET /api/experience/invest-game/stock-view/search?q=
+//   GET /api/experience/invest-game/stock-view?ticker=
+import { api } from './api.js';
+
+const BASE = '/api/experience/invest-game/stock-view';
+let _wired = false, _seq = 0, _timer = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const n = (v, d = 2) => v == null ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const pc = (v, d = 1) => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + '%';
+const cls = v => v == null ? '' : v > 0 ? 'up' : v < 0 ? 'dn' : '';
+const big = v => v == null ? '—' : v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'k' : String(Math.round(v));
+const tile = (l, v, s = '', c = '') => `<div class="sv-tile"><div class="l">${esc(l)}</div><div class="v ${c}">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+const line = (k, t) => `<div class="sv-line"><span class="k">${esc(k)}</span>${t}</div>`;
+const badge = (el, text, kind) => { el.textContent = text; el.className = 'badge ' + kind; };
+const kindOf = w => /up|bull|above|rising|oversold|confirmed by/.test(w) ? 'ok' : /down|bear|below|falling|overbought/.test(w) ? 'warn' : 'neu';
+const status = (t, k = 'neu') => badge($('sv-status'), t, k);
+
+async function load(ticker, label) {
+  const my = ++_seq;
+  $('sv-results').hidden = true;
+  status('Loading ' + ticker + '…', 'run');
+  try {
+    const v = await api(`${BASE}?ticker=${encodeURIComponent(ticker)}`);
+    if (my !== _seq) return;            // a newer request replaced this one
+    render(v, label);
+    status(v.ticker + (v.cached ? ' · cached' : ' · live'), 'ok');
+  } catch (e) {
+    if (my !== _seq) return;            // keep the last good view on screen
+    status(e.message || 'Could not load', 'neu');
+  }
+}
+
+function render(v, label) {
+  const p = v.price, t = v.trend, d = v.dow, r = v.rsi, o = v.other, s = v.summary;
+  $('sv-body').hidden = false;
+
+  $('sv-head').innerHTML =
+    `<div class="card-hdr"><span class="card-title">${esc(label || v.ticker)}</span><span class="badge neu">${esc(v.ticker)} · to ${esc(p.asOf)}</span></div>` +
+    `<div class="sv-grid">` +
+    tile('Last close', n(p.last), `${p.bars.toLocaleString()} daily bars since ${esc(p.from)}`) +
+    tile('1 day', pc(p.change1d), '', cls(p.change1d)) +
+    tile('1 month', pc(p.change1m), '', cls(p.change1m)) +
+    tile('6 months', pc(p.change6m), '', cls(p.change6m)) +
+    tile('1 year', pc(p.change1y), '', cls(p.change1y)) +
+    tile('Whole period', pc(p.changeAll), '', cls(p.changeAll)) +
+    tile('52-week range', `${n(p.low52w)} – ${n(p.high52w)}`, `${pc(p.fromHigh52wPct)} from the high`) +
+    `</div>`;
+
+  badge($('sv-lean'), `${s.lean} · ${s.score > 0 ? '+' : ''}${s.score} of ${s.of}`, s.lean === 'bullish' ? 'ok' : s.lean === 'bearish' ? 'warn' : 'neu');
+  $('sv-summary').innerHTML = `<ul class="sv-pts">` + s.points.map(x =>
+    `<li><span class="n">${esc(x.name)}</span><span class="${x.score > 0 ? 'up' : x.score < 0 ? 'dn' : ''}">${x.score > 0 ? 'Bullish' : x.score < 0 ? 'Bearish' : 'Neutral'}</span><span>${esc(x.text)}</span></li>`).join('') + `</ul>`;
+
+  badge($('sv-trend-badge'), `Long term: ${t.primary} · Medium term: ${t.secondary}`, kindOf(t.primary));
+  const cross = t.lastCross ? `Last 50/200 cross: ${esc(t.lastCross.kind)} cross on ${esc(t.lastCross.date)} (${t.lastCross.barsAgo} trading days ago).` : 'No 50/200 cross in this period.';
+  $('sv-trend').innerHTML =
+    `<div class="sv-grid">` +
+    tile('50-day average', n(t.sma50), `price ${pc(t.vsSma50Pct)} · ${esc(t.slope50State)} (${pc(t.slope50Pct)} in 20 days)`) +
+    tile('200-day average', n(t.sma200), `price ${pc(t.vsSma200Pct)} · ${esc(t.slope200State)} (${pc(t.slope200Pct)} in 20 days)`) +
+    tile('50 vs 200', esc(t.crossState)) + `</div>` +
+    line('Long term', esc(t.primaryWhy)) + line('Medium term', esc(t.secondaryWhy)) + line('Cross', cross);
+
+  badge($('sv-dow-badge'), `Primary: ${d.primary.verdict} · ${d.confirmation}`, kindOf(d.primary.verdict));
+  const sw = a => a.swings.length ? `<table class="sv-tbl"><tr><th>Date</th><th>Swing</th><th>Price</th><th>vs previous</th></tr>` +
+    a.swings.map(x => `<tr><td>${esc(x.date)}</td><td>${x.kind === 'high' ? 'High' : 'Low'}</td><td>${n(x.price)}</td><td>${esc(x.label || '—')}</td></tr>`).join('') + `</table>` : '';
+  const vol = d.volume;
+  $('sv-dow').innerHTML =
+    line('Primary (weekly)', `<b>${esc(d.primary.verdict)}</b> — ${esc(d.primary.reason)}`) + sw(d.primary) +
+    line('Recent (daily)', `<b>${esc(d.recent.verdict)}</b> — ${esc(d.recent.reason)} The two views ${esc(d.primaryVsRecent)}.`) + sw(d.recent) +
+    line('Volume check', `Last 26 weeks: ${esc(vol.state)}${vol.ratio != null ? ` (up weeks average ${vol.ratio.toFixed(2)}× the volume of down weeks)` : ''} → ${esc(d.confirmation)}.`) +
+    `<div class="sv-note">${esc(d.note)} HH/HL = higher high / higher low; LH/LL = lower high / lower low.</div>`;
+
+  badge($('sv-rsi-badge'), r.value == null ? 'n/a' : `${r.value.toFixed(1)} · ${r.zone}`, kindOf(r.zone));
+  const since = (x, w) => x == null ? `never ${w} in this period` : x === 0 ? `${w} today` : `${w} ${x} trading days ago`;
+  $('sv-rsi').innerHTML = r.value == null ? line('RSI', 'Not enough data.') :
+    `<div class="sv-grid">` +
+    tile('RSI now', r.value.toFixed(1), esc(r.zone)) +
+    tile('5-day change', (r.change5d > 0 ? '+' : '') + (r.change5d ?? 0).toFixed(1), '', cls(r.change5d)) +
+    tile('1-year range', `${n(r.low1y, 0)} – ${n(r.high1y, 0)}`) +
+    tile('Last year', `${r.overboughtDays1y} days ≥ ${r.overbought}`, `${r.oversoldDays1y} days ≤ ${r.oversold}`) + `</div>` +
+    line('History', `${esc(since(r.daysSinceOverbought, 'overbought'))}; ${esc(since(r.daysSinceOversold, 'oversold'))}.`);
+
+  const m = o.macd, b = o.bollinger, vo = o.volatility, dd = o.drawdown, vu = o.volume;
+  $('sv-other').innerHTML =
+    line('MACD (12, 26, 9)', `${esc(m.state)}; MACD ${n(m.macd)} vs signal ${n(m.signal)}; ${m.aboveZero ? 'above' : 'below'} zero; histogram ${m.histRising ? 'rising' : 'falling'}.` +
+      (m.lastCross ? ` Last ${esc(m.lastCross.kind)} cross ${m.lastCross.barsAgo} trading days ago.` : '')) +
+    line('Bollinger (20, 2)', `${esc(b.state)}${b.percentB != null ? ` (%B ${b.percentB.toFixed(2)})` : ''}.`) +
+    line('Volatility', `20-day ${vo.annual20dPct == null ? '—' : vo.annual20dPct.toFixed(1) + '%'} a year; 1-year ${vo.annual1yPct == null ? '—' : vo.annual1yPct.toFixed(1) + '%'} a year.`) +
+    line('Drawdown', `${pc(dd.currentPct)} below the period high now; worst ${pc(dd.maxPct)}.`) +
+    line('Volume', `20-day average ${big(vu.avg20d)} vs 1-year average ${big(vu.avg1y)}${vu.ratio != null ? ` (${vu.ratio.toFixed(2)}×)` : ''}.`);
+}
+
+async function search(q) {
+  const my = ++_seq;
+  const box = $('sv-results');
+  try {
+    const r = await api(`${BASE}/search?q=${encodeURIComponent(q)}`);
+    if (my !== _seq) return;
+    if (!r.results.length) { box.innerHTML = '<div class="sv-res"><span>No listed stock found — try the ticker, e.g. NVDA.</span></div>'; box.hidden = false; return; }
+    box.innerHTML = r.results.map(x =>
+      `<div class="sv-res" data-t="${esc(x.ticker)}" data-n="${esc(x.name)}"><b>${esc(x.ticker)}</b><span>${esc(x.name)} · ${esc(x.exchange)}</span></div>`).join('');
+    box.hidden = false;
+    box.querySelectorAll('.sv-res[data-t]').forEach(el => el.addEventListener('click', () => {
+      $('sv-q').value = el.dataset.t; load(el.dataset.t, el.dataset.n);
+    }));
+  } catch (e) {
+    if (my !== _seq) return;
+    box.innerHTML = `<div class="sv-res"><span>${esc(e.message || 'Search failed')}</span></div>`; box.hidden = false;
+  }
+}
+
+function wire() {
+  if (_wired) return;
+  _wired = true;
+  const q = $('sv-q');
+  const go = () => {
+    const v = q.value.trim();
+    if (!v) return;
+    // Looks like a ticker (no spaces) → load it directly; otherwise search by name.
+    if (/^[A-Za-z0-9.\-^=&]{1,20}$/.test(v)) load(v.toUpperCase()); else search(v);
+  };
+  $('sv-go').addEventListener('click', go);
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(_timer); go(); } });
+  q.addEventListener('input', () => {
+    clearTimeout(_timer);
+    const v = q.value.trim();
+    if (v.length < 2) { $('sv-results').hidden = true; return; }
+    _timer = setTimeout(() => search(v), 350);
+  });
+}
+
+export function loadStockView() { wire(); }

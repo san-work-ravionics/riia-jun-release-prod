@@ -6,6 +6,7 @@ import { loadAgentPerformance, setAgentPerfPeriod, loadAgentPerfTimeline } from 
 import { loadAgentBuilds, submitTokenEstimate, toggleEstimateWidget, closeChartModal } from './agent-builds.js';
 import { loadAgentPanel, agentPanelStep, resetAgentPanel, approveAgentProposal, rejectAgentProposal, setApDays } from './agent-panel.js?v=3';
 import { loadWhatINeed, hasPendingSave } from './what-i-need.js?v=65';
+import { loadStockView } from './stock-view.js?v=1';
 import { ensureDevToken } from '../shared/dev-auth.js';
 import { api } from '../shared/api.js';
 
@@ -40,6 +41,7 @@ async function _renderLiveAlgos() {
 // ── Register section loaders ─────────────────────────────────────────────────
 registerLoader('investgame', () => {}); // intro page — no data to load
 registerLoader('what-i-need', loadWhatINeed);
+registerLoader('stock-view', loadStockView);
 registerLoader('journey', () => {
   const frame = document.getElementById('journey-frame');
   if (frame && !frame.src) frame.src = frame.dataset.src;

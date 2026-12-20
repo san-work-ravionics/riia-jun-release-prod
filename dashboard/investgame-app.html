@@ -463,6 +463,34 @@ tr:hover td{background:var(--surface2);}
 #sec-what-i-need .wn-assume ul{margin:4px 0 8px 18px;line-height:1.8;}
 
 #sec-what-i-need td.num,#sec-what-i-need th.num{text-align:right;font-family:var(--fm);}
+
+/* ── Stock View ── */
+#sec-stock-view .sv-search{display:flex;gap:8px;}
+#sec-stock-view .sv-search input{flex:1;font-family:var(--fm);font-size:13px;color:var(--text);background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r);padding:8px 10px;outline:none;}
+#sec-stock-view .sv-search input:focus{border-color:var(--game);}
+#sec-stock-view .sv-results{margin-top:8px;border:1.5px solid var(--border);border-radius:var(--r);overflow:hidden;}
+#sec-stock-view .sv-res{display:flex;gap:10px;align-items:baseline;padding:7px 10px;cursor:pointer;font-size:12px;border-bottom:1px solid var(--border);}
+#sec-stock-view .sv-res:last-child{border-bottom:none;}
+#sec-stock-view .sv-res:hover{background:var(--surface2);}
+#sec-stock-view .sv-res b{font-family:var(--fm);min-width:96px;}
+#sec-stock-view .sv-res span{color:var(--t3);}
+#sec-stock-view .sv-note{margin-top:8px;font-size:11px;color:var(--t3);}
+#sec-stock-view .sv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px;}
+#sec-stock-view .sv-tile{background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);padding:9px 12px;}
+#sec-stock-view .sv-tile .l{font-family:var(--fm);font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--t3);margin-bottom:3px;}
+#sec-stock-view .sv-tile .v{font-family:var(--fm);font-size:16px;font-weight:600;}
+#sec-stock-view .sv-tile .s{font-size:11px;color:var(--t3);margin-top:2px;}
+#sec-stock-view .sv-tile .v.up,#sec-stock-view .up{color:var(--ok);}
+#sec-stock-view .sv-tile .v.dn,#sec-stock-view .dn{color:var(--danger);}
+#sec-stock-view .sv-line{font-size:13px;line-height:1.5;margin:4px 0;}
+#sec-stock-view .sv-line .k{font-family:var(--fm);font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--t3);margin-right:8px;}
+#sec-stock-view .sv-pts{list-style:none;padding:0;margin:0;}
+#sec-stock-view .sv-pts li{display:flex;gap:10px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--border);font-size:13px;}
+#sec-stock-view .sv-pts li:last-child{border-bottom:none;}
+#sec-stock-view .sv-pts .n{font-family:var(--fm);font-size:11px;min-width:84px;color:var(--t2);}
+#sec-stock-view .sv-tbl{width:100%;border-collapse:collapse;font-family:var(--fm);font-size:11px;margin-top:6px;}
+#sec-stock-view .sv-tbl th,#sec-stock-view .sv-tbl td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--border);}
+#sec-stock-view .sv-tbl th{color:var(--t3);font-weight:500;text-transform:uppercase;font-size:10px;}
 </style>
 </head>
 <body>
@@ -499,6 +527,9 @@ tr:hover td{background:var(--surface2);}
     </div>
     <div class="nav-item" data-s="what-i-need" onclick="show('what-i-need',this)">
       <span class="nav-icon">🎯</span> What I Need
+    </div>
+    <div class="nav-item" data-s="stock-view" onclick="show('stock-view',this)">
+      <span class="nav-icon">🔎</span> Stock View
     </div>
     <div class="nav-item" data-s="journey" onclick="show('journey',this)">
       <span class="nav-icon">🧭</span> Journey
@@ -878,6 +909,34 @@ tr:hover td{background:var(--surface2);}
 <!-- ═══════════════════════════════════════════════════════════════════════════
      Section: Journey (embedded investor journey flow — /journey)
      ═══════════════════════════════════════════════════════════════════════ -->
+<section class="section" id="sec-stock-view">
+  <div class="page-hdr">
+    <div>
+      <div class="page-title">Stock View</div>
+      <div class="page-sub">Search a stock to see what its last five years of daily prices say — trend, Dow theory, RSI and other indicators</div>
+    </div>
+    <div class="hdr-actions"><span id="sv-status" class="badge neu">Search a stock</span></div>
+  </div>
+
+  <div class="card">
+    <div class="sv-search">
+      <input type="text" id="sv-q" placeholder="Name or ticker — e.g. NVIDIA, ASML.AS, RELIANCE.NS" autocomplete="off" spellcheck="false">
+      <button type="button" class="btn btn-primary" id="sv-go">View</button>
+    </div>
+    <div id="sv-results" class="sv-results" hidden></div>
+    <div class="sv-note">Prices come from Yahoo Finance (daily, adjusted). Information only — not advice.</div>
+  </div>
+
+  <div id="sv-body" hidden>
+    <div class="card" id="sv-head"></div>
+    <div class="card"><div class="card-hdr"><span class="card-title">Summary</span><span class="badge neu" id="sv-lean"></span></div><div id="sv-summary"></div></div>
+    <div class="card"><div class="card-hdr"><span class="card-title">Trend</span><span class="badge neu" id="sv-trend-badge"></span></div><div id="sv-trend"></div></div>
+    <div class="card"><div class="card-hdr"><span class="card-title">Dow theory</span><span class="badge neu" id="sv-dow-badge"></span></div><div id="sv-dow"></div></div>
+    <div class="card"><div class="card-hdr"><span class="card-title">RSI (14)</span><span class="badge neu" id="sv-rsi-badge"></span></div><div id="sv-rsi"></div></div>
+    <div class="card"><div class="card-hdr"><span class="card-title">Other indicators</span></div><div id="sv-other"></div></div>
+  </div>
+</section>
+
 <section class="section" id="sec-journey">
   <div class="page-hdr">
     <div>
@@ -1610,7 +1669,7 @@ tr:hover td{background:var(--surface2);}
 })();
 </script>
 <script type="module" src="./js/invest-game/main.js"></script>
-<script type="module" src="./js/investgame-app/main.js?v=71"></script>
+<script type="module" src="./js/investgame-app/main.js?v=72"></script>
 <script>fetch('/health').then(r=>r.json()).then(d=>{document.querySelectorAll('.app-ver').forEach(e=>e.textContent='v'+d.version)}).catch(()=>{})</script>
 </body>
 </html>

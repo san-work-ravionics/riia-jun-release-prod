@@ -1,0 +1,376 @@
+"""Technical view of one stock — pure calculation, no I/O.
+
+Takes a daily OHLCV DataFrame (columns Open/High/Low/Close/Volume, DatetimeIndex) and returns
+a plain dict of information blocks: price, trend, Dow theory, RSI, other indicators and an
+overall summary. Information only — no signals are traded on and nothing is plotted.
+
+Rules (all deterministic, stated so they can be reviewed):
+- Trend: price vs 50/200-day averages and the slope of each; 50-vs-200 cross state.
+- Dow theory: swing highs/lows on WEEKLY bars (primary) and DAILY bars (recent). Higher highs +
+  higher lows = uptrend, lower highs + lower lows = downtrend, anything else = mixed. A single
+  stock cannot be confirmed by a second index, so confirmation is by volume (up-week volume vs
+  down-week volume).
+- RSI: Wilder 14. >= 70 overbought, <= 30 oversold.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+MIN_BARS = 60          # below this nothing meaningful can be said
+RSI_PERIOD = 14
+OVERBOUGHT = 70.0
+OVERSOLD = 30.0
+SLOPE_LOOKBACK = 20    # trading days used for moving-average slope
+
+
+# ── helpers ──────────────────────────────────────────────────────────────────
+
+def _f(x: Any) -> float | None:
+    """float or None (NaN/inf → None) so the JSON never carries NaN."""
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if np.isfinite(v) else None
+
+
+def _pct(a: float | None, b: float | None) -> float | None:
+    """Percent change from b to a."""
+    if a is None or b is None or b == 0:
+        return None
+    return (a / b - 1.0) * 100.0
+
+
+def rsi_series(close: pd.Series, period: int = RSI_PERIOD) -> pd.Series:
+    """Wilder RSI. Flat series (no gains and no losses) → 50; only gains → 100."""
+    delta = close.diff()
+    gain = delta.clip(lower=0.0)
+    loss = (-delta).clip(lower=0.0)
+    avg_gain = gain.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1.0 / period, min_periods=period, adjust=False).mean()
+    rs = avg_gain / avg_loss.replace(0.0, np.nan)
+    rsi = 100.0 - 100.0 / (1.0 + rs)
+    rsi = rsi.where(~((avg_loss == 0.0) & (avg_gain > 0.0)), 100.0)
+    rsi = rsi.where(~((avg_loss == 0.0) & (avg_gain == 0.0)), 50.0)
+    return rsi
+
+
+def swing_points(high: pd.Series, low: pd.Series, order: int) -> list[dict[str, Any]]:
+    """Confirmed swing highs/lows: a bar that is the extreme of ±order bars around it.
+
+    The last `order` bars cannot be confirmed yet and are never returned. Equal extremes inside
+    the window count once (first occurrence wins) so a flat top is not reported twice.
+    """
+    n = len(high)
+    pts: list[dict[str, Any]] = []
+    if n < 2 * order + 1:
+        return pts
+    h = high.to_numpy(dtype=float)
+    lo = low.to_numpy(dtype=float)
+    for i in range(order, n - order):
+        wh = h[i - order:i + order + 1]
+        wl = lo[i - order:i + order + 1]
+        if h[i] == wh.max() and int(np.argmax(wh)) == order:
+            pts.append({"i": i, "date": high.index[i], "price": float(h[i]), "kind": "high"})
+        if lo[i] == wl.min() and int(np.argmin(wl)) == order:
+            pts.append({"i": i, "date": low.index[i], "price": float(lo[i]), "kind": "low"})
+    return pts
+
+
+def _label_swings(pts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Tag each swing HH/LH (highs) or HL/LL (lows) against the previous swing of the same kind."""
+    last = {"high": None, "low": None}
+    out = []
+    for p in pts:
+        prev = last[p["kind"]]
+        if prev is None:
+            label = None
+        elif p["kind"] == "high":
+            label = "HH" if p["price"] > prev else ("LH" if p["price"] < prev else "EH")
+        else:
+            label = "HL" if p["price"] > prev else ("LL" if p["price"] < prev else "EL")
+        last[p["kind"]] = p["price"]
+        out.append({**p, "label": label})
+    return out
+
+
+def _dow_verdict(labelled: list[dict[str, Any]]) -> tuple[str, str]:
+    """(verdict, reason) from the last two highs and last two lows."""
+    highs = [p for p in labelled if p["kind"] == "high" and p["label"]]
+    lows = [p for p in labelled if p["kind"] == "low" and p["label"]]
+    if not highs or not lows:
+        return "unclear", "Not enough swing highs and lows to compare yet."
+    h, lw = highs[-1]["label"], lows[-1]["label"]
+    if h == "HH" and lw == "HL":
+        return "uptrend", "Latest swing high is higher and latest swing low is higher."
+    if h == "LH" and lw == "LL":
+        return "downtrend", "Latest swing high is lower and latest swing low is lower."
+    if h == "HH" and lw == "LL":
+        return "mixed", "Highs are rising but lows are falling — the range is widening."
+    if h == "LH" and lw == "HL":
+        return "mixed", "Highs are falling but lows are rising — the range is narrowing."
+    return "mixed", "Latest swings are flat or do not agree."
+
+
+def _swing_block(high: pd.Series, low: pd.Series, order: int, keep: int) -> dict[str, Any]:
+    labelled = _label_swings(swing_points(high, low, order))
+    verdict, reason = _dow_verdict(labelled)
+    return {
+        "verdict": verdict,
+        "reason": reason,
+        "swings": [
+            {"date": p["date"].strftime("%Y-%m-%d"), "kind": p["kind"],
+             "price": _f(p["price"]), "label": p["label"]}
+            for p in labelled[-keep:]
+        ],
+    }
+
+
+# ── blocks ───────────────────────────────────────────────────────────────────
+
+def _price_block(df: pd.DataFrame) -> dict[str, Any]:
+    close = df["Close"]
+    last = _f(close.iloc[-1])
+    yr = close.iloc[-252:]
+    first = close.iloc[0]
+    return {
+        "last": last,
+        "asOf": df.index[-1].strftime("%Y-%m-%d"),
+        "bars": int(len(df)),
+        "from": df.index[0].strftime("%Y-%m-%d"),
+        "change1d": _pct(last, _f(close.iloc[-2])),
+        "change1m": _pct(last, _f(close.iloc[-22])) if len(close) > 22 else None,
+        "change6m": _pct(last, _f(close.iloc[-127])) if len(close) > 127 else None,
+        "change1y": _pct(last, _f(close.iloc[-253])) if len(close) > 253 else None,
+        "changeAll": _pct(last, _f(first)),
+        "high52w": _f(yr.max()),
+        "low52w": _f(yr.min()),
+        "fromHigh52wPct": _pct(last, _f(yr.max())),
+        "highAll": _f(close.max()),
+        "lowAll": _f(close.min()),
+    }
+
+
+def _slope_state(slope: float | None) -> str:
+    if slope is None:
+        return "n/a"
+    if slope > 0.5:
+        return "rising"
+    if slope < -0.5:
+        return "falling"
+    return "flat"
+
+
+def _trend_block(df: pd.DataFrame) -> dict[str, Any]:
+    close = df["Close"]
+    last = float(close.iloc[-1])
+    sma50 = close.rolling(50).mean()
+    sma200 = close.rolling(200).mean()
+    s50, s200 = _f(sma50.iloc[-1]), _f(sma200.iloc[-1])
+    slope50 = _pct(s50, _f(sma50.iloc[-1 - SLOPE_LOOKBACK])) if len(close) > 50 + SLOPE_LOOKBACK else None
+    slope200 = _pct(s200, _f(sma200.iloc[-1 - SLOPE_LOOKBACK])) if len(close) > 200 + SLOPE_LOOKBACK else None
+
+    # Long-term (primary): price vs 200 DMA and its slope. Needs 200 bars.
+    if s200 is None:
+        primary, primary_why = "unclear", "Fewer than 200 daily bars — the 200-day average is not available."
+    elif last > s200 and (slope200 or 0) >= 0:
+        primary, primary_why = "uptrend", "Price is above a rising (or flat) 200-day average."
+    elif last < s200 and (slope200 or 0) <= 0:
+        primary, primary_why = "downtrend", "Price is below a falling (or flat) 200-day average."
+    else:
+        primary, primary_why = "sideways", "Price and the 200-day average point in different directions."
+
+    # Medium-term (secondary): price vs 50 DMA and its slope.
+    if s50 is None:
+        secondary, secondary_why = "unclear", "Fewer than 50 daily bars."
+    elif last > s50 and (slope50 or 0) >= 0:
+        secondary, secondary_why = "up", "Price is above a rising (or flat) 50-day average."
+    elif last < s50 and (slope50 or 0) <= 0:
+        secondary, secondary_why = "down", "Price is below a falling (or flat) 50-day average."
+    else:
+        secondary, secondary_why = "sideways", "Price and the 50-day average point in different directions."
+
+    # 50 vs 200 cross
+    cross = None
+    cross_state = "n/a"
+    if s50 is not None and s200 is not None:
+        cross_state = "50 above 200" if s50 > s200 else "50 below 200"
+        diff = (sma50 - sma200).dropna()
+        sign = np.sign(diff.to_numpy())
+        flips = np.where(sign[1:] != sign[:-1])[0]
+        if len(flips):
+            j = flips[-1] + 1
+            cross = {
+                "date": diff.index[j].strftime("%Y-%m-%d"),
+                "kind": "golden" if sign[j] > 0 else "death",
+                "barsAgo": int(len(diff) - 1 - j),
+            }
+    return {
+        "primary": primary, "primaryWhy": primary_why,
+        "secondary": secondary, "secondaryWhy": secondary_why,
+        "sma50": s50, "sma200": s200,
+        "vsSma50Pct": _pct(last, s50), "vsSma200Pct": _pct(last, s200),
+        "slope50Pct": slope50, "slope200Pct": slope200,
+        "slope50State": _slope_state(slope50), "slope200State": _slope_state(slope200),
+        "crossState": cross_state, "lastCross": cross,
+    }
+
+
+def _dow_block(df: pd.DataFrame) -> dict[str, Any]:
+    weekly = df.resample("W").agg({"High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna()
+    primary = _swing_block(weekly["High"], weekly["Low"], order=3, keep=6)
+    recent = _swing_block(df["High"], df["Low"], order=5, keep=6)
+
+    # Volume confirmation over the last 26 weeks: average volume in up weeks vs down weeks.
+    w = weekly.iloc[-27:].copy()
+    w["ret"] = w["Close"].diff()
+    w = w.iloc[1:]
+    up_v = _f(w.loc[w["ret"] > 0, "Volume"].mean())
+    dn_v = _f(w.loc[w["ret"] < 0, "Volume"].mean())
+    vol = {"upWeekAvg": up_v, "downWeekAvg": dn_v, "ratio": None, "state": "n/a"}
+    if up_v and dn_v:
+        ratio = up_v / dn_v
+        vol["ratio"] = _f(ratio)
+        vol["state"] = "up-weeks heavier" if ratio > 1.1 else ("down-weeks heavier" if ratio < 0.9 else "balanced")
+    elif not (up_v or dn_v):
+        vol["state"] = "no volume data"
+
+    confirm = "not confirmed"
+    pv, vs = primary["verdict"], vol["state"]
+    if pv == "uptrend" and vs == "up-weeks heavier":
+        confirm = "confirmed by volume"
+    elif pv == "downtrend" and vs == "down-weeks heavier":
+        confirm = "confirmed by volume"
+    elif pv in ("unclear", "mixed") or vs in ("n/a", "no volume data"):
+        confirm = "no confirmation either way"
+    agree = "agree" if primary["verdict"] == recent["verdict"] else "differ"
+    return {
+        "primary": primary, "recent": recent, "volume": vol,
+        "confirmation": confirm, "primaryVsRecent": agree,
+        "note": "A single stock has no second index to confirm against, so volume is used instead.",
+    }
+
+
+def _rsi_block(df: pd.DataFrame) -> dict[str, Any]:
+    rsi = rsi_series(df["Close"]).dropna()
+    if rsi.empty:
+        return {"value": None, "zone": "n/a"}
+    v = float(rsi.iloc[-1])
+    zone = "overbought" if v >= OVERBOUGHT else "oversold" if v <= OVERSOLD else (
+        "bullish side" if v >= 50 else "bearish side")
+    yr = rsi.iloc[-252:]
+
+    def bars_since(mask: pd.Series) -> int | None:
+        idx = np.where(mask.to_numpy())[0]
+        return int(len(mask) - 1 - idx[-1]) if len(idx) else None
+
+    return {
+        "value": _f(v), "zone": zone,
+        "change5d": _f(v - rsi.iloc[-6]) if len(rsi) > 6 else None,
+        "high1y": _f(yr.max()), "low1y": _f(yr.min()),
+        "daysSinceOverbought": bars_since(rsi >= OVERBOUGHT),
+        "daysSinceOversold": bars_since(rsi <= OVERSOLD),
+        "overboughtDays1y": int((yr >= OVERBOUGHT).sum()),
+        "oversoldDays1y": int((yr <= OVERSOLD).sum()),
+        "period": RSI_PERIOD, "overbought": OVERBOUGHT, "oversold": OVERSOLD,
+    }
+
+
+def _macd_block(close: pd.Series) -> dict[str, Any]:
+    ema12 = close.ewm(span=12, adjust=False).mean()
+    ema26 = close.ewm(span=26, adjust=False).mean()
+    macd = ema12 - ema26
+    sig = macd.ewm(span=9, adjust=False).mean()
+    hist = macd - sig
+    sign = np.sign(hist.to_numpy())
+    flips = np.where(sign[1:] != sign[:-1])[0]
+    last_cross = None
+    if len(flips):
+        j = flips[-1] + 1
+        last_cross = {"kind": "bullish" if sign[j] > 0 else "bearish", "barsAgo": int(len(hist) - 1 - j)}
+    return {
+        "macd": _f(macd.iloc[-1]), "signal": _f(sig.iloc[-1]), "hist": _f(hist.iloc[-1]),
+        "state": "above signal" if hist.iloc[-1] > 0 else "below signal",
+        "aboveZero": bool(macd.iloc[-1] > 0),
+        "histRising": bool(len(hist) > 3 and hist.iloc[-1] > hist.iloc[-4]),
+        "lastCross": last_cross,
+    }
+
+
+def _other_block(df: pd.DataFrame) -> dict[str, Any]:
+    close = df["Close"]
+    ma20 = close.rolling(20).mean()
+    sd20 = close.rolling(20).std(ddof=0)
+    upper, lower = ma20 + 2 * sd20, ma20 - 2 * sd20
+    width = (upper - lower).iloc[-1]
+    pct_b = _f((close.iloc[-1] - lower.iloc[-1]) / width) if width and np.isfinite(width) else None
+    rets = np.log(close).diff().dropna()
+    vol20 = _f(rets.iloc[-20:].std(ddof=1) * np.sqrt(252) * 100) if len(rets) >= 20 else None
+    vol_1y = _f(rets.iloc[-252:].std(ddof=1) * np.sqrt(252) * 100) if len(rets) >= 60 else None
+    peak = close.cummax()
+    dd = (close / peak - 1.0) * 100.0
+    vol_avg20 = _f(df["Volume"].iloc[-20:].mean())
+    vol_avg1y = _f(df["Volume"].iloc[-252:].mean())
+    return {
+        "macd": _macd_block(close),
+        "bollinger": {
+            "percentB": pct_b,
+            "state": ("above upper band" if pct_b is not None and pct_b > 1 else
+                      "below lower band" if pct_b is not None and pct_b < 0 else
+                      "inside bands" if pct_b is not None else "n/a"),
+        },
+        "volatility": {"annual20dPct": vol20, "annual1yPct": vol_1y},
+        "drawdown": {"currentPct": _f(dd.iloc[-1]), "maxPct": _f(dd.min())},
+        "volume": {
+            "avg20d": vol_avg20, "avg1y": vol_avg1y,
+            "ratio": _f(vol_avg20 / vol_avg1y) if vol_avg20 and vol_avg1y else None,
+        },
+    }
+
+
+def _summary(trend: dict, dow: dict, rsi: dict, other: dict) -> dict[str, Any]:
+    """A short, factual read-out. Each point is +1 (bullish), -1 (bearish) or 0 (neutral)."""
+    pts: list[dict[str, Any]] = []
+
+    def add(name: str, score: int, text: str) -> None:
+        pts.append({"name": name, "score": score, "text": text})
+
+    p = trend["primary"]
+    add("Trend", 1 if p == "uptrend" else -1 if p == "downtrend" else 0, trend["primaryWhy"])
+    d = dow["primary"]["verdict"]
+    add("Dow theory", 1 if d == "uptrend" else -1 if d == "downtrend" else 0, dow["primary"]["reason"])
+    z = rsi.get("zone")
+    if rsi.get("value") is not None:
+        add("RSI", -1 if z == "overbought" else 1 if z == "oversold" else 0,
+            f"RSI {rsi['value']:.0f} — {z}.")
+    m = other["macd"]
+    add("MACD", 1 if m["state"] == "above signal" else -1, f"MACD is {m['state']}.")
+    total = sum(x["score"] for x in pts)
+    lean = "bullish" if total >= 2 else "bearish" if total <= -2 else "mixed"
+    return {"lean": lean, "score": total, "of": len(pts), "points": pts}
+
+
+# ── entry point ──────────────────────────────────────────────────────────────
+
+def analyse(df: pd.DataFrame) -> dict[str, Any]:
+    """Build the technical view from a daily OHLCV frame. Raises ValueError if too short."""
+    need = {"Open", "High", "Low", "Close", "Volume"}
+    if not need.issubset(df.columns):
+        raise ValueError(f"Missing columns: {sorted(need - set(df.columns))}")
+    df = df.sort_index()
+    df = df[~df.index.duplicated(keep="last")].dropna(subset=["High", "Low", "Close"])
+    df = df.assign(Volume=df["Volume"].fillna(0.0))
+    if len(df) < MIN_BARS:
+        raise ValueError(f"Only {len(df)} daily bars — need at least {MIN_BARS}")
+    trend, dow, rsi, other = _trend_block(df), _dow_block(df), _rsi_block(df), _other_block(df)
+    return {
+        "price": _price_block(df),
+        "trend": trend,
+        "dow": dow,
+        "rsi": rsi,
+        "other": other,
+        "summary": _summary(trend, dow, rsi, other),
+    }
