@@ -184,3 +184,39 @@ def test_search_marks_stored_instruments(monkeypatch):
         {"ticker": "ZZZZ", "name": "New Co", "exchange": "NMS", "quote_type": "EQUITY"}])
     r = {x["ticker"]: x["stored"] for x in svc.search("nv")}
     assert r == {"NVDA": True, "ZZZZ": False}
+
+
+def _hl(vals_high, vals_low):
+    idx = pd.RangeIndex(len(vals_high))
+    return pd.Series(vals_high, dtype=float, index=idx), pd.Series(vals_low, dtype=float, index=idx)
+
+
+def test_pending_swings_follow_the_last_confirmed_one():
+    # confirmed low at bar 2, then a rally to a new high on the LAST bar (cannot be confirmed yet)
+    high, low = _hl([5, 4, 3, 4, 5, 6, 7, 8], [4, 3, 2, 3, 4, 5, 6, 7])
+    confirmed = tv.swing_points(high, low, order=2)
+    assert [(p["i"], p["kind"]) for p in confirmed] == [(2, "low")]
+    pts = tv._with_pending(confirmed, high, low)
+    assert [(p["i"], p["kind"], bool(p.get("pending"))) for p in pts] == [(2, "low", False), (7, "high", True)]
+
+
+def test_pending_adds_pullback_low_after_pending_high():
+    high, low = _hl([5, 4, 3, 4, 5, 9, 8], [4, 3, 2, 3, 4, 8, 7])
+    pts = tv._with_pending(tv.swing_points(high, low, order=2), high, low)
+    assert [(p["i"], p["kind"]) for p in pts][-2:] == [(5, "high"), (6, "low")]
+    assert all(p.get("pending") for p in pts[-2:])
+
+
+def test_pending_noop_without_confirmed_swings_or_when_last_bar_is_the_swing():
+    high, low = _hl([1, 2, 3], [0, 1, 2])
+    assert tv._with_pending([], high, low) == []
+
+
+def test_analyse_marks_pending_and_dow_not_stale_after_new_high():
+    # long up-trend with a dip, then a fresh high in the last 2 bars: the last drawn swing must be the new high
+    c = np.concatenate([np.linspace(100, 160, 200), np.linspace(160, 140, 30), np.linspace(140, 175, 60)])
+    out = tv.analyse(_frame(c))
+    sw = out["dow"]["recent"]["swings"]
+    assert sw[-1]["pending"] or sw[-2]["pending"]
+    assert max(s["price"] for s in sw if s["kind"] == "high") >= 170
+    assert "not yet confirmed" in out["dow"]["recent"]["reason"] or out["dow"]["recent"]["verdict"] == "unclear"

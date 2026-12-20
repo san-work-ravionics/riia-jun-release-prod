@@ -60,7 +60,7 @@ function dowChart(id, blk) {
         const pt = m.data[x.i]; if (!pt) return;
         const up = x.kind === 'high';
         ctx.fillStyle = (x.label === 'HH' || x.label === 'HL') ? C.build : (x.label === 'LH' || x.label === 'LL') ? C.danger : C.t3;
-        ctx.fillText(x.label, pt.x, pt.y + (up ? -9 : 15));
+        ctx.fillText(x.label + (x.pending ? '?' : ''), pt.x, pt.y + (up ? -9 : 15));
       });
       ctx.restore();
     },
@@ -76,7 +76,8 @@ function dowChart(id, blk) {
           pointStyle: dates.map((_, i) => { const x = swing.find(w => w.i === i); return x ? 'triangle' : false; }),
           pointRotation: dates.map((_, i) => { const x = swing.find(w => w.i === i); return x && x.kind === 'high' ? 180 : 0; }),
           pointRadius: zig.map(v => v == null ? 0 : 5),
-          pointBackgroundColor: C.mon, pointBorderColor: C.mon },
+          pointBackgroundColor: dates.map((_, i) => { const x = swing.find(w => w.i === i); return x && x.pending ? '#fff' : C.mon; }),
+          pointBorderColor: C.mon, pointBorderWidth: 1.6 },
       ],
     },
     options: {
@@ -132,7 +133,7 @@ function render(v, label) {
     line('Primary (weekly)', `<b>${esc(d.primary.verdict)}</b> — ${esc(d.primary.reason)}`) +
     line('Recent (daily)', `<b>${esc(d.recent.verdict)}</b> — ${esc(d.recent.reason)} The two views ${esc(d.primaryVsRecent)}.`) +
     line('Volume check', `Last 26 weeks: ${esc(vol.state)}${vol.ratio != null ? ` (up weeks average ${vol.ratio.toFixed(2)}× the volume of down weeks)` : ''} → ${esc(d.confirmation)}.`) +
-    `<div class="sv-note">${esc(d.note)} Triangles mark swing highs (▼) and lows (▲); HH/HL = higher high / higher low, LH/LL = lower high / lower low. Hover a point for its price.</div>`;
+    `<div class="sv-note">${esc(d.note)} Triangles mark swing highs (▼) and lows (▲); a hollow triangle with a ? is the newest swing, not yet confirmed (it can still move); HH/HL = higher high / higher low, LH/LL = lower high / lower low. Hover a point for its price.</div>`;
 
   badge($('sv-rsi-badge'), r.value == null ? 'n/a' : `${r.value.toFixed(1)} · ${r.zone}`, kindOf(r.zone));
   const since = (x, w) => x == null ? `never ${w} in this period` : x === 0 ? `${w} today` : `${w} ${x} trading days ago`;

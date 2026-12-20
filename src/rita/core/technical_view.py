@@ -84,6 +84,33 @@ def swing_points(high: pd.Series, low: pd.Series, order: int) -> list[dict[str, 
     return pts
 
 
+def _with_pending(pts: list[dict[str, Any]], high: pd.Series, low: pd.Series) -> list[dict[str, Any]]:
+    """Append the not-yet-confirmed swings that follow the last confirmed one.
+
+    A fractal swing needs `order` bars after it, so the newest turns are always missing — a stock
+    can make a new high this week and the chart would still end on an old low. Following the last
+    confirmed swing, the running extreme of the OPPOSITE kind is added as a *pending* swing
+    (e.g. after a confirmed low: the highest high since), then the extreme of the other kind after
+    that one. Pending swings move or disappear as new bars arrive and are shown hollow.
+    """
+    if not pts:
+        return pts
+    h = high.to_numpy(dtype=float)
+    lo = low.to_numpy(dtype=float)
+    n = len(h)
+    out = list(pts)
+    kind, i = pts[-1]["kind"], pts[-1]["i"]
+    while i < n - 1:
+        kind = "high" if kind == "low" else "low"
+        seg = h[i + 1:] if kind == "high" else lo[i + 1:]
+        j = i + 1 + int(np.argmax(seg) if kind == "high" else np.argmin(seg))
+        idx = high.index if kind == "high" else low.index
+        out.append({"i": j, "date": idx[j], "price": float(h[j] if kind == "high" else lo[j]),
+                    "kind": kind, "pending": True})
+        i = j
+    return out
+
+
 def _label_swings(pts: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Tag each swing HH/LH (highs) or HL/LL (lows) against the previous swing of the same kind."""
     last = {"high": None, "low": None}
@@ -108,20 +135,21 @@ def _dow_verdict(labelled: list[dict[str, Any]]) -> tuple[str, str]:
     if not highs or not lows:
         return "unclear", "Not enough swing highs and lows to compare yet."
     h, lw = highs[-1]["label"], lows[-1]["label"]
+    note = " (the newest swing is not yet confirmed)" if highs[-1].get("pending") or lows[-1].get("pending") else ""
     if h == "HH" and lw == "HL":
-        return "uptrend", "Latest swing high is higher and latest swing low is higher."
+        return "uptrend", "Latest swing high is higher and latest swing low is higher." + note
     if h == "LH" and lw == "LL":
-        return "downtrend", "Latest swing high is lower and latest swing low is lower."
+        return "downtrend", "Latest swing high is lower and latest swing low is lower." + note
     if h == "HH" and lw == "LL":
-        return "mixed", "Highs are rising but lows are falling — the range is widening."
+        return "mixed", "Highs are rising but lows are falling — the range is widening." + note
     if h == "LH" and lw == "HL":
-        return "mixed", "Highs are falling but lows are rising — the range is narrowing."
-    return "mixed", "Latest swings are flat or do not agree."
+        return "mixed", "Highs are falling but lows are rising — the range is narrowing." + note
+    return "mixed", "Latest swings are flat or do not agree." + note
 
 
 def _swing_block(high: pd.Series, low: pd.Series, close: pd.Series, order: int, window: int) -> dict[str, Any]:
     """Verdict + the data to plot it: the last *window* closes and the swings inside that window."""
-    labelled = _label_swings(swing_points(high, low, order))
+    labelled = _label_swings(_with_pending(swing_points(high, low, order), high, low))
     verdict, reason = _dow_verdict(labelled)
     tail = close.iloc[-window:]
     start = tail.index[0]
@@ -134,7 +162,7 @@ def _swing_block(high: pd.Series, low: pd.Series, close: pd.Series, order: int, 
         },
         "swings": [
             {"date": p["date"].strftime("%Y-%m-%d"), "kind": p["kind"],
-             "price": _f(p["price"]), "label": p["label"]}
+             "price": _f(p["price"]), "label": p["label"], "pending": bool(p.get("pending"))}
             for p in labelled if p["date"] >= start
         ],
     }
