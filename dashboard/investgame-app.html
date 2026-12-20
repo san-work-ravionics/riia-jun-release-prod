@@ -922,7 +922,7 @@ tr:hover td{background:var(--surface2);}
   <div class="page-hdr">
     <div>
       <div class="page-title">Stock View</div>
-      <div class="page-sub">Search any instrument — stock, ETF, index, fund, currency or crypto — to see what its last 12 months of daily prices say — trend, Dow theory, RSI and other indicators</div>
+      <div class="page-sub">Search any instrument — stock, ETF, index, fund, currency or crypto. Instruments we already hold use their full stored history; a new one is read for the last 12 months only and is not stored — trend, Dow theory, RSI and other indicators</div>
     </div>
     <div class="hdr-actions"><span id="sv-status" class="badge neu">Search a stock</span></div>
   </div>
@@ -933,15 +933,15 @@ tr:hover td{background:var(--surface2);}
       <button type="button" class="btn btn-primary" id="sv-go">View</button>
     </div>
     <div id="sv-results" class="sv-results" hidden></div>
-    <div class="sv-note">Prices come from Yahoo Finance (daily, adjusted). Information only — not advice.</div>
+    <div class="sv-note">Stored instruments use our own price history; new ones come from Yahoo Finance (daily, adjusted, last 12 months, not saved). Information only — not advice.</div>
   </div>
 
   <div id="sv-body" hidden>
     <div class="card" id="sv-head"></div>
     <div class="card"><div class="card-hdr"><span class="card-title">Summary</span><span class="badge neu" id="sv-lean"></span></div><div id="sv-summary"></div></div>
     <div class="card"><div class="card-hdr"><span class="card-title">Dow theory</span><span class="badge neu" id="sv-dow-badge"></span></div>
-      <div class="chart-wrap"><div class="chart-title">Long-term trend — monthly closes, swing highs and lows (last 12 months — few points)</div><div class="chart-box" style="height:280px"><canvas id="sv-dow-c0"></canvas></div></div>
-      <div class="chart-wrap"><div class="chart-title">Primary trend — weekly closes, swing highs and lows (last 12 months)</div><div class="chart-box" style="height:300px"><canvas id="sv-dow-c1"></canvas></div></div>
+      <div class="chart-wrap"><div class="chart-title">Long-term trend — monthly closes, swing highs and lows (up to 20 years)</div><div class="chart-box" style="height:280px"><canvas id="sv-dow-c0"></canvas></div></div>
+      <div class="chart-wrap"><div class="chart-title">Primary trend — weekly closes, swing highs and lows (up to 5 years)</div><div class="chart-box" style="height:300px"><canvas id="sv-dow-c1"></canvas></div></div>
       <div class="chart-wrap"><div class="chart-title">Recent trend — daily closes, swing highs and lows (last 9 months)</div><div class="chart-box" style="height:260px"><canvas id="sv-dow-c2"></canvas></div></div>
       <div id="sv-dow"></div></div>
     <div class="card"><div class="card-hdr"><span class="card-title">Technical Indicators</span></div>
@@ -1685,7 +1685,7 @@ tr:hover td{background:var(--surface2);}
 })();
 </script>
 <script type="module" src="./js/invest-game/main.js"></script>
-<script type="module" src="./js/investgame-app/main.js?v=79"></script>
+<script type="module" src="./js/investgame-app/main.js?v=80"></script>
 <script>fetch('/health').then(r=>r.json()).then(d=>{document.querySelectorAll('.app-ver').forEach(e=>e.textContent='v'+d.version)}).catch(()=>{})</script>
 </body>
 </html>

@@ -8,6 +8,9 @@ from rita.core import technical_view as tv
 from rita.services import stock_view as svc
 
 
+_NO_LOCAL = lambda t: None  # noqa: E731
+
+
 def _frame(close, vol=1_000_000.0):
     close = np.asarray(close, dtype=float)
     idx = pd.bdate_range("2021-01-04", periods=len(close))
@@ -97,15 +100,15 @@ def test_service_validates_ticker_and_caches():
     def fetch(t):
         calls.append(t)
         return _frame(_wave())
-    a = svc.get_view("nvda", fetch=fetch)
-    b = svc.get_view("NVDA", fetch=fetch)
+    a = svc.get_view("nvda", fetch=fetch, local=_NO_LOCAL)
+    b = svc.get_view("NVDA", fetch=fetch, local=_NO_LOCAL)
     assert calls == ["NVDA"] and a["ticker"] == "NVDA" and a["cached"] is False and b["cached"] is True
 
 
 def test_service_short_history_is_422():
     svc._cache.clear()
     with pytest.raises(HTTPException) as e:
-        svc.get_view("TINY", fetch=lambda t: _frame(_wave(n=20)))
+        svc.get_view("TINY", fetch=lambda t: _frame(_wave(n=20)), local=_NO_LOCAL)
     assert e.value.status_code == 422
 
 
@@ -132,7 +135,7 @@ def test_service_malformed_frame_is_not_500():
     bad = _frame(_wave())
     bad["Close"] = "x"  # non-numeric → analyse raises a non-ValueError
     with pytest.raises(HTTPException) as e:
-        svc.get_view("BAD", fetch=lambda t: bad)
+        svc.get_view("BAD", fetch=lambda t: bad, local=_NO_LOCAL)
     assert e.value.status_code in (422, 502)
 
 
@@ -145,3 +148,39 @@ def test_dow_blocks_carry_plot_series_and_swings_inside_it():
         assert blk["swings"], key
         assert all(sw["date"] in set(dates) for sw in blk["swings"])
         assert all(sw["price"] is not None for sw in blk["swings"])
+
+
+def test_stored_instrument_uses_full_local_history_and_never_fetches():
+    svc._cache.clear()
+    long = _frame(_wave(n=3000))
+
+    def boom(t):
+        raise AssertionError("must not fetch a stored instrument")
+    v = svc.get_view("ASML.AS", fetch=boom, local=lambda t: ("ASML", long))
+    assert v["source"]["kind"] == "stored" and v["source"]["instrument"] == "ASML"
+    assert v["price"]["bars"] == 3000
+
+
+def test_new_instrument_is_fetched_for_12_months_only():
+    svc._cache.clear()
+    assert svc._HISTORY_PERIOD == "1y"
+    asked = []
+
+    def fetch(t):
+        asked.append(t)
+        return _frame(_wave(n=252))
+    v = svc.get_view("ZZZZ", fetch=fetch, local=_NO_LOCAL)
+    assert asked == ["ZZZZ"] and v["source"]["kind"] == "new" and v["source"]["instrument"] is None
+
+
+def test_local_map_covers_stored_instruments():
+    m = svc._local_map()
+    assert m["^NSEI"] == "NIFTY" and m["ASML.AS"] == "ASML" and m["NVDA"] == "NVIDIA"
+
+
+def test_search_marks_stored_instruments(monkeypatch):
+    monkeypatch.setattr(svc, "_yahoo_search", lambda q, max_results=8: [
+        {"ticker": "NVDA", "name": "NVIDIA", "exchange": "NMS", "quote_type": "EQUITY"},
+        {"ticker": "ZZZZ", "name": "New Co", "exchange": "NMS", "quote_type": "EQUITY"}])
+    r = {x["ticker"]: x["stored"] for x in svc.search("nv")}
+    assert r == {"NVDA": True, "ZZZZ": False}

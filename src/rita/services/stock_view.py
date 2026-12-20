@@ -61,7 +61,11 @@ def search(query: str, max_results: int = 8) -> list[dict[str, Any]]:
     q = (query or "").strip()
     if len(q) < 2:
         return []
-    return _yahoo_search(q, max_results)
+    stored = _local_map()
+    rows = _yahoo_search(q, max_results)
+    for r in rows:
+        r["stored"] = r["ticker"].upper() in stored
+    return rows
 
 
 def _download(ticker: str) -> pd.DataFrame:
@@ -79,8 +83,32 @@ def _download(ticker: str) -> pd.DataFrame:
     return df[["Open", "High", "Low", "Close", "Volume"]]
 
 
-def get_view(ticker: str, fetch=_download) -> dict[str, Any]:
-    """Technical view for *ticker* (cached 1h). `fetch` is injectable for tests."""
+def _local_map() -> dict[str, str]:
+    """Yahoo ticker -> instrument id for the instruments we already store (data/input/<ID>)."""
+    from rita.services.data_refresh import YF_TICKER_MAP
+    return {v.upper(): k for k, v in YF_TICKER_MAP.items()}
+
+
+def _load_local(ticker: str) -> tuple[str, pd.DataFrame] | None:
+    """Full stored history when *ticker* is an instrument we already hold, else None."""
+    inst = _local_map().get(ticker)
+    if not inst:
+        return None
+    try:
+        from rita.core.data_loader import load_instrument_data
+        df = load_instrument_data(inst)
+    except Exception as exc:  # missing/corrupt file → fall back to a fresh 12-month read
+        log.warning("stock_view.local_unavailable", instrument=inst, error=str(exc))
+        return None
+    return (inst, df[["Open", "High", "Low", "Close", "Volume"]]) if len(df) else None
+
+
+def get_view(ticker: str, fetch=_download, local=_load_local) -> dict[str, Any]:
+    """Technical view for *ticker* (cached 1h). `fetch` / `local` are injectable for tests.
+
+    A stored instrument is analysed on its full stored history. Anything else is a new instrument:
+    only the last 12 months are read from Yahoo and nothing is saved.
+    """
     t = (ticker or "").strip().upper()
     if not _TICKER_RE.match(t):
         raise HTTPException(status_code=422, detail="Enter a ticker such as ASML.AS, NVDA or RELIANCE.NS.")
@@ -89,7 +117,11 @@ def get_view(ticker: str, fetch=_download) -> dict[str, Any]:
         hit = _cache.get(t)
         if hit and now - hit[0] < _CACHE_TTL_S:
             return {**hit[1], "cached": True}
-    df = fetch(t)
+    stored = local(t)
+    if stored:
+        instrument, df = stored
+    else:
+        instrument, df = None, fetch(t)
     try:
         view = analyse(df)
     except ValueError as exc:
@@ -98,6 +130,11 @@ def get_view(ticker: str, fetch=_download) -> dict[str, Any]:
         log.warning("stock_view.analyse_error", ticker=t, error=str(exc))
         raise HTTPException(status_code=502, detail="Could not read the price data for this stock.") from exc
     view["ticker"] = t
+    view["source"] = {
+        "kind": "stored" if instrument else "new",
+        "instrument": instrument,
+        "label": f"Stored data · {instrument}" if instrument else "New instrument · last 12 months · not stored",
+    }
     view["cached"] = False
     with _lock:
         if len(_cache) >= _CACHE_MAX:

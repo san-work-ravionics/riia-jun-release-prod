@@ -13,6 +13,9 @@ URL = "/api/experience/invest-game/stock-view"
 TOP_KEYS = {"price", "trend", "dow", "rsi", "other", "summary", "ticker", "cached"}
 
 
+_NO_LOCAL = lambda t: None  # noqa: E731
+
+
 def _frame(close, vol=1_000_000.0):
     close = np.asarray(close, dtype=float)
     idx = pd.bdate_range("2021-01-04", periods=len(close))
@@ -43,7 +46,7 @@ def fake_fetch(monkeypatch):
             raise f
         return f
 
-    monkeypatch.setattr(svc, "get_view", lambda t: orig(t, fetch=fetch))
+    monkeypatch.setattr(svc, "get_view", lambda t: orig(t, fetch=fetch, local=_NO_LOCAL))
     saved = dict(svc._cache)
     svc._cache.clear()
     yield state
@@ -154,7 +157,7 @@ def test_cache_evicts_at_64():
 def _evict_body():
     f = _frame(_wave(n=100))
     for i in range(70):
-        svc.get_view(f"T{i}", fetch=lambda t: f)
+        svc.get_view(f"T{i}", fetch=lambda t: f, local=_NO_LOCAL)
         assert len(svc._cache) <= svc._CACHE_MAX
     assert len(svc._cache) == svc._CACHE_MAX
     assert "T0" not in svc._cache and "T69" in svc._cache

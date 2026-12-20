@@ -99,13 +99,13 @@ function render(v, label) {
   $('sv-body').hidden = false;
 
   $('sv-head').innerHTML =
-    `<div class="card-hdr"><span class="card-title">${esc(label || v.ticker)}</span><span class="badge neu">${esc(v.ticker)} · to ${esc(p.asOf)}</span></div>` +
+    `<div class="card-hdr"><span class="card-title">${esc(label || v.ticker)}</span><span class="badge ${v.source && v.source.kind === 'stored' ? 'ok' : 'neu'}">${esc(v.source ? v.source.label : v.ticker)} · ${esc(v.ticker)} · to ${esc(p.asOf)}</span></div>` +
     `<div class="sv-grid">` +
     tile('Last close', n(p.last), `${p.bars.toLocaleString()} daily bars since ${esc(p.from)}`) +
     tile('1 day', pc(p.change1d), '', cls(p.change1d)) +
     tile('1 month', pc(p.change1m), '', cls(p.change1m)) +
     tile('6 months', pc(p.change6m), '', cls(p.change6m)) +
-    tile('12 months', pc(p.changeAll), '', cls(p.changeAll)) +
+    tile(p.bars > 300 ? 'Whole period' : '12 months', pc(p.changeAll), '', cls(p.changeAll)) +
     tile('52-week range', `${n(p.low52w)} – ${n(p.high52w)}`, `${pc(p.fromHigh52wPct)} from the high`) +
     `</div>`;
 
@@ -166,7 +166,7 @@ async function search(q) {
     if (my !== _searchSeq) return;
     if (!r.results.length) { box.innerHTML = '<div class="sv-res"><span>Nothing found — try the ticker, e.g. NVDA, ^NSEI, GC=F or BTC-USD.</span></div>'; box.hidden = false; return; }
     box.innerHTML = r.results.map(x =>
-      `<div class="sv-res" data-t="${esc(x.ticker)}" data-n="${esc(x.name)}"><b>${esc(x.ticker)}</b><span>${esc(x.name)} · ${esc(x.exchange)} · ${esc(x.quote_type)}</span></div>`).join('');
+      `<div class="sv-res" data-t="${esc(x.ticker)}" data-n="${esc(x.name)}"><b>${esc(x.ticker)}</b><span>${esc(x.name)} · ${esc(x.exchange)} · ${esc(x.quote_type)}${x.stored ? ' · <b>stored</b>' : ''}</span></div>`).join('');
     box.hidden = false;
     box.querySelectorAll('.sv-res[data-t]').forEach(el => el.addEventListener('click', () => {
       $('sv-q').value = el.dataset.t; load(el.dataset.t, el.dataset.n);

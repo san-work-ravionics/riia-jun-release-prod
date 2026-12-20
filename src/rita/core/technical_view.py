@@ -248,7 +248,7 @@ def _trend_block(df: pd.DataFrame) -> dict[str, Any]:
 def _dow_block(df: pd.DataFrame) -> dict[str, Any]:
     weekly = df.resample("W").agg({"High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna()
     monthly = df.resample("ME").agg({"High": "max", "Low": "min", "Close": "last"}).dropna()
-    long_term = _swing_block(monthly["High"], monthly["Low"], monthly["Close"], order=2, window=72)
+    long_term = _swing_block(monthly["High"], monthly["Low"], monthly["Close"], order=2, window=240)
     primary = _swing_block(weekly["High"], weekly["Low"], weekly["Close"], order=3, window=260)
     recent = _swing_block(df["High"], df["Low"], df["Close"], order=5, window=180)
 
