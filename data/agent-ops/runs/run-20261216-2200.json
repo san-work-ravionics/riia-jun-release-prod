@@ -1,0 +1,39 @@
+{
+  "run_id": "20261216-2200",
+  "app": "fno",
+  "request": "Live Kite expiry fix (v2.0.57); Study page put+call hedge and Manoeuvre month panels (v2.0.58); BankNifty/Nifty option prices loaded into prod",
+  "skill_file": "n/a",
+  "agents": [
+    {
+      "role": "engineer",
+      "status": "pass",
+      "steps_required": 3,
+      "steps_completed": 3,
+      "adherence_score": 1.0,
+      "token_estimate": 800,
+      "grounding_checks": {
+        "branch_created": false,
+        "code_changed": true,
+        "spec_updated": true,
+        "ruff_passed": true,
+        "contract_matches_architect": true
+      },
+      "failure_modes": [],
+      "notes": "v2.0.57 14bc831, v2.0.58 5d5fbb9 (user-verified). Delete-protection change reverted unpushed at user request."
+    }
+  ],
+  "overall_status": "pass",
+  "total_tokens_estimated": 800,
+  "duration_minutes": 300,
+  "branch": "master",
+  "merge_status": "merged",
+  "merge_commit": "5d5fbb9",
+  "human_score": {
+    "accuracy": 3,
+    "relevance": 4,
+    "csat": 3,
+    "planning_ok": true,
+    "time_saved_hours": 5,
+    "notes": ""
+  }
+}

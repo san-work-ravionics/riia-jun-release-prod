@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-12-16T21:50:02",
-  "total_runs": 134,
+  "generated_at": "2026-12-20T07:23:09",
+  "total_runs": 135,
   "status_counts": {
     "pass": 96,
-    "pass_with_warnings": 35,
+    "pass_with_warnings": 36,
     "fail": 1,
     "unknown": 2
   },
   "app_counts": {
-    "rita": 29,
+    "rita": 30,
     "invest-game": 40,
     "ops": 23,
     "ds": 5,
@@ -18,25 +18,25 @@
     "rl": 2,
     "core": 3
   },
-  "total_estimated_tokens": 16259093,
-  "total_actual_tokens": 17884613,
-  "total_duration_minutes": 7557.200000000001,
-  "avg_duration_minutes": 56.4,
+  "total_estimated_tokens": 16644093,
+  "total_actual_tokens": 18176373,
+  "total_duration_minutes": 7677.200000000001,
+  "avg_duration_minutes": 56.9,
   "per_agent": {
     "pm": {
-      "runs": 101,
+      "runs": 102,
       "avg_adherence": 1.0,
-      "total_estimated_tokens": 1413946,
-      "total_actual_tokens": 1103832,
-      "token_overrun_ratio": 0.78,
+      "total_estimated_tokens": 1448946,
+      "total_actual_tokens": 1155373,
+      "token_overrun_ratio": 0.8,
       "top_failure_modes": {}
     },
     "architect": {
-      "runs": 102,
+      "runs": 103,
       "avg_adherence": 0.996,
-      "total_estimated_tokens": 1347400,
-      "total_actual_tokens": 1390478,
-      "token_overrun_ratio": 1.03,
+      "total_estimated_tokens": 1377400,
+      "total_actual_tokens": 1427665,
+      "token_overrun_ratio": 1.04,
       "top_failure_modes": {
         "FC-MISSING-DELIVERABLE": 1,
         "design 1 rule-based (rejected by user: 'Its a model based approach not a rule based approach')": 1,
@@ -46,11 +46,11 @@
       }
     },
     "engineer": {
-      "runs": 129,
+      "runs": 130,
       "avg_adherence": 0.971,
-      "total_estimated_tokens": 5296320,
+      "total_estimated_tokens": 5386320,
       "total_actual_tokens": 4298271,
-      "token_overrun_ratio": 0.81,
+      "token_overrun_ratio": 0.8,
       "top_failure_modes": {
         "FC-001": 6,
         "FC-PARTIAL-IMPL": 2,
@@ -60,10 +60,10 @@
       }
     },
     "qa": {
-      "runs": 100,
+      "runs": 101,
       "avg_adherence": 0.988,
-      "total_estimated_tokens": 3157112,
-      "total_actual_tokens": 3212015,
+      "total_estimated_tokens": 3232112,
+      "total_actual_tokens": 3288651,
       "token_overrun_ratio": 1.02,
       "top_failure_modes": {
         "FC-004": 3,
@@ -71,11 +71,11 @@
       }
     },
     "techwriter": {
-      "runs": 99,
-      "avg_adherence": 0.953,
-      "total_estimated_tokens": 2092515,
+      "runs": 100,
+      "avg_adherence": 0.954,
+      "total_estimated_tokens": 2147515,
       "total_actual_tokens": 2142519,
-      "token_overrun_ratio": 1.02,
+      "token_overrun_ratio": 1.0,
       "top_failure_modes": {
         "FC-001": 2,
         "FC-005": 2,
@@ -84,21 +84,21 @@
       }
     },
     "design_reviewer": {
-      "runs": 35,
+      "runs": 36,
       "avg_adherence": 1.0,
-      "total_estimated_tokens": 887000,
-      "total_actual_tokens": 928548,
-      "token_overrun_ratio": 1.05,
+      "total_estimated_tokens": 917000,
+      "total_actual_tokens": 979304,
+      "token_overrun_ratio": 1.07,
       "top_failure_modes": {
         "DR-001": 1,
         "DR-004-frozen-repo-paths-pass1": 1
       }
     },
     "code_reviewer": {
-      "runs": 33,
-      "avg_adherence": 0.989,
-      "total_estimated_tokens": 1863000,
-      "total_actual_tokens": 2185457,
+      "runs": 34,
+      "avg_adherence": 0.99,
+      "total_estimated_tokens": 1933000,
+      "total_actual_tokens": 2261097,
       "token_overrun_ratio": 1.17,
       "top_failure_modes": {
         "n_shares field missing from response schema (advisory, non-blocking)": 1,
@@ -130,113 +130,6 @@
       ],
       "before_first_pass_rate": null,
       "after_first_pass_rate": null
-    }
-  ],
-  "game_sessions": [
-    {
-      "run_id": "20260507-0545"
-    },
-    {
-      "run_id": "20260507-0551"
-    },
-    {
-      "run_id": "20260507-0557"
-    },
-    {
-      "run_id": "20260511-1317"
-    },
-    {
-      "run_id": "20260518-1310"
-    },
-    {
-      "run_id": "20260518-1915"
-    },
-    {
-      "run_id": "20260518-1916"
-    },
-    {
-      "run_id": "20260518-1926"
-    },
-    {
-      "run_id": "20260518-1935"
-    },
-    {
-      "run_id": "20260518-1938"
-    },
-    {
-      "run_id": "20260518-1950"
-    },
-    {
-      "run_id": "20260518-1953"
-    },
-    {
-      "run_id": "20260518-1956"
-    },
-    {
-      "run_id": "20260518-2002"
-    },
-    {
-      "run_id": "20260519-1730"
-    },
-    {
-      "run_id": "20260519-1801"
-    },
-    {
-      "run_id": "20260519-1805"
-    },
-    {
-      "run_id": "20260520-1226"
-    },
-    {
-      "run_id": "20260520-1303"
-    },
-    {
-      "run_id": "20260520-1306"
-    },
-    {
-      "run_id": "20260520-1309"
-    },
-    {
-      "run_id": "20260520-1326"
-    },
-    {
-      "run_id": "20260520-1331"
-    },
-    {
-      "run_id": "20260520-1332"
-    },
-    {
-      "run_id": "20260520-1334"
-    },
-    {
-      "run_id": "20260520-1338"
-    },
-    {
-      "run_id": "20260520-1430"
-    },
-    {
-      "run_id": "20260521-0812"
-    },
-    {
-      "run_id": "20260521-0823"
-    },
-    {
-      "run_id": "20260620-0825"
-    },
-    {
-      "run_id": "20260620-0832"
-    },
-    {
-      "run_id": "20260704-2341"
-    },
-    {
-      "run_id": "20260705-0514"
-    },
-    {
-      "run_id": "20260705-0517"
-    },
-    {
-      "run_id": "20260705-0531"
     }
   ]
 }
