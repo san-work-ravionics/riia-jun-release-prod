@@ -95,6 +95,12 @@ function dowChart(id, blk) {
   });
 }
 
+function volTile(v) {
+  if (!v || !v.available) return tile('Volume', '—', 'no volume data');
+  return tile('Volume', v.upDownRatio20 == null ? '—' : `${v.upDownRatio20.toFixed(2)}× up/down`,
+    `OBV ${esc(v.obvState)}${v.lastVsAvg20 != null ? ` · latest ${v.lastVsAvg20.toFixed(2)}× avg` : ''}`);
+}
+
 function render(v, label) {
   const p = v.price, t = v.trend, d = v.dow, r = v.rsi, o = v.other, s = v.summary;
   $('sv-body').hidden = false;
@@ -115,12 +121,15 @@ function render(v, label) {
     `<li><span class="n">${esc(x.name)}</span><span class="${x.score > 0 ? 'up' : x.score < 0 ? 'dn' : ''}">${x.score > 0 ? 'Bullish' : x.score < 0 ? 'Bearish' : 'Neutral'}</span><span>${esc(x.text)}</span></li>`).join('') + `</ul>`;
 
   badge($('sv-trend-badge'), `Long term: ${t.primary} · Medium term: ${t.secondary}`, kindOf(t.primary));
-  const cross = t.lastCross ? `Last 50/200 cross: ${esc(t.lastCross.kind)} cross on ${esc(t.lastCross.date)} (${t.lastCross.barsAgo} trading days ago).` : 'No 50/200 cross in this period.';
+  const cross = t.lastCross ? `Last 50/200-week cross: ${esc(t.lastCross.kind)} cross on ${esc(t.lastCross.date)} (${t.lastCross.barsAgo} weeks ago).` : 'No 50/200 cross in this period.';
   $('sv-trend').innerHTML =
     `<div class="sv-grid">` +
-    tile('50-day average', n(t.sma50), `price ${pc(t.vsSma50Pct)} · ${esc(t.slope50State)} (${pc(t.slope50Pct)} in 20 days)`) +
-    tile('200-day average', n(t.sma200), `price ${pc(t.vsSma200Pct)} · ${esc(t.slope200State)} (${pc(t.slope200Pct)} in 20 days)`) +
-    tile('50 vs 200', esc(t.crossState)) + `</div>`;
+    tile('50-week average', n(t.sma50), `price ${pc(t.vsSma50Pct)} · ${esc(t.slope50State)} (${pc(t.slope50Pct)} in 4 weeks)`) +
+    tile('200-week average', n(t.sma200), `price ${pc(t.vsSma200Pct)} · ${esc(t.slope200State)} (${pc(t.slope200Pct)} in 4 weeks)`) +
+    tile('50 vs 200', esc(t.crossState)) +
+    tile('EMA 20', n(t.ema.ema20), `price ${pc(t.ema.vsEma20Pct)} · ${t.ema.ema20Rising ? 'rising' : 'falling'}`) +
+    tile('ATR (14)', n(t.atr.value), t.atr.pctOfPrice == null ? '' : `${t.atr.pctOfPrice.toFixed(1)}% of price`) +
+    volTile(t.volumeObs) + `</div>`;
   const trendLines = line('Long term', esc(t.primaryWhy)) + line('Medium term', esc(t.secondaryWhy)) + line('Cross', cross);
 
   badge($('sv-dow-badge'), `Monthly: ${d.monthly.verdict} · Weekly: ${d.primary.verdict} · Daily: ${d.recent.verdict}`, kindOf(d.primary.verdict));
@@ -136,27 +145,29 @@ function render(v, label) {
     `<div class="sv-note">${esc(d.note)} Triangles mark swing highs (▼) and lows (▲); a hollow triangle with a ? is the newest swing, not yet confirmed (it can still move); HH/HL = higher high / higher low, LH/LL = lower high / lower low. Hover a point for its price.</div>`;
 
   badge($('sv-rsi-badge'), r.value == null ? 'n/a' : `${r.value.toFixed(1)} · ${r.zone}`, kindOf(r.zone));
-  const since = (x, w) => x == null ? `never ${w} in this period` : x === 0 ? `${w} today` : `${w} ${x} trading days ago`;
+  const since = (x, w) => x == null ? `never ${w} in this period` : x === 0 ? `${w} today` : `${w} ${x} weeks ago`;
   $('sv-rsi').innerHTML = r.value == null ? line('RSI', 'Not enough data.') :
     `<div class="sv-grid">` +
     tile('RSI now', r.value.toFixed(1), esc(r.zone)) +
-    tile('5-day change', (r.change5d > 0 ? '+' : '') + (r.change5d ?? 0).toFixed(1), '', cls(r.change5d)) +
+    tile('5-week change', (r.change5d > 0 ? '+' : '') + (r.change5d ?? 0).toFixed(1), '', cls(r.change5d)) +
     tile('1-year range', `${n(r.low1y, 0)} – ${n(r.high1y, 0)}`) +
-    tile('Last year', `${r.overboughtDays1y} days ≥ ${r.overbought}`, `${r.oversoldDays1y} days ≤ ${r.oversold}`) + `</div>` +
+    tile('Last year', `${r.overboughtDays1y} days ≥ ${r.overbought}`, `${r.oversoldDays1y} days ≤ ${r.oversold}`) +
+    tile('MACD (12, 26, 9)', n(o.macd.macd), `${esc(o.macd.state)} · histogram ${o.macd.histRising ? 'rising' : 'falling'}`) +
+    tile('Bollinger %B (20, 2)', o.bollinger.percentB == null ? '—' : o.bollinger.percentB.toFixed(2), esc(o.bollinger.state)) + `</div>` +
     line('History', `${esc(since(r.daysSinceOverbought, 'overbought'))}; ${esc(since(r.daysSinceOversold, 'oversold'))}.`);
 
   const m = o.macd, b = o.bollinger, vo = o.volatility, dd = o.drawdown, vu = o.volume;
   const otherLines =
-    line('MACD (12, 26, 9)', `${esc(m.state)}; MACD ${n(m.macd)} vs signal ${n(m.signal)}; ${m.aboveZero ? 'above' : 'below'} zero; histogram ${m.histRising ? 'rising' : 'falling'}.` +
-      (m.lastCross ? ` Last ${esc(m.lastCross.kind)} cross ${m.lastCross.barsAgo} trading days ago.` : '')) +
-    line('Bollinger (20, 2)', `${esc(b.state)}${b.percentB != null ? ` (%B ${b.percentB.toFixed(2)})` : ''}.`) +
+    line('MACD (12, 26, 9, weekly)', `${esc(m.state)}; MACD ${n(m.macd)} vs signal ${n(m.signal)}; ${m.aboveZero ? 'above' : 'below'} zero; histogram ${m.histRising ? 'rising' : 'falling'}.` +
+      (m.lastCross ? ` Last ${esc(m.lastCross.kind)} cross ${m.lastCross.barsAgo} weeks ago.` : '')) +
+    line('Bollinger (20, 2, weekly)', `${esc(b.state)}${b.percentB != null ? ` (%B ${b.percentB.toFixed(2)})` : ''}.`) +
     line('Volatility', `20-day ${vo.annual20dPct == null ? '—' : vo.annual20dPct.toFixed(1) + '%'} a year; 1-year ${vo.annual1yPct == null ? '—' : vo.annual1yPct.toFixed(1) + '%'} a year.`) +
     line('Drawdown', `${pc(dd.currentPct)} below the period high now; worst ${pc(dd.maxPct)}.`) +
     line('Volume', `20-day average ${big(vu.avg20d)} vs 1-year average ${big(vu.avg1y)}${vu.ratio != null ? ` (${vu.ratio.toFixed(2)}×)` : ''}.`);
 
   const col = (title, html) => `<div class="sv-col"><div class="sv-sub"><span>${title}</span></div>${html}</div>`;
   $('sv-summary').innerHTML = `<div class="sv-row sv-row3">` +
-    col('Summary', ptsHtml) + col('Trend', trendLines) + col('Other indicators', otherLines) + `</div>`;
+    col('Summary', ptsHtml) + col('Trend (weekly)', trendLines) + col('Other indicators', otherLines) + `</div>`;
 }
 
 async function search(q) {

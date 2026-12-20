@@ -55,7 +55,7 @@ def test_overbought_zone_after_straight_rally():
 
 
 def test_short_history_degrades_without_200dma():
-    out = tv.analyse(_frame(_wave(n=120)))
+    out = tv.analyse(_frame(_wave(n=400)))  # ~80 weekly bars: 50-week average yes, 200-week no
     assert out["trend"]["sma200"] is None
     assert out["trend"]["primary"] == "unclear"
     assert out["trend"]["sma50"] is not None
@@ -220,3 +220,20 @@ def test_analyse_marks_pending_and_dow_not_stale_after_new_high():
     assert sw[-1]["pending"] or sw[-2]["pending"]
     assert max(s["price"] for s in sw if s["kind"] == "high") >= 170
     assert "not yet confirmed" in out["dow"]["recent"]["reason"] or out["dow"]["recent"]["verdict"] == "unclear"
+
+
+def test_ema_atr_volume_obs_and_bollinger_detail():
+    close = np.linspace(100, 200, 300) + np.sin(np.arange(300)) * 2
+    v = tv.analyse(_frame(close))
+    t = v["trend"]
+    assert t["ema"]["state"] == "20 above 50" and t["ema"]["ema20Rising"] is True
+    assert t["atr"]["value"] > 0 and t["atr"]["state"] in ("expanding", "contracting", "normal")
+    assert t["volumeObs"]["available"] is True and t["volumeObs"]["obvState"] in ("rising", "falling", "flat")
+    b = v["other"]["bollinger"]
+    assert b["lower"] < b["middle"] < b["upper"] and b["bandwidthPct"] > 0
+
+
+def test_volume_obs_unavailable_when_no_volume():
+    close = np.linspace(100, 150, 300)
+    v = tv.analyse(_frame(close, vol=0.0))
+    assert v["trend"]["volumeObs"] == {"available": False}

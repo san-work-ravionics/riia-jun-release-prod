@@ -5,7 +5,7 @@ a plain dict of information blocks: price, trend, Dow theory, RSI, other indicat
 overall summary. Information only — no signals are traded on and nothing is plotted.
 
 Rules (all deterministic, stated so they can be reviewed):
-- Trend: price vs 50/200-day averages and the slope of each; 50-vs-200 cross state.
+- Trend: price vs 50/200-week averages and the slope of each; 50-vs-200 cross state.
 - Dow theory: swing highs/lows on MONTHLY bars (long term), WEEKLY bars (primary) and DAILY bars (recent). Higher highs +
   higher lows = uptrend, lower highs + lower lows = downtrend, anything else = mixed. A single
   stock cannot be confirmed by a second index, so confirmation is by volume (up-week volume vs
@@ -23,7 +23,8 @@ MIN_BARS = 60          # below this nothing meaningful can be said
 RSI_PERIOD = 14
 OVERBOUGHT = 70.0
 OVERSOLD = 30.0
-SLOPE_LOOKBACK = 20    # trading days used for moving-average slope
+SLOPE_LOOKBACK = 4     # weekly bars (~20 trading days) used for moving-average slope
+YEAR_BARS = 52         # weekly bars in a year
 DOW_MONTHLY_WINDOW = 240  # months plotted (stored history can be long)
 DOW_WEEKLY_WINDOW = 104   # weeks plotted = 24 months
 DOW_DAILY_WINDOW = 126    # trading days plotted = 6 months
@@ -222,6 +223,61 @@ def _slope_state(slope: float | None) -> str:
     return "flat"
 
 
+def _ema_block(close: pd.Series) -> dict[str, Any]:
+    last = float(close.iloc[-1])
+    e20 = close.ewm(span=20, adjust=False).mean()
+    e50 = close.ewm(span=50, adjust=False).mean()
+    v20, v50 = _f(e20.iloc[-1]), _f(e50.iloc[-1])
+    ok = len(close) >= 50
+    return {
+        "ema20": v20 if ok else None, "ema50": v50 if ok else None,
+        "vsEma20Pct": _pct(last, v20) if ok else None, "vsEma50Pct": _pct(last, v50) if ok else None,
+        "state": ("n/a" if not ok else "20 above 50" if v20 > v50 else "20 below 50"),
+        "ema20Rising": bool(ok and e20.iloc[-1] > e20.iloc[-6]),
+    }
+
+
+def _atr_block(df: pd.DataFrame) -> dict[str, Any]:
+    close, high, low = df["Close"], df["High"], df["Low"]
+    prev = close.shift(1)
+    tr = pd.concat([high - low, (high - prev).abs(), (low - prev).abs()], axis=1).max(axis=1)
+    atr = tr.ewm(alpha=1 / 14, adjust=False).mean().iloc[14:]
+    if atr.empty:
+        return {"value": None, "pctOfPrice": None, "vs1yAvg": None, "state": "n/a"}
+    v = float(atr.iloc[-1])
+    avg1y = _f(atr.iloc[-YEAR_BARS:].mean())
+    ratio = _f(v / avg1y) if avg1y else None
+    state = ("n/a" if ratio is None else "expanding" if ratio > 1.15 else "contracting" if ratio < 0.85 else "normal")
+    return {"value": _f(v), "pctOfPrice": _f(v / float(close.iloc[-1]) * 100), "vs1yAvg": ratio, "state": state}
+
+
+def _volume_obs(df: pd.DataFrame) -> dict[str, Any]:
+    close, vol = df["Close"], df["Volume"].fillna(0)
+    if len(close) < 40 or float(vol.iloc[-YEAR_BARS:].sum()) <= 0:
+        return {"available": False}
+    chg = close.diff()
+    last20_c, last20_v = chg.iloc[-20:], vol.iloc[-20:]
+    up, dn = last20_v[last20_c > 0], last20_v[last20_c < 0]
+    ud = _f(up.mean() / dn.mean()) if len(up) and len(dn) and dn.mean() > 0 else None
+    obv = (np.sign(chg).fillna(0) * vol).cumsum()
+    d_obv = float(obv.iloc[-1] - obv.iloc[-21])
+    scale = float(vol.iloc[-20:].mean()) or 1.0
+    obv_state = "flat" if abs(d_obv) < 0.5 * scale else ("rising" if d_obv > 0 else "falling")
+    avg20 = float(vol.iloc[-21:-1].mean())
+    return {
+        "available": True,
+        "upDownRatio20": ud,
+        "obvState": obv_state,
+        "lastVsAvg20": _f(float(vol.iloc[-1]) / avg20) if avg20 > 0 else None,
+        "priceUp20": bool(close.iloc[-1] > close.iloc[-21]),
+    }
+
+
+def _weekly(df: pd.DataFrame) -> pd.DataFrame:
+    """Weekly OHLCV bars (week ending Sunday, like the Dow weekly view)."""
+    return df.resample("W").agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna(subset=["Close"])
+
+
 def _trend_block(df: pd.DataFrame) -> dict[str, Any]:
     close = df["Close"]
     last = float(close.iloc[-1])
@@ -233,23 +289,23 @@ def _trend_block(df: pd.DataFrame) -> dict[str, Any]:
 
     # Long-term (primary): price vs 200 DMA and its slope. Needs 200 bars.
     if s200 is None:
-        primary, primary_why = "unclear", "Fewer than 200 daily bars — the 200-day average is not available."
+        primary, primary_why = "unclear", "Fewer than 200 daily bars — the 200-week average is not available."
     elif last > s200 and (slope200 or 0) > -FLAT_BAND:
-        primary, primary_why = "uptrend", "Price is above a rising (or flat) 200-day average."
+        primary, primary_why = "uptrend", "Price is above a rising (or flat) 200-week average."
     elif last < s200 and (slope200 or 0) < FLAT_BAND:
-        primary, primary_why = "downtrend", "Price is below a falling (or flat) 200-day average."
+        primary, primary_why = "downtrend", "Price is below a falling (or flat) 200-week average."
     else:
-        primary, primary_why = "sideways", "Price and the 200-day average point in different directions."
+        primary, primary_why = "sideways", "Price and the 200-week average point in different directions."
 
     # Medium-term (secondary): price vs 50 DMA and its slope.
     if s50 is None:
-        secondary, secondary_why = "unclear", "Fewer than 50 daily bars."
+        secondary, secondary_why = "unclear", "Fewer than 50 weekly bars."
     elif last > s50 and (slope50 or 0) > -FLAT_BAND:
-        secondary, secondary_why = "up", "Price is above a rising (or flat) 50-day average."
+        secondary, secondary_why = "up", "Price is above a rising (or flat) 50-week average."
     elif last < s50 and (slope50 or 0) < FLAT_BAND:
-        secondary, secondary_why = "down", "Price is below a falling (or flat) 50-day average."
+        secondary, secondary_why = "down", "Price is below a falling (or flat) 50-week average."
     else:
-        secondary, secondary_why = "sideways", "Price and the 50-day average point in different directions."
+        secondary, secondary_why = "sideways", "Price and the 50-week average point in different directions."
 
     # 50 vs 200 cross
     cross = None
@@ -273,6 +329,7 @@ def _trend_block(df: pd.DataFrame) -> dict[str, Any]:
         "slope50Pct": slope50, "slope200Pct": slope200,
         "slope50State": _slope_state(slope50), "slope200State": _slope_state(slope200),
         "crossState": cross_state, "lastCross": cross,
+        "ema": _ema_block(close), "atr": _atr_block(df), "volumeObs": _volume_obs(df),
     }
 
 
@@ -320,7 +377,7 @@ def _rsi_block(df: pd.DataFrame) -> dict[str, Any]:
     v = float(rsi.iloc[-1])
     zone = "overbought" if v >= OVERBOUGHT else "oversold" if v <= OVERSOLD else (
         "bullish side" if v >= 50 else "bearish side")
-    yr = rsi.iloc[-252:]
+    yr = rsi.iloc[-YEAR_BARS:]
 
     def bars_since(mask: pd.Series) -> int | None:
         idx = np.where(mask.to_numpy())[0]
@@ -358,13 +415,17 @@ def _macd_block(close: pd.Series) -> dict[str, Any]:
     }
 
 
-def _other_block(df: pd.DataFrame) -> dict[str, Any]:
+def _other_block(df: pd.DataFrame, wk: pd.DataFrame) -> dict[str, Any]:
     close = df["Close"]
-    ma20 = close.rolling(20).mean()
-    sd20 = close.rolling(20).std(ddof=0)
+    wclose = wk["Close"]   # MACD and Bollinger run on weekly closes; volatility/drawdown/volume stay daily
+    ma20 = wclose.rolling(20).mean()
+    sd20 = wclose.rolling(20).std(ddof=0)
     upper, lower = ma20 + 2 * sd20, ma20 - 2 * sd20
     width = (upper - lower).iloc[-1]
-    pct_b = _f((close.iloc[-1] - lower.iloc[-1]) / width) if width and np.isfinite(width) else None
+    pct_b = _f((wclose.iloc[-1] - lower.iloc[-1]) / width) if width and np.isfinite(width) else None
+    bw = ((upper - lower) / ma20 * 100).dropna()
+    bw_now = _f(bw.iloc[-1]) if len(bw) else None
+    bw_rank = _f((bw.iloc[-YEAR_BARS:] <= bw.iloc[-1]).mean() * 100) if len(bw) >= 30 else None
     rets = np.log(close).diff().dropna()
     vol20 = _f(rets.iloc[-20:].std(ddof=1) * np.sqrt(252) * 100) if len(rets) >= 20 else None
     vol_1y = _f(rets.iloc[-252:].std(ddof=1) * np.sqrt(252) * 100) if len(rets) >= 60 else None
@@ -373,9 +434,12 @@ def _other_block(df: pd.DataFrame) -> dict[str, Any]:
     vol_avg20 = _f(df["Volume"].iloc[-20:].mean())
     vol_avg1y = _f(df["Volume"].iloc[-252:].mean())
     return {
-        "macd": _macd_block(close),
+        "macd": _macd_block(wclose),
         "bollinger": {
             "percentB": pct_b,
+            "upper": _f(upper.iloc[-1]), "middle": _f(ma20.iloc[-1]), "lower": _f(lower.iloc[-1]),
+            "bandwidthPct": bw_now, "bandwidthRankPct": bw_rank,
+            "squeeze": bool(bw_rank is not None and bw_rank <= 20),
             "state": ("above upper band" if pct_b is not None and pct_b > 1 else
                       "below lower band" if pct_b is not None and pct_b < 0 else
                       "inside bands" if pct_b is not None else "n/a"),
@@ -397,15 +461,15 @@ def _summary(trend: dict, dow: dict, rsi: dict, other: dict) -> dict[str, Any]:
         pts.append({"name": name, "score": score, "text": text})
 
     p = trend["primary"]
-    add("Trend", 1 if p == "uptrend" else -1 if p == "downtrend" else 0, trend["primaryWhy"])
+    add("Trend (weekly)", 1 if p == "uptrend" else -1 if p == "downtrend" else 0, trend["primaryWhy"])
     d = dow["primary"]["verdict"]
     add("Dow theory", 1 if d == "uptrend" else -1 if d == "downtrend" else 0, dow["primary"]["reason"])
     z = rsi.get("zone")
     if rsi.get("value") is not None:
-        add("RSI", -1 if z == "overbought" else 1 if z == "oversold" else 0,
+        add("RSI (weekly)", -1 if z == "overbought" else 1 if z == "oversold" else 0,
             f"RSI {rsi['value']:.0f} — {z}.")
     m = other["macd"]
-    add("MACD", 1 if m["state"] == "above signal" else -1, f"MACD is {m['state']}.")
+    add("MACD (weekly)", 1 if m["state"] == "above signal" else -1, f"MACD is {m['state']}.")
     total = sum(x["score"] for x in pts)
     lean = "bullish" if total >= 2 else "bearish" if total <= -2 else "mixed"
     return {"lean": lean, "score": total, "of": len(pts), "points": pts}
@@ -423,7 +487,8 @@ def analyse(df: pd.DataFrame) -> dict[str, Any]:
     df = df.assign(Volume=df["Volume"].fillna(0.0))
     if len(df) < MIN_BARS:
         raise ValueError(f"Only {len(df)} daily bars — need at least {MIN_BARS}")
-    trend, dow, rsi, other = _trend_block(df), _dow_block(df), _rsi_block(df), _other_block(df)
+    wk = _weekly(df)   # trend, RSI, MACD and Bollinger are read on weekly bars
+    trend, dow, rsi, other = _trend_block(wk), _dow_block(df), _rsi_block(wk), _other_block(df, wk)
     return {
         "price": _price_block(df),
         "trend": trend,
