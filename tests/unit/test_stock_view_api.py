@@ -1,4 +1,7 @@
 """Stock View — route-level tests (TestClient, synthetic frames, no network)."""
+import sys
+import types
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -83,8 +86,7 @@ def test_view_empty_frame_404(client, monkeypatch):
         def __init__(self, t): pass
         def history(self, **kw): return pd.DataFrame()
 
-    import yfinance
-    monkeypatch.setattr(yfinance, "Ticker", _T)
+    monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=_T))  # other tests may have mocked the module
     r = client.get(URL, params={"ticker": "ZZZZ"})
     assert r.status_code == 404
 
@@ -96,8 +98,7 @@ def test_view_yahoo_failure_502(client, monkeypatch):
         def __init__(self, t): pass
         def history(self, **kw): raise RuntimeError("boom")
 
-    import yfinance
-    monkeypatch.setattr(yfinance, "Ticker", _T)
+    monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=_T))  # other tests may have mocked the module
     assert client.get(URL, params={"ticker": "ZZZZ"}).status_code == 502
 
 
