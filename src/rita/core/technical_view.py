@@ -24,6 +24,9 @@ RSI_PERIOD = 14
 OVERBOUGHT = 70.0
 OVERSOLD = 30.0
 SLOPE_LOOKBACK = 20    # trading days used for moving-average slope
+DOW_MONTHLY_WINDOW = 240  # months plotted (stored history can be long)
+DOW_WEEKLY_WINDOW = 104   # weeks plotted = 24 months
+DOW_DAILY_WINDOW = 126    # trading days plotted = 6 months
 FLAT_BAND = 0.5        # % — a 20-day average move inside ±this counts as flat (not rising/falling)
 
 
@@ -248,9 +251,9 @@ def _trend_block(df: pd.DataFrame) -> dict[str, Any]:
 def _dow_block(df: pd.DataFrame) -> dict[str, Any]:
     weekly = df.resample("W").agg({"High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna()
     monthly = df.resample("ME").agg({"High": "max", "Low": "min", "Close": "last"}).dropna()
-    long_term = _swing_block(monthly["High"], monthly["Low"], monthly["Close"], order=2, window=240)
-    primary = _swing_block(weekly["High"], weekly["Low"], weekly["Close"], order=3, window=260)
-    recent = _swing_block(df["High"], df["Low"], df["Close"], order=5, window=180)
+    long_term = _swing_block(monthly["High"], monthly["Low"], monthly["Close"], order=2, window=DOW_MONTHLY_WINDOW)
+    primary = _swing_block(weekly["High"], weekly["Low"], weekly["Close"], order=3, window=DOW_WEEKLY_WINDOW)
+    recent = _swing_block(df["High"], df["Low"], df["Close"], order=5, window=DOW_DAILY_WINDOW)
 
     # Volume confirmation over the last 26 weeks: average volume in up weeks vs down weeks.
     w = weekly.iloc[-27:].copy()
