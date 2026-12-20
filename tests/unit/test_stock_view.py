@@ -134,3 +134,14 @@ def test_service_malformed_frame_is_not_500():
     with pytest.raises(HTTPException) as e:
         svc.get_view("BAD", fetch=lambda t: bad)
     assert e.value.status_code in (422, 502)
+
+
+def test_dow_blocks_carry_plot_series_and_swings_inside_it():
+    out = tv.analyse(_frame(_wave(drift=0.0006)))
+    for key, n_max in (("primary", 260), ("recent", 180)):
+        blk = out["dow"][key]
+        dates, close = blk["series"]["dates"], blk["series"]["close"]
+        assert len(dates) == len(close) <= n_max and len(dates) > 20
+        assert blk["swings"], key
+        assert all(sw["date"] in set(dates) for sw in blk["swings"])
+        assert all(sw["price"] is not None for sw in blk["swings"])

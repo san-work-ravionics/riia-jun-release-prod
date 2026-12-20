@@ -4,6 +4,7 @@
 //   GET /api/experience/invest-game/stock-view/search?q=
 //   GET /api/experience/invest-game/stock-view?ticker=
 import { api } from './api.js';
+import { mkChart, C } from '../shared/charts.js';
 
 const BASE = '/api/experience/invest-game/stock-view';
 let _wired = false, _loadSeq = 0, _searchSeq = 0, _timer = null;
@@ -39,6 +40,60 @@ async function load(ticker, label, { quiet = false } = {}) {
   }
 }
 
+
+// Plot: close line + the swing zig-zag, each swing marked and labelled (HH / HL / LH / LL).
+function dowChart(id, blk) {
+  const { dates, close } = blk.series;
+  const at = {};
+  dates.forEach((dt, i) => { at[dt] = i; });
+  const sw = blk.swings.filter(x => x.date in at);
+  const zig = dates.map(() => null);
+  sw.forEach(x => { zig[at[x.date]] = x.price; });
+  const swing = sw.map(x => ({ i: at[x.date], ...x }));
+  const labelPlugin = {
+    id: id + '-labels',
+    afterDatasetsDraw(chart) {
+      const { ctx } = chart, m = chart.getDatasetMeta(1);
+      ctx.save(); ctx.font = '600 10px ' + C.mono; ctx.textAlign = 'center';
+      swing.forEach(x => {
+        if (!x.label) return;
+        const pt = m.data[x.i]; if (!pt) return;
+        const up = x.kind === 'high';
+        ctx.fillStyle = (x.label === 'HH' || x.label === 'HL') ? C.build : (x.label === 'LH' || x.label === 'LL') ? C.danger : C.t3;
+        ctx.fillText(x.label, pt.x, pt.y + (up ? -9 : 15));
+      });
+      ctx.restore();
+    },
+  };
+  mkChart(id, {
+    type: 'line',
+    data: {
+      labels: dates,
+      datasets: [
+        { label: 'Close', data: close, borderColor: C.run, borderWidth: 1.4, pointRadius: 0, tension: 0 },
+        { label: 'Swing high / low', data: zig, borderColor: 'rgba(107,47,160,.55)', borderWidth: 1.2, borderDash: [4, 3],
+          spanGaps: true, showLine: true, tension: 0,
+          pointStyle: dates.map((_, i) => { const x = swing.find(w => w.i === i); return x ? 'triangle' : false; }),
+          pointRotation: dates.map((_, i) => { const x = swing.find(w => w.i === i); return x && x.kind === 'high' ? 180 : 0; }),
+          pointRadius: zig.map(v => v == null ? 0 : 5),
+          pointBackgroundColor: C.mon, pointBorderColor: C.mon },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, interaction: { mode: 'nearest', intersect: false },
+      plugins: {
+        legend: { position: 'top', labels: { usePointStyle: true, boxWidth: 18, font: { size: 11 } } },
+        tooltip: { callbacks: { label: c => c.parsed.y == null ? '' : `${c.dataset.label}: ${n(c.parsed.y)}` } },
+      },
+      scales: {
+        x: { grid: { color: 'rgba(0,0,0,.035)' }, ticks: { maxTicksLimit: 8, font: { family: C.mono, size: 10 } } },
+        y: { grid: { color: 'rgba(0,0,0,.035)' }, ticks: { font: { family: C.mono, size: 10 } } },
+      },
+    },
+    plugins: [labelPlugin],
+  });
+}
+
 function render(v, label) {
   const p = v.price, t = v.trend, d = v.dow, r = v.rsi, o = v.other, s = v.summary;
   $('sv-body').hidden = false;
@@ -69,14 +124,14 @@ function render(v, label) {
     line('Long term', esc(t.primaryWhy)) + line('Medium term', esc(t.secondaryWhy)) + line('Cross', cross);
 
   badge($('sv-dow-badge'), `Primary: ${d.primary.verdict} · ${d.confirmation}`, kindOf(d.primary.verdict));
-  const sw = a => a.swings.length ? `<table class="sv-tbl"><tr><th>Date</th><th>Swing</th><th>Price</th><th>vs previous</th></tr>` +
-    a.swings.map(x => `<tr><td>${esc(x.date)}</td><td>${x.kind === 'high' ? 'High' : 'Low'}</td><td>${n(x.price)}</td><td>${esc(x.label || '—')}</td></tr>`).join('') + `</table>` : '';
   const vol = d.volume;
+  dowChart('sv-dow-c1', d.primary);
+  dowChart('sv-dow-c2', d.recent);
   $('sv-dow').innerHTML =
-    line('Primary (weekly)', `<b>${esc(d.primary.verdict)}</b> — ${esc(d.primary.reason)}`) + sw(d.primary) +
-    line('Recent (daily)', `<b>${esc(d.recent.verdict)}</b> — ${esc(d.recent.reason)} The two views ${esc(d.primaryVsRecent)}.`) + sw(d.recent) +
+    line('Primary (weekly)', `<b>${esc(d.primary.verdict)}</b> — ${esc(d.primary.reason)}`) +
+    line('Recent (daily)', `<b>${esc(d.recent.verdict)}</b> — ${esc(d.recent.reason)} The two views ${esc(d.primaryVsRecent)}.`) +
     line('Volume check', `Last 26 weeks: ${esc(vol.state)}${vol.ratio != null ? ` (up weeks average ${vol.ratio.toFixed(2)}× the volume of down weeks)` : ''} → ${esc(d.confirmation)}.`) +
-    `<div class="sv-note">${esc(d.note)} HH/HL = higher high / higher low; LH/LL = lower high / lower low.</div>`;
+    `<div class="sv-note">${esc(d.note)} Triangles mark swing highs (▼) and lows (▲); HH/HL = higher high / higher low, LH/LL = lower high / lower low. Hover a point for its price.</div>`;
 
   badge($('sv-rsi-badge'), r.value == null ? 'n/a' : `${r.value.toFixed(1)} · ${r.zone}`, kindOf(r.zone));
   const since = (x, w) => x == null ? `never ${w} in this period` : x === 0 ? `${w} today` : `${w} ${x} trading days ago`;

@@ -116,16 +116,23 @@ def _dow_verdict(labelled: list[dict[str, Any]]) -> tuple[str, str]:
     return "mixed", "Latest swings are flat or do not agree."
 
 
-def _swing_block(high: pd.Series, low: pd.Series, order: int, keep: int) -> dict[str, Any]:
+def _swing_block(high: pd.Series, low: pd.Series, close: pd.Series, order: int, window: int) -> dict[str, Any]:
+    """Verdict + the data to plot it: the last *window* closes and the swings inside that window."""
     labelled = _label_swings(swing_points(high, low, order))
     verdict, reason = _dow_verdict(labelled)
+    tail = close.iloc[-window:]
+    start = tail.index[0]
     return {
         "verdict": verdict,
         "reason": reason,
+        "series": {
+            "dates": [d.strftime("%Y-%m-%d") for d in tail.index],
+            "close": [_f(v) for v in tail.to_numpy()],
+        },
         "swings": [
             {"date": p["date"].strftime("%Y-%m-%d"), "kind": p["kind"],
              "price": _f(p["price"]), "label": p["label"]}
-            for p in labelled[-keep:]
+            for p in labelled if p["date"] >= start
         ],
     }
 
@@ -240,8 +247,8 @@ def _trend_block(df: pd.DataFrame) -> dict[str, Any]:
 
 def _dow_block(df: pd.DataFrame) -> dict[str, Any]:
     weekly = df.resample("W").agg({"High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna()
-    primary = _swing_block(weekly["High"], weekly["Low"], order=3, keep=6)
-    recent = _swing_block(df["High"], df["Low"], order=5, keep=6)
+    primary = _swing_block(weekly["High"], weekly["Low"], weekly["Close"], order=3, window=260)
+    recent = _swing_block(df["High"], df["Low"], df["Close"], order=5, window=180)
 
     # Volume confirmation over the last 26 weeks: average volume in up weeks vs down weeks.
     w = weekly.iloc[-27:].copy()
