@@ -6,10 +6,10 @@
 import { api } from './api.js';
 
 const BASE = '/api/experience/invest-game/stock-view';
-let _wired = false, _seq = 0, _timer = null;
+let _wired = false, _loadSeq = 0, _searchSeq = 0, _timer = null;
 
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const n = (v, d = 2) => v == null ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const pc = (v, d = 1) => v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + '%';
 const cls = v => v == null ? '' : v > 0 ? 'up' : v < 0 ? 'dn' : '';
@@ -20,18 +20,22 @@ const badge = (el, text, kind) => { el.textContent = text; el.className = 'badge
 const kindOf = w => /up|bull|above|rising|oversold|confirmed by/.test(w) ? 'ok' : /down|bear|below|falling|overbought/.test(w) ? 'warn' : 'neu';
 const status = (t, k = 'neu') => badge($('sv-status'), t, k);
 
-async function load(ticker, label) {
-  const my = ++_seq;
+// Returns true when the view was drawn; false when it failed (the caller may fall back to a search).
+async function load(ticker, label, { quiet = false } = {}) {
+  const my = ++_loadSeq;
   $('sv-results').hidden = true;
   status('Loading ' + ticker + '…', 'run');
   try {
     const v = await api(`${BASE}?ticker=${encodeURIComponent(ticker)}`);
-    if (my !== _seq) return;            // a newer request replaced this one
+    if (my !== _loadSeq) return true;   // a newer request replaced this one
     render(v, label);
     status(v.ticker + (v.cached ? ' · cached' : ' · live'), 'ok');
+    return true;
   } catch (e) {
-    if (my !== _seq) return;            // keep the last good view on screen
-    status(e.message || 'Could not load', 'neu');
+    if (my !== _loadSeq) return true;
+    $('sv-body').hidden = true;         // never leave the previous stock under an error for a new one
+    status(quiet && e.status === 404 ? 'Searching…' : (e.message || 'Could not load'), 'neu');
+    return false;
   }
 }
 
@@ -95,11 +99,11 @@ function render(v, label) {
 }
 
 async function search(q) {
-  const my = ++_seq;
+  const my = ++_searchSeq;
   const box = $('sv-results');
   try {
     const r = await api(`${BASE}/search?q=${encodeURIComponent(q)}`);
-    if (my !== _seq) return;
+    if (my !== _searchSeq) return;
     if (!r.results.length) { box.innerHTML = '<div class="sv-res"><span>No listed stock found — try the ticker, e.g. NVDA.</span></div>'; box.hidden = false; return; }
     box.innerHTML = r.results.map(x =>
       `<div class="sv-res" data-t="${esc(x.ticker)}" data-n="${esc(x.name)}"><b>${esc(x.ticker)}</b><span>${esc(x.name)} · ${esc(x.exchange)}</span></div>`).join('');
@@ -108,7 +112,7 @@ async function search(q) {
       $('sv-q').value = el.dataset.t; load(el.dataset.t, el.dataset.n);
     }));
   } catch (e) {
-    if (my !== _seq) return;
+    if (my !== _searchSeq) return;
     box.innerHTML = `<div class="sv-res"><span>${esc(e.message || 'Search failed')}</span></div>`; box.hidden = false;
   }
 }
@@ -121,7 +125,8 @@ function wire() {
     const v = q.value.trim();
     if (!v) return;
     // Looks like a ticker (no spaces) → load it directly; otherwise search by name.
-    if (/^[A-Za-z0-9.\-^=&]{1,20}$/.test(v)) load(v.toUpperCase()); else search(v);
+    if (/^[A-Za-z0-9.\-^=&]{1,20}$/.test(v)) load(v.toUpperCase(), null, { quiet: true }).then(ok => { if (!ok) search(v); });
+    else search(v);
   };
   $('sv-go').addEventListener('click', go);
   q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(_timer); go(); } });

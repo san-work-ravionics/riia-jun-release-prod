@@ -107,3 +107,30 @@ def test_service_short_history_is_422():
     with pytest.raises(HTTPException) as e:
         svc.get_view("TINY", fetch=lambda t: _frame(_wave(n=20)))
     assert e.value.status_code == 422
+
+
+def test_zero_diff_is_not_a_cross():
+    # Monotonic rise: MACD histogram starts at 0 — must not be reported as a cross at bar 1.
+    out = tv.analyse(_frame(100 + np.arange(300) * 0.5))
+    assert out["other"]["macd"]["lastCross"] is None
+    assert out["trend"]["lastCross"] is None
+
+
+def test_last_cross_ignores_zeros():
+    s = pd.Series([0.0, 0.0, 1.0, 2.0, 0.0, -1.0, -2.0])
+    pos, sign = tv._last_cross(s)
+    assert (pos, sign) == (5, -1)
+    assert tv._last_cross(pd.Series([0.0, 1.0, 2.0])) is None
+
+
+def test_flat_band_matches_slope_state():
+    assert tv._slope_state(0.4) == "flat" and tv._slope_state(0.6) == "rising" and tv._slope_state(-0.6) == "falling"
+
+
+def test_service_malformed_frame_is_not_500():
+    svc._cache.clear()
+    bad = _frame(_wave())
+    bad["Close"] = "x"  # non-numeric → analyse raises a non-ValueError
+    with pytest.raises(HTTPException) as e:
+        svc.get_view("BAD", fetch=lambda t: bad)
+    assert e.value.status_code in (422, 502)

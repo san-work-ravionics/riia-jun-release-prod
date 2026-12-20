@@ -24,6 +24,7 @@ RSI_PERIOD = 14
 OVERBOUGHT = 70.0
 OVERSOLD = 30.0
 SLOPE_LOOKBACK = 20    # trading days used for moving-average slope
+FLAT_BAND = 0.5        # % — a 20-day average move inside ±this counts as flat (not rising/falling)
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -129,6 +130,25 @@ def _swing_block(high: pd.Series, low: pd.Series, order: int, keep: int) -> dict
     }
 
 
+def _last_cross(diff: pd.Series) -> tuple[int, int] | None:
+    """(position, new_sign) of the last sign change in *diff*, ignoring zeros and NaN.
+
+    Zero values (a flat start, or exactly equal lines) are skipped so they are never mistaken for
+    a crossing; a cross needs a real move from one side to the other.
+    """
+    d = diff.dropna()
+    sign = np.sign(d.to_numpy())
+    nz = np.where(sign != 0)[0]
+    if len(nz) < 2:
+        return None
+    ss = sign[nz]
+    flips = np.where(ss[1:] != ss[:-1])[0]
+    if not len(flips):
+        return None
+    pos = int(nz[flips[-1] + 1])
+    return pos, int(ss[flips[-1] + 1])
+
+
 # ── blocks ───────────────────────────────────────────────────────────────────
 
 def _price_block(df: pd.DataFrame) -> dict[str, Any]:
@@ -157,9 +177,9 @@ def _price_block(df: pd.DataFrame) -> dict[str, Any]:
 def _slope_state(slope: float | None) -> str:
     if slope is None:
         return "n/a"
-    if slope > 0.5:
+    if slope > FLAT_BAND:
         return "rising"
-    if slope < -0.5:
+    if slope < -FLAT_BAND:
         return "falling"
     return "flat"
 
@@ -176,9 +196,9 @@ def _trend_block(df: pd.DataFrame) -> dict[str, Any]:
     # Long-term (primary): price vs 200 DMA and its slope. Needs 200 bars.
     if s200 is None:
         primary, primary_why = "unclear", "Fewer than 200 daily bars — the 200-day average is not available."
-    elif last > s200 and (slope200 or 0) >= 0:
+    elif last > s200 and (slope200 or 0) > -FLAT_BAND:
         primary, primary_why = "uptrend", "Price is above a rising (or flat) 200-day average."
-    elif last < s200 and (slope200 or 0) <= 0:
+    elif last < s200 and (slope200 or 0) < FLAT_BAND:
         primary, primary_why = "downtrend", "Price is below a falling (or flat) 200-day average."
     else:
         primary, primary_why = "sideways", "Price and the 200-day average point in different directions."
@@ -186,9 +206,9 @@ def _trend_block(df: pd.DataFrame) -> dict[str, Any]:
     # Medium-term (secondary): price vs 50 DMA and its slope.
     if s50 is None:
         secondary, secondary_why = "unclear", "Fewer than 50 daily bars."
-    elif last > s50 and (slope50 or 0) >= 0:
+    elif last > s50 and (slope50 or 0) > -FLAT_BAND:
         secondary, secondary_why = "up", "Price is above a rising (or flat) 50-day average."
-    elif last < s50 and (slope50 or 0) <= 0:
+    elif last < s50 and (slope50 or 0) < FLAT_BAND:
         secondary, secondary_why = "down", "Price is below a falling (or flat) 50-day average."
     else:
         secondary, secondary_why = "sideways", "Price and the 50-day average point in different directions."
@@ -198,15 +218,14 @@ def _trend_block(df: pd.DataFrame) -> dict[str, Any]:
     cross_state = "n/a"
     if s50 is not None and s200 is not None:
         cross_state = "50 above 200" if s50 > s200 else "50 below 200"
-        diff = (sma50 - sma200).dropna()
-        sign = np.sign(diff.to_numpy())
-        flips = np.where(sign[1:] != sign[:-1])[0]
-        if len(flips):
-            j = flips[-1] + 1
+        lc = _last_cross(sma50 - sma200)
+        if lc:
+            j, sg = lc
+            d = (sma50 - sma200).dropna()
             cross = {
-                "date": diff.index[j].strftime("%Y-%m-%d"),
-                "kind": "golden" if sign[j] > 0 else "death",
-                "barsAgo": int(len(diff) - 1 - j),
+                "date": d.index[j].strftime("%Y-%m-%d"),
+                "kind": "golden" if sg > 0 else "death",
+                "barsAgo": int(len(d) - 1 - j),
             }
     return {
         "primary": primary, "primaryWhy": primary_why,
@@ -285,12 +304,11 @@ def _macd_block(close: pd.Series) -> dict[str, Any]:
     macd = ema12 - ema26
     sig = macd.ewm(span=9, adjust=False).mean()
     hist = macd - sig
-    sign = np.sign(hist.to_numpy())
-    flips = np.where(sign[1:] != sign[:-1])[0]
     last_cross = None
-    if len(flips):
-        j = flips[-1] + 1
-        last_cross = {"kind": "bullish" if sign[j] > 0 else "bearish", "barsAgo": int(len(hist) - 1 - j)}
+    lc = _last_cross(hist)
+    if lc:
+        j, sg = lc
+        last_cross = {"kind": "bullish" if sg > 0 else "bearish", "barsAgo": int(len(hist.dropna()) - 1 - j)}
     return {
         "macd": _f(macd.iloc[-1]), "signal": _f(sig.iloc[-1]), "hist": _f(hist.iloc[-1]),
         "state": "above signal" if hist.iloc[-1] > 0 else "below signal",

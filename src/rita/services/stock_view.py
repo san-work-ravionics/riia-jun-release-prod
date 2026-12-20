@@ -64,6 +64,9 @@ def get_view(ticker: str, fetch=_download) -> dict[str, Any]:
         view = analyse(df)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:  # malformed upstream frame — never a 500
+        log.warning("stock_view.analyse_error", ticker=t, error=str(exc))
+        raise HTTPException(status_code=502, detail="Could not read the price data for this stock.") from exc
     view["ticker"] = t
     view["cached"] = False
     with _lock:
