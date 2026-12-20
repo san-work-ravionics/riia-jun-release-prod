@@ -6,7 +6,7 @@ import { loadAgentPerformance, setAgentPerfPeriod, loadAgentPerfTimeline } from 
 import { loadAgentBuilds, submitTokenEstimate, toggleEstimateWidget, closeChartModal } from './agent-builds.js';
 import { loadAgentPanel, agentPanelStep, resetAgentPanel, approveAgentProposal, rejectAgentProposal, setApDays } from './agent-panel.js?v=3';
 import { loadWhatINeed, hasPendingSave } from './what-i-need.js?v=65';
-import { loadStockView } from './stock-view.js?v=4';
+import { loadStockView } from './stock-view.js?v=6';
 import { ensureDevToken } from '../shared/dev-auth.js';
 import { api } from '../shared/api.js';
 

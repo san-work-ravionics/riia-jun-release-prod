@@ -1,6 +1,6 @@
 """Invest Game — Stock View (Experience tier, read-only, no auth).
 
-GET /api/experience/invest-game/stock-view/search?q=   → matching listed stocks
+GET /api/experience/invest-game/stock-view/search?q=   → matching instruments (stocks, ETFs, indices, funds, currencies, crypto, futures)
 GET /api/experience/invest-game/stock-view?ticker=      → technical view (trend, Dow theory, RSI, ...)
 """
 from __future__ import annotations

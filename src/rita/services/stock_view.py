@@ -1,4 +1,4 @@
-"""Stock View service — search any listed stock, fetch ~5y daily data (yfinance, cached), analyse.
+"""Stock View service — search any listed stock, fetch the last 12 months of daily data (yfinance, cached), analyse.
 
 Information only. The calculation lives in rita.core.technical_view; this module owns the
 network fetch and a small in-memory cache (1 hour per ticker) so repeat looks are instant and
@@ -16,28 +16,58 @@ import structlog
 from fastapi import HTTPException
 
 from rita.core.technical_view import analyse
-from rita.services.instrument_onboard import search_tickers
 
 log = structlog.get_logger()
 
 _TICKER_RE = re.compile(r"^[A-Za-z0-9.\-^=&]{1,20}$")
+_HISTORY_PERIOD = "1y"   # a new instrument is fetched for the last 12 months only
 _CACHE_TTL_S = 3600
 _CACHE_MAX = 64
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _lock = threading.Lock()
 
 
+# Everything Yahoo lists that has a price history: stocks, ETFs, indices, funds, currencies,
+# crypto, futures. Options are left out (no useful daily history to read a trend from).
+_TYPES = {"EQUITY", "ETF", "INDEX", "MUTUALFUND", "CURRENCY", "CRYPTOCURRENCY", "FUTURE"}
+
+
+def _yahoo_search(query: str, max_results: int) -> list[dict[str, Any]]:
+    try:
+        import yfinance as yf
+        quotes = yf.Search(query, max_results=max_results * 2).quotes
+    except Exception as exc:
+        log.warning("stock_view.search_error", query=query, error=str(exc))
+        raise HTTPException(status_code=502, detail="Yahoo Finance is currently unreachable.") from exc
+    out: list[dict[str, Any]] = []
+    for r in quotes:
+        kind = str(r.get("quoteType", "")).upper()
+        sym = r.get("symbol") or ""
+        if kind not in _TYPES or not _TICKER_RE.match(sym):
+            continue
+        out.append({
+            "ticker": sym,
+            "name": r.get("longname") or r.get("shortname") or "",
+            "exchange": r.get("exchDisp") or r.get("exchange") or "",
+            "quote_type": kind,
+        })
+        if len(out) >= max_results:
+            break
+    return out
+
+
 def search(query: str, max_results: int = 8) -> list[dict[str, Any]]:
+    """Search any instrument Yahoo lists (not limited to the data held locally)."""
     q = (query or "").strip()
     if len(q) < 2:
         return []
-    return search_tickers(q, max_results=max_results)
+    return _yahoo_search(q, max_results)
 
 
 def _download(ticker: str) -> pd.DataFrame:
     try:
         import yfinance as yf
-        df = yf.Ticker(ticker).history(period="5y", interval="1d", auto_adjust=True)
+        df = yf.Ticker(ticker).history(period=_HISTORY_PERIOD, interval="1d", auto_adjust=True)
     except Exception as exc:  # network / yahoo errors
         log.warning("stock_view.fetch_error", ticker=ticker, error=str(exc))
         raise HTTPException(status_code=502, detail="Yahoo Finance is currently unreachable.") from exc

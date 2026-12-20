@@ -1,5 +1,5 @@
 // ── Invest Game App — Stock View ──────────────────────────────────────────────
-// Search any listed stock; the backend fetches ~5y daily prices (yfinance, cached 1h) and
+// Search any listed stock; the backend fetches the last 12 months of daily prices (yfinance, cached 1h) and
 // returns the technical view. This module only renders it (information only — no plots yet).
 //   GET /api/experience/invest-game/stock-view/search?q=
 //   GET /api/experience/invest-game/stock-view?ticker=
@@ -105,13 +105,12 @@ function render(v, label) {
     tile('1 day', pc(p.change1d), '', cls(p.change1d)) +
     tile('1 month', pc(p.change1m), '', cls(p.change1m)) +
     tile('6 months', pc(p.change6m), '', cls(p.change6m)) +
-    tile('1 year', pc(p.change1y), '', cls(p.change1y)) +
-    tile('Whole period', pc(p.changeAll), '', cls(p.changeAll)) +
+    tile('12 months', pc(p.changeAll), '', cls(p.changeAll)) +
     tile('52-week range', `${n(p.low52w)} – ${n(p.high52w)}`, `${pc(p.fromHigh52wPct)} from the high`) +
     `</div>`;
 
   badge($('sv-lean'), `${s.lean} · ${s.score > 0 ? '+' : ''}${s.score} of ${s.of}`, s.lean === 'bullish' ? 'ok' : s.lean === 'bearish' ? 'warn' : 'neu');
-  $('sv-summary').innerHTML = `<ul class="sv-pts">` + s.points.map(x =>
+  const ptsHtml = `<ul class="sv-pts">` + s.points.map(x =>
     `<li><span class="n">${esc(x.name)}</span><span class="${x.score > 0 ? 'up' : x.score < 0 ? 'dn' : ''}">${x.score > 0 ? 'Bullish' : x.score < 0 ? 'Bearish' : 'Neutral'}</span><span>${esc(x.text)}</span></li>`).join('') + `</ul>`;
 
   badge($('sv-trend-badge'), `Long term: ${t.primary} · Medium term: ${t.secondary}`, kindOf(t.primary));
@@ -120,8 +119,8 @@ function render(v, label) {
     `<div class="sv-grid">` +
     tile('50-day average', n(t.sma50), `price ${pc(t.vsSma50Pct)} · ${esc(t.slope50State)} (${pc(t.slope50Pct)} in 20 days)`) +
     tile('200-day average', n(t.sma200), `price ${pc(t.vsSma200Pct)} · ${esc(t.slope200State)} (${pc(t.slope200Pct)} in 20 days)`) +
-    tile('50 vs 200', esc(t.crossState)) + `</div>` +
-    line('Long term', esc(t.primaryWhy)) + line('Medium term', esc(t.secondaryWhy)) + line('Cross', cross);
+    tile('50 vs 200', esc(t.crossState)) + `</div>`;
+  const trendLines = line('Long term', esc(t.primaryWhy)) + line('Medium term', esc(t.secondaryWhy)) + line('Cross', cross);
 
   badge($('sv-dow-badge'), `Monthly: ${d.monthly.verdict} · Weekly: ${d.primary.verdict} · Daily: ${d.recent.verdict}`, kindOf(d.primary.verdict));
   const vol = d.volume;
@@ -146,13 +145,17 @@ function render(v, label) {
     line('History', `${esc(since(r.daysSinceOverbought, 'overbought'))}; ${esc(since(r.daysSinceOversold, 'oversold'))}.`);
 
   const m = o.macd, b = o.bollinger, vo = o.volatility, dd = o.drawdown, vu = o.volume;
-  $('sv-other').innerHTML =
+  const otherLines =
     line('MACD (12, 26, 9)', `${esc(m.state)}; MACD ${n(m.macd)} vs signal ${n(m.signal)}; ${m.aboveZero ? 'above' : 'below'} zero; histogram ${m.histRising ? 'rising' : 'falling'}.` +
       (m.lastCross ? ` Last ${esc(m.lastCross.kind)} cross ${m.lastCross.barsAgo} trading days ago.` : '')) +
     line('Bollinger (20, 2)', `${esc(b.state)}${b.percentB != null ? ` (%B ${b.percentB.toFixed(2)})` : ''}.`) +
     line('Volatility', `20-day ${vo.annual20dPct == null ? '—' : vo.annual20dPct.toFixed(1) + '%'} a year; 1-year ${vo.annual1yPct == null ? '—' : vo.annual1yPct.toFixed(1) + '%'} a year.`) +
     line('Drawdown', `${pc(dd.currentPct)} below the period high now; worst ${pc(dd.maxPct)}.`) +
     line('Volume', `20-day average ${big(vu.avg20d)} vs 1-year average ${big(vu.avg1y)}${vu.ratio != null ? ` (${vu.ratio.toFixed(2)}×)` : ''}.`);
+
+  $('sv-summary').innerHTML = ptsHtml +
+    `<div class="sv-sub"><span>Trend</span></div>` + trendLines +
+    `<div class="sv-sub"><span>Other indicators</span></div>` + otherLines;
 }
 
 async function search(q) {
@@ -161,9 +164,9 @@ async function search(q) {
   try {
     const r = await api(`${BASE}/search?q=${encodeURIComponent(q)}`);
     if (my !== _searchSeq) return;
-    if (!r.results.length) { box.innerHTML = '<div class="sv-res"><span>No listed stock found — try the ticker, e.g. NVDA.</span></div>'; box.hidden = false; return; }
+    if (!r.results.length) { box.innerHTML = '<div class="sv-res"><span>Nothing found — try the ticker, e.g. NVDA, ^NSEI, GC=F or BTC-USD.</span></div>'; box.hidden = false; return; }
     box.innerHTML = r.results.map(x =>
-      `<div class="sv-res" data-t="${esc(x.ticker)}" data-n="${esc(x.name)}"><b>${esc(x.ticker)}</b><span>${esc(x.name)} · ${esc(x.exchange)}</span></div>`).join('');
+      `<div class="sv-res" data-t="${esc(x.ticker)}" data-n="${esc(x.name)}"><b>${esc(x.ticker)}</b><span>${esc(x.name)} · ${esc(x.exchange)} · ${esc(x.quote_type)}</span></div>`).join('');
     box.hidden = false;
     box.querySelectorAll('.sv-res[data-t]').forEach(el => el.addEventListener('click', () => {
       $('sv-q').value = el.dataset.t; load(el.dataset.t, el.dataset.n);

@@ -127,7 +127,7 @@ def test_search_missing_q_422(client):
 def test_search_ok(client, monkeypatch):
     rows = [{"ticker": "NVDA", "name": "NVIDIA", "exchange": "NMS", "currency": "USD",
              "country": "US", "quote_type": "EQUITY"}]
-    monkeypatch.setattr(svc, "search_tickers", lambda q, max_results=8: rows)
+    monkeypatch.setattr(svc, "_yahoo_search", lambda q, max_results=8: rows)
     r = client.get(f"{URL}/search", params={"q": "nvidia"})
     assert r.status_code == 200 and r.json() == {"query": "nvidia", "results": rows}
 
@@ -135,7 +135,7 @@ def test_search_ok(client, monkeypatch):
 def test_search_yahoo_failure_502(client, monkeypatch):
     def boom(q, max_results=8):
         raise HTTPException(status_code=502, detail="Yahoo down")
-    monkeypatch.setattr(svc, "search_tickers", boom)
+    monkeypatch.setattr(svc, "_yahoo_search", boom)
     assert client.get(f"{URL}/search", params={"q": "nvidia"}).status_code == 502
 
 
