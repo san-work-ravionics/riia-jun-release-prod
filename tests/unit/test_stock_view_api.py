@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from rita.core import technical_view as tv
+from rita.limiter import limiter
 from rita.main import app
 from rita.services import stock_view as svc
 
@@ -207,3 +208,30 @@ def test_dow_lh_hl_is_mixed():
 
 def test_dow_no_swings_unclear():
     assert tv._dow_verdict([])[0] == "unclear"
+
+
+@pytest.fixture(autouse=True)
+def _fresh_limiter():
+    limiter.reset()
+    yield
+    limiter.reset()
+
+
+def test_view_rate_limited_per_ip(client, fake_fetch):
+    from rita.api.experience import stock_view as route
+    fake_fetch["frame"] = _frame(_wave())
+    n = int(route.VIEW_LIMIT.split("/")[0])
+    hdr = {"cf-connecting-ip": "203.0.113.7"}
+    codes = [client.get(URL, params={"ticker": "RLIM"}, headers=hdr).status_code for _ in range(n + 1)]
+    assert codes[:n] == [200] * n and codes[n] == 429
+    # a different visitor behind the same proxy is not affected
+    assert client.get(URL, params={"ticker": "RLIM"}, headers={"cf-connecting-ip": "203.0.113.8"}).status_code == 200
+
+
+def test_search_rate_limited_per_ip(client, monkeypatch):
+    from rita.api.experience import stock_view as route
+    monkeypatch.setattr(svc, "_yahoo_search", lambda q, max_results=8: [])
+    n = int(route.SEARCH_LIMIT.split("/")[0])
+    hdr = {"x-real-ip": "198.51.100.9"}
+    codes = [client.get(URL + "/search", params={"q": "ab"}, headers=hdr).status_code for _ in range(n + 1)]
+    assert codes[:n] == [200] * n and codes[n] == 429
