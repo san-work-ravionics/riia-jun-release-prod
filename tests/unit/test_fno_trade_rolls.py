@@ -303,3 +303,178 @@ def test_split_roll_counts_shared_leg_once():
     assert v["gross_pnl"] == pytest.approx(200.0)
     assert v["charges_est"] == pytest.approx(turnover * RATE, abs=0.01)
     assert v["net_after_costs"] == pytest.approx(200.0 - turnover * RATE, abs=0.01)
+
+
+# ==== QA gap-fill (F57): Architect edge cases and reviewer advisories ================================
+NAN = float("nan")
+
+
+def _roll_book(side, itype, new):
+    """Open A, close A at 10:00, open ``new`` (a dict of symbol/strike[/expiry]) at 10:01, same side."""
+    o, c = ("buy", "sell") if side == "long" else ("sell", "buy")
+    return [fill(o, 100, 10.0, DAY, "09:30", itype=itype, **A), fill(c, 100, 9.0, DAY, "10:00", itype=itype, **A),
+            fill(o, 100, 9.0, DAY, "10:01", itype=itype, **new)]
+
+
+@pytest.mark.parametrize("side", ["long", "short"])
+@pytest.mark.parametrize("itype", ["CE", "PE"])
+@pytest.mark.parametrize("new,kind,dk,dd", [
+    (dict(symbol="NIFTYUP", strike=24100.0), "roll_up", 100.0, 0),
+    (dict(symbol="NIFTYDN", strike=23900.0), "roll_down", -100.0, 0),
+    (dict(symbol="NIFTYOUT", strike=24000.0, expiry="2026-11-24"), "roll_out", 0.0, 28),
+    (dict(symbol="NIFTYOUTUP", strike=24100.0, expiry="2026-11-24"), "roll_out_up", 100.0, 28),
+    (dict(symbol="NIFTYOUTDN", strike=23900.0, expiry="2026-11-24"), "roll_out_down", -100.0, 28),
+])
+def test_classification_matrix_strike_direction_is_number_direction(side, itype, new, kind, dk, dd):
+    out = _run(_roll_book(side, itype, new))
+    ch = out["chains"][0]
+    assert ch["roll_types"] == [kind] and ch["side"] == side and ch["itype"] == itype
+    assert ch["legs"][1]["strike_change"] == dk and ch["legs"][1]["expiry_days_change"] == dd
+    assert {r["key"]: r for r in out["totals"]}[kind]["rolls"] == 1
+
+
+def test_no_fills_at_all_does_not_raise_and_finds_nothing():
+    out = _run([])
+    assert out.get("chains", []) == [] and out.get("available") in (True, False)
+    if out["available"]:
+        assert out["verdict"]["code"] == "no_rolls"
+
+
+def test_fills_but_no_rolls_gives_no_rolls_with_zero_totals():
+    out = _run([fill("buy", 100, 10.0, DAY, "09:30", **A), fill("sell", 100, 12.0, DAY, "10:00", **A)])
+    assert out["available"] is True and out["chains"] == [] and out["chains_total"] == 0
+    assert out["verdict"]["code"] == "no_rolls" and out["verdict"]["chains"] == 0
+    assert all(r["rolls"] == 0 and r["win_rate"] is None for r in out["totals"])
+
+
+def test_still_open_last_leg_marked_vs_unmarked_flags():
+    marked = _run(_roll_up_book())["chains"][0]
+    assert marked["still_open"] is True and marked["last_leg_status"] == "open_marked" and marked["estimated"] is True
+    assert marked["legs"][-1]["close_date"] is None and marked["legs"][-1]["leg_pnl_kind"] == "open_marked"
+    f = _roll_up_book() + [fill("buy", 10, 5.0, "2026-10-20", "10:00", symbol="NIFTYZZZ", strike=25000.0, itype="PE")]
+    un = _run(f, date_to="2026-10-25")["chains"][0]
+    assert un["still_open"] is True and un["legs"][-1]["leg_pnl_kind"] == "open_unmarked"
+    assert un["legs"][-1]["leg_pnl"] is None and un["last_leg_pnl"] is None
+
+
+def test_missing_strike_is_skipped_and_counted_in_assumptions():
+    f = [fill("buy", 100, 10.0, DAY, "09:30", **A), fill("sell", 100, 8.0, DAY, "10:00", **A),
+         fill("buy", 100, 9.0, DAY, "10:01", symbol="NIFTYNOSTRIKE", strike=None)]
+    out = _run(f)
+    assert out["verdict"]["code"] == "no_rolls"
+    assert any("1 fill(s) without a strike" in a for a in out["extra_assumptions"])
+
+
+@pytest.mark.xfail(strict=False, reason="DEFECT: _classify/_find_rolls test only `strike is None`; a NaN strike "
+                   "is not skipped (dk is NaN -> falls through to roll_down)")
+def test_nan_strike_is_skipped_not_classified():
+    f = [fill("buy", 100, 10.0, DAY, "09:30", **A), fill("sell", 100, 8.0, DAY, "10:00", **A),
+         fill("buy", 100, 9.0, DAY, "10:01", symbol="NIFTYNAN", strike=NAN)]
+    out = _run(f)
+    assert out["verdict"]["code"] == "no_rolls"
+
+
+def test_close_without_strike_is_skipped_and_counted():
+    f = [fill("buy", 100, 10.0, DAY, "09:30", symbol="NIFTYNS", strike=None),
+         fill("sell", 100, 8.0, DAY, "10:00", symbol="NIFTYNS", strike=None),
+         fill("buy", 100, 9.0, DAY, "10:01", **B)]
+    out = _run(f)
+    assert out["verdict"]["code"] == "no_rolls"
+    assert any("without a strike" in a and not a.startswith("0 fill") for a in out["extra_assumptions"])
+
+
+def test_one_close_feeding_partial_opens_tracks_remaining_quantity():
+    # close 100 against opens 75 + 75: only 75 + 25 are rolled; the second open keeps 50 as an ordinary open
+    f = [fill("buy", 100, 10.0, DAY, "09:30", **A), fill("sell", 100, 8.0, DAY, "10:00", **A),
+         fill("buy", 75, 9.0, DAY, "10:01", **B), fill("buy", 75, 9.0, DAY, "10:02", **C)]
+    out = _run(f)
+    assert out["verdict"]["rolls"] == 2
+    qtys = sorted(c["legs"][1]["qty"] for c in out["chains"])
+    assert qtys == [25, 75]
+    assert sum(c["realised_closed_legs"] for c in out["chains"]) == -200.0   # 100 units, counted once
+    assert out["qty_mismatch_rolls"] == 2
+
+
+def test_one_open_fed_by_two_partial_closes_is_not_reused():
+    f = [fill("buy", 150, 10.0, DAY, "09:30", **A), fill("sell", 75, 8.0, DAY, "10:00", **A),
+         fill("sell", 75, 8.0, DAY, "10:01", **A), fill("buy", 150, 9.0, DAY, "10:02", **B)]
+    out = _run(f)
+    assert out["verdict"]["rolls"] == 2
+    assert sum(c["legs"][1]["qty"] for c in out["chains"]) == 150
+    assert sum(c["realised_closed_legs"] for c in out["chains"]) == -300.0
+
+
+def test_expiry_estimate_close_is_never_a_roll_close():
+    sp = spot(NIFTY=[("2026-10-01", 24000.0), ("2026-10-27", 24300.0)])
+    f = [fill("buy", 100, 10.0, DAY, "09:30", **A), fill("buy", 100, 9.0, DAY, "09:35", **B)]
+    x = ctx(f, c=cfg(roll_min_chains=1), sp=sp, date_to="2026-10-30")
+    assert x.res.est_segments, "fixture must contain expiry-estimate closes"
+    out = rl.detect_rolls(x, _periods())
+    assert out["verdict"]["code"] == "no_rolls" and out["chains"] == []
+
+
+def test_multi_underlying_each_pairs_only_within_itself():
+    f = [fill("buy", 100, 10.0, DAY, "09:30", **A), fill("buy", 100, 10.0, DAY, "09:31", underlying="BANKNIFTY",
+                                                                                   symbol="BNFAAA", strike=50000.0),
+         fill("sell", 100, 8.0, DAY, "10:00", **A), fill("sell", 100, 8.0, DAY, "10:00", underlying="BANKNIFTY",
+                                                          symbol="BNFAAA", strike=50000.0),
+         fill("buy", 100, 9.0, DAY, "10:01", underlying="BANKNIFTY", symbol="BNFBBB", strike=50100.0),
+         fill("buy", 100, 9.0, DAY, "10:08", **B)]
+    out = _run(f)
+    by = {c["underlying"]: c for c in out["chains"]}
+    assert set(by) == {"NIFTY", "BANKNIFTY"} and out["verdict"]["rolls"] == 2
+    assert by["NIFTY"]["legs"][1]["symbol"] == "NIFTYBBB" and by["BANKNIFTY"]["legs"][1]["symbol"] == "BNFBBB"
+
+
+def test_side_reversal_short_closed_long_opened_is_not_a_roll():
+    f = [fill("sell", 100, 10.0, DAY, "09:30", **A), fill("buy", 100, 8.0, DAY, "10:00", **A),
+         fill("buy", 100, 9.0, DAY, "10:01", **B)]
+    assert _run(f)["verdict"]["code"] == "no_rolls"
+
+
+@pytest.mark.parametrize("close_hhmm,open_hhmm,expect", [
+    ("10:00", "10:15", 1),     # exactly 15 minutes after the close: inside
+    ("10:00", "10:16", 0),     # 16 minutes: outside
+    ("10:15", "10:00", 1),     # open 15 minutes BEFORE the close: inside
+    ("10:16", "10:00", 0),     # open 16 minutes before: outside
+])
+def test_window_boundary_inclusive_either_order(close_hhmm, open_hhmm, expect):
+    f = [fill("buy", 100, 10.0, DAY, "09:00", **A), fill("sell", 100, 8.0, DAY, close_hhmm, **A),
+         fill("buy", 100, 9.0, DAY, open_hhmm, **B)]
+    if open_hhmm < close_hhmm:       # keep the tradebook chronological: the new leg is bought first
+        f = [f[0], f[2], f[1]]
+    assert _run(f)["verdict"]["rolls"] == expect
+
+
+def test_charges_unavailable_headline_inputs_and_net_equals_gross():
+    out = _run(_roll_up_book(), periods=[])
+    v, ch = out["verdict"], out["chains"][0]
+    assert out["charges_available"] is False and out["charges_complete"] is False
+    assert v["charges_est"] is None and ch["charges_est"] is None and ch["charges_estimated"] is False
+    assert ch["net_after_costs"] == ch["realised_closed_legs"] + (ch["last_leg_pnl"] or 0.0)
+    assert v["net_after_costs"] == v["gross_pnl"]
+
+
+def test_chains_cap_keeps_worst_first_and_totals_unaffected():
+    f = []
+    for i, px in enumerate((9.0, 7.0, 5.0)):         # chain i loses more as the exit price falls
+        d = f"2026-10-{i + 1:02d}"
+        f += [fill("buy", 100, 10.0, d, "09:30", **A), fill("sell", 100, 8.0, d, "10:00", **A),
+              fill("buy", 100, 9.0, d, "10:01", **B), fill("sell", 100, px, d, "11:00", **B)]
+    out = _run(f, periods=_periods(0.0, 1e9), c=cfg(roll_min_chains=1, roll_chains_max=1))
+    assert out["chains_truncated"] is True and out["chains_total"] == 3 and len(out["chains"]) == 1
+    assert out["chains"][0]["net_after_costs"] == -200.0 + 100 * (5.0 - 9.0)
+    assert out["verdict"]["chains"] == 3        # verdict is over all chains, not the capped page
+
+
+@pytest.mark.xfail(strict=False, reason="DEFECT (Code Review advisory #5): the 40-unit remainder of a partly "
+                   "rolled opening fill, closed by a roll close, is charged zero times (4520 of 4880 turnover)")
+def test_partly_rolled_opening_fill_remainder_closed_by_a_roll_close_charges_each_fill_once():
+    """Reviewer advisory #5. buy A 60; sell A 60 (roll R0 into B, but B was bought as 100); sell B 100 (roll R1
+    into C 100); sell C 100.  Every fill's charge must be counted exactly once: turnover 4880."""
+    f = [fill("buy", 60, 10.0, DAY, "09:30", **A), fill("sell", 60, 8.0, DAY, "10:00", **A),
+         fill("buy", 100, 9.0, DAY, "10:02", **B), fill("sell", 100, 10.0, DAY, "10:30", **B),
+         fill("buy", 100, 7.0, DAY, "10:31", **C), fill("sell", 100, 12.0, DAY, "11:30", **C)]
+    out = _run(f, periods=_periods(90.0, 100000.0))
+    turnover = 600 + 480 + 900 + 1000 + 700 + 1200
+    assert out["verdict"]["charges_est"] == pytest.approx(turnover * RATE, abs=0.01)
