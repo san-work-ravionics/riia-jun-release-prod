@@ -255,3 +255,51 @@ def test_config_defaults_and_validators():
                 {"roll_chain_max_idle_days": -1}, {"roll_win_scratch_abs_inr": -1.0}):
         with pytest.raises(ValueError):
             TradeAnalysisSettings(**bad)
+
+
+# ---- cross-chain double counting regression (each Segment and fill charge counted once) -------------
+D2 = "2026-10-02"
+RATE = 90.0 / 100000.0
+
+
+def _overnight_book():
+    """Roll on day 1 (A->B), the B leg rolled again on day 2 (B->C), C closed. Hand ledger:
+    A -200, B +100, C +500 = +400 gross; six fills, turnover 5600."""
+    return _roll_up_book() + [fill("sell", 100, 10.0, D2, "10:00", **B), fill("buy", 100, 7.0, D2, "10:01", **C),
+                              fill("sell", 100, 12.0, D2, "11:00", **C)]
+
+
+def test_overnight_second_roll_counts_each_segment_and_charge_once():
+    out = _run(_overnight_book(), periods=_periods(90.0, 100000.0))
+    v = out["verdict"]
+    assert v["chains"] == 2 and v["rolls"] == 2
+    charges = 5600 * RATE
+    assert v["gross_pnl"] == pytest.approx(400.0)
+    assert v["charges_est"] == pytest.approx(charges, abs=0.01)
+    assert v["net_after_costs"] == pytest.approx(400.0 - charges, abs=0.01)
+    assert sum(c["net_after_costs"] for c in out["chains"]) == pytest.approx(v["net_after_costs"], abs=0.01)
+
+
+def test_cross_day_linking_gives_same_total_as_unlinked():
+    unlinked = _run(_overnight_book(), periods=_periods(90.0, 100000.0))
+    linked = _run(_overnight_book(), periods=_periods(90.0, 100000.0), c=cfg(roll_min_chains=1, roll_cross_day=True))
+    assert linked["verdict"]["chains"] == 1
+    for k in ("net_after_costs", "gross_pnl", "charges_est"):
+        assert linked["verdict"][k] == pytest.approx(unlinked["verdict"][k], abs=0.01)
+    assert linked["verdict"]["net_after_costs"] == pytest.approx(400.0 - 5600 * RATE, abs=0.01)
+
+
+def test_split_roll_counts_shared_leg_once():
+    f = [fill("buy", 100, 10.0, DAY, "09:30", **A), fill("sell", 100, 8.0, DAY, "10:00", **A),
+         fill("buy", 100, 9.0, DAY, "10:02", **B),
+         fill("sell", 50, 10.0, DAY, "10:20", **B), fill("buy", 50, 7.0, DAY, "10:21", **C),
+         fill("sell", 50, 11.0, DAY, "10:30", **B), fill("buy", 50, 8.0, DAY, "10:31", symbol="NIFTYDDD", strike=24300.0),
+         fill("sell", 50, 12.0, DAY, "11:30", **C)]
+    out = _run(f, periods=_periods(90.0, 100000.0))
+    v = out["verdict"]
+    assert v["rolls"] == 3 and v["chains"] == 2
+    # A -200; B 50*1 + 50*2 = 150; C 50*5 = 250; D open at its own fill price (0)
+    turnover = 1000 + 800 + 900 + 500 + 350 + 550 + 400 + 600
+    assert v["gross_pnl"] == pytest.approx(200.0)
+    assert v["charges_est"] == pytest.approx(turnover * RATE, abs=0.01)
+    assert v["net_after_costs"] == pytest.approx(200.0 - turnover * RATE, abs=0.01)

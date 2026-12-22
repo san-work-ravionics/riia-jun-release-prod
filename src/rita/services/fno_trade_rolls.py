@@ -205,7 +205,8 @@ def _seg_scale(segs: list[Segment], scale: float) -> tuple[float, float, int]:
 def _build_chain(ctx: an.Ctx, ch: _Chain, periods: list[an.ChargePeriod], prices: dict,
                  segs_by_open: dict[int, list[Segment]], est_by_open: dict[int, list[Segment]],
                  segs_by_close: dict[int, list[Segment]], lot_by_open: dict[int, Any],
-                 charges_available: bool) -> dict[str, Any]:
+                 charges_available: bool, roll_close_idx: frozenset[int] = frozenset(),
+                 roll_open_idx: frozenset[int] = frozenset()) -> dict[str, Any]:
     cfg = ctx.cfg
     rolls = ch.rolls
     und = rolls[0].c.fill.underlying
@@ -221,7 +222,9 @@ def _build_chain(ctx: an.Ctx, ch: _Chain, periods: list[an.ChargePeriod], prices
     open_px1 = (sum(s.qty * s.entry_px for s in first_segs) / sum(s.qty for s in first_segs)
                 if first_segs else None)
     for s in first_segs:
-        cost.add(s.open_date, s.qty * sc1, s.entry_px)
+        # an opening fill that is itself a roll's open leg is charged by that roll (counted once)
+        if s.open_idx not in roll_open_idx:
+            cost.add(s.open_date, s.qty * sc1, s.entry_px)
     first_open_dates = [s.open_date for s in first_segs]
     first_open_dts = [s.open_dt for s in first_segs if s.open_dt]
     carried = any(s.carried_in for s in first_segs)
@@ -266,7 +269,8 @@ def _build_chain(ctx: an.Ctx, ch: _Chain, periods: list[an.ChargePeriod], prices
     lf = last.o.fill
     opened_total = last.o.opened_qty
     sc = last.qty / opened_total if opened_total else 0.0
-    msegs = segs_by_open.get(last.o.idx, [])
+    # closes made by a detected roll belong to the chain where that roll is the closing roll
+    msegs = [s for s in segs_by_open.get(last.o.idx, []) if s.close_idx not in roll_close_idx]
     esegs = est_by_open.get(last.o.idx, []) if ctx.include_est else []
     lot = lot_by_open.get(last.o.idx)
     open_part = 0.0
@@ -406,8 +410,10 @@ def detect_rolls(ctx: an.Ctx, periods: list[an.ChargePeriod]) -> dict[str, Any]:
         if r.split_from_roll is not None and r.pred is None:
             chains[chain_of[i] - 1].split_from = chain_of.get(r.split_from_roll)
 
+    roll_close_idx = frozenset(r.c.idx for r in rolls)
+    roll_open_idx = frozenset(r.o.idx for r in rolls)
     rows = [_build_chain(ctx, ch, periods, prices, segs_by_open, est_by_open, segs_by_close,
-                         lot_by_open, charges_available) for ch in chains]
+                         lot_by_open, charges_available, roll_close_idx, roll_open_idx) for ch in chains]
 
     scratch = float(cfg.roll_win_scratch_abs_inr)
 
@@ -494,6 +500,8 @@ def detect_rolls(ctx: an.Ctx, periods: list[an.ChargePeriod]) -> dict[str, Any]:
         "quantity; P&L on quantity closed outside a roll is not part of a chain.",
         "Charges are an ESTIMATE: the sheet's charges total split by turnover share, per fill; fills "
         "outside any sheet period carry no charge (charges_complete is false for that chain).",
+        "Each trade close and each fill's charges are counted in one chain only: a leg later rolled "
+        "out of is not counted again in the earlier chain's last leg.",
         "Last-leg P&L is measured when the leg was closed by a trade, estimated at expiry when the "
         "estimate toggle is on, and marked to the latest fill price (an ESTIMATE) while it is open.",
         "Spot move is the daily close-to-close move on the roll day, not the intraday move.",
