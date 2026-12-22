@@ -96,7 +96,7 @@ for (const path of leaves) {
 const allPaths = [];
 const walk2 = (o, path, depth) => { if (Array.isArray(o)) { if (o.length && o[0] && typeof o[0] === 'object') walk2(o[0], path.concat([0]), depth + 1); return; }
   if (o && typeof o === 'object') for (const k of Object.keys(o)) { allPaths.push(path.concat([k])); if (depth < 5) walk2(o[k], path.concat([k]), depth + 1); } };
-['overtrading', 'buildup', 'margintrap', 'suggestions'].forEach(k => { allPaths.push([k]); walk2(base()[k], [k], 0); });
+['overtrading', 'buildup', 'margintrap', 'suggestions', 'rolls'].forEach(k => { allPaths.push([k]); walk2(base()[k], [k], 0); });
 out.missing = [];
 for (const path of allPaths) {
   const p = base(); let t = p; for (let i = 0; i < path.length - 1; i++) t = t[path[i]]; delete t[path[path.length - 1]];
@@ -117,7 +117,7 @@ out.nulls = [];
 // ── 7. failure matrix, cache lifecycle and stale responses ────────────────────────────────────────
 reset(); await load(base(), run++);
 out.okA = el('ta-an-detail-a'); out.okB = el('ta-an-detail-b');
-g.fail = new Set(['overtrading', 'buildup', 'margin-trap', 'suggestions', 'foundation', 'market-turn']);
+g.fail = new Set(['overtrading', 'buildup', 'margin-trap', 'suggestions', 'foundation', 'market-turn', 'rolls']);
 await load(base(), run++);
 out.allFail = { A: el('ta-an-detail-a'), B: el('ta-an-detail-b'), grid: el('ta-an-sg-grid'), sum: el('ta-an-sg-summary'), status: el('ta-an-status'),
   charts: Object.keys(g.charts), head: el('ta-an-overtrading-headline') + el('ta-an-buildup-headline') + el('ta-an-margintrap-headline') + el('ta-an-suggestions-headline'),
@@ -149,7 +149,7 @@ for (const ep of ['overtrading', 'buildup', 'margin-trap', 'suggestions']) {
   out.stale3 = { head: el('ta-an-overtrading-headline'), A: el('ta-an-detail-a') }; g.delay = {}; g.payloadsByRun = null; }
 // stale load must not repopulate cache: new load fails everything quickly while an older success lands late
 { reset(); const slow = base(); g.delay = { 7201: 80 }; g.payloadsByRun = { 7201: slow, 7202: base() };
-  g.run = 7201; const p1 = T.loadAnalyticsPanels(); g.fail = new Set(['overtrading', 'buildup', 'margin-trap', 'suggestions', 'foundation', 'market-turn']);
+  g.run = 7201; const p1 = T.loadAnalyticsPanels(); g.fail = new Set(['overtrading', 'buildup', 'margin-trap', 'suggestions', 'foundation', 'market-turn', 'rolls']);
   g.run = 7202; const p2 = T.loadAnalyticsPanels(); await p2; g.fail = new Set(); await p1; await sleep(20);
   out.staleAfterFail = { A: el('ta-an-detail-a'), B: el('ta-an-detail-b'), body: el('ta-an-overtrading-body'), grid: el('ta-an-sg-grid') }; g.delay = {}; g.payloadsByRun = null; }
 

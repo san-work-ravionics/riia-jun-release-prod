@@ -21,7 +21,7 @@ from rita.services.kite_market_data import ClientResult
 from tests.unit.f42_p3_helpers import fill, seed
 
 TODAY = date(2026, 10, 12)
-PANELS = ["foundation", "overtrading", "buildup", "market-turn", "margin-trap", "suggestions"]
+PANELS = ["foundation", "overtrading", "buildup", "market-turn", "margin-trap", "suggestions", "rolls"]
 BASE = "/api/v1/experience/fno/trade-analysis/analytics/"
 P = AnalyticsParams()
 
@@ -64,11 +64,11 @@ def _assert_keys_in_schema(data, model):
                 break
 
 
-def test_empty_user_returns_no_data_on_all_six_panels(db_session):
+def test_empty_user_returns_no_data_on_all_panels(db_session):
     svc = _svc(db_session)
     for name, call in [("foundation", svc.foundation), ("overtrading", svc.overtrading), ("buildup", svc.buildup),
                        ("market-turn", svc.market_turn), ("margin-trap", svc.margin_trap),
-                       ("suggestions", svc.suggestions)]:
+                       ("suggestions", svc.suggestions), ("rolls", svc.rolls)]:
         r = call("nobody", P)
         assert r.available is False and r.reason == "no_data", name
         assert "Import your Console files" in (r.message or "")
@@ -93,7 +93,7 @@ def test_all_panels_available_and_keys_match_schema(db_session):
     svc = _svc(db_session)
     out = svc.run_all("u", P)
     models = dict(zip(PANELS, [sch.FoundationResponse, sch.OvertradingResponse, sch.BuildupResponse,
-                               sch.MarketTurnResponse, sch.MarginTrapResponse, sch.SuggestionsResponse]))
+                               sch.MarketTurnResponse, sch.MarginTrapResponse, sch.SuggestionsResponse, sch.RollsResponse]))
     for name, data in out.items():
         assert data["available"] is True, name
         assert data["quality"]["fills_in_scope"] == 9
@@ -196,10 +196,10 @@ def test_requires_auth(client):
         assert client.get(BASE + p).status_code == 401
 
 
-def test_six_routes_registered_experience_get_only():
+def test_eight_routes_registered_experience_get_only():
     from rita.main import app
     paths = {r.path: r.methods for r in app.routes if getattr(r, "path", "").startswith(BASE.rstrip("/"))}
-    assert set(paths) == {BASE + p for p in PANELS} | {BASE + "spot-vs-pnl"}   # F42 P4 adds the 7th route
+    assert set(paths) == {BASE + p for p in PANELS} | {BASE + "spot-vs-pnl"}   # F42 P4 adds the 7th route, F57 the rolls route
     assert all(m == {"GET"} for m in paths.values())
 
 
@@ -216,7 +216,7 @@ def test_api_responses_validate_and_no_commit(client, user, db_session, monkeypa
     monkeypatch.setattr(router_mod.kmc, "fetch_instrument_master_nfo", lambda: ClientResult(None, "unreachable"))
     monkeypatch.setattr(Session, "commit", MagicMock(side_effect=AssertionError("commit on GET")))
     models = dict(zip(PANELS, [sch.FoundationResponse, sch.OvertradingResponse, sch.BuildupResponse,
-                               sch.MarketTurnResponse, sch.MarginTrapResponse, sch.SuggestionsResponse]))
+                               sch.MarketTurnResponse, sch.MarginTrapResponse, sch.SuggestionsResponse, sch.RollsResponse]))
     for p in PANELS:
         r = client.get(BASE + p)
         assert r.status_code == 200, p

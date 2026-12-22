@@ -105,6 +105,15 @@ trade_analysis:
   sample_enabled: true
   sample_dir: sample/fno
   sample_file_prefix: SAMPLE_
+  # F57 Roll ledger
+  roll_window_minutes: 15
+  roll_cross_day: false
+  roll_chain_max_idle_days: 5
+  roll_qty_match_tolerance_pct: 0.0
+  roll_min_strike_change_pct: 0.0
+  roll_chains_max: 100
+  roll_win_scratch_abs_inr: 1.0
+  roll_min_chains: 3
 
 # FnO Study page: third-month future + 1-sigma put, rolled monthly.
 fno_study:

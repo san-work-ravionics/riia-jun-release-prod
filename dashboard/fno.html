@@ -2101,6 +2101,17 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       <div class="chart-wrap" style="margin:4px 0"><canvas id="ta-cv-buildup"></canvas></div>
       <div id="ta-an-buildup-chain-note" class="kpi-sub"></div>
     </div>
+    <div class="kpi" id="ta-panel-rolls" data-ta-tab="behaviour" style="margin-bottom:16px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div class="kpi-label" style="margin-bottom:0">Roll ledger</div>
+        <button onclick="taAnToggleInfo('rolls')" title="Definition and assumptions" style="padding:3px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--t3);font-family:var(--fm);font-size:11px;cursor:pointer">Definition</button>
+      </div>
+      <div class="ta-headline" id="ta-an-rolls-headline">—</div>
+      <div class="ta-what" id="ta-an-rolls-what">Times you closed an option and opened a new one in the same underlying and Call/Put at a different strike or expiry within a few minutes, and what those rolls added up to after costs.</div>
+      <div class="ta-what" id="ta-an-rolls-direction" style="font-size:11px;color:var(--t3)">Up and down mean the strike number goes up or down, for Calls and Puts, long or short.</div>
+      <div id="ta-an-rolls-def" style="display:none"></div>
+      <div id="ta-an-rolls-body" style="font-size:12px">—</div>
+    </div>
     <div class="kpi" id="ta-panel-marketturn" data-ta-tab="market" style="margin-bottom:16px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
         <div class="kpi-label" style="margin-bottom:0">Market-turn impact</div>

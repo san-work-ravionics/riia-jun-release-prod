@@ -1022,7 +1022,7 @@ def test_all_sources_failing_after_a_good_load_shows_no_previous_data(harness):
     assert "could not be loaded" in harness["allFail"]["A"] and "could not be loaded" in harness["allFail"]["B"]
     f = harness["allFail"]
     assert f["grid"] == "" and f["sum"] == "" and f["chain"] == "" and f["charts"] == []
-    assert f["head"] == "" and "6 of 6" in f["status"]
+    assert f["head"] == "" and "7 of 7" in f["status"]
     assert "Where your results came from" not in f["A"] or "could not be loaded" in f["A"]
     assert ">Fast burst<" not in f["B"] and "NIFTYAAA" not in f["B"]
 
@@ -1041,7 +1041,7 @@ def test_single_source_failure_leaves_the_other_panels_rendering(harness):
     assert sg["grid"] == "" and "could not be loaded" in sg["bodies"]["suggestions"]
     assert ">Fast burst<" in sg["B"] and ">Position<" in sg["B"] and ">Low-cash day<" in sg["B"] and "kpi-row" in sg["bodies"]["margintrap"]
     for ep, v in s.items():
-        assert "1 of 6" in v["status"], ep
+        assert "1 of 7" in v["status"], ep
 
 
 @needs_node

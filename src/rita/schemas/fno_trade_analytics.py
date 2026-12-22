@@ -764,3 +764,93 @@ class SpotVsPnlResponse(AnalyticsEnvelope):
     underlyings: list[SpotPnlUnderlying] = Field(default_factory=list)
     improvement: Optional[Improvement] = None
     delta1_note: str = ""
+
+
+# ── F57 roll ledger ───────────────────────────────────────────────────────────
+
+
+class RollVerdict(BaseModel):
+    code: str = "no_rolls"      # rolls_helped | rolls_hurt | break_even | no_rolls | insufficient_sample
+    chains: int = 0
+    rolls: int = 0
+    net_after_costs: Num = None
+    gross_pnl: Num = None
+    charges_est: Num = None
+    chains_won: int = 0
+    chains_lost: int = 0
+    has_estimate: bool = False
+
+
+class RollTypeRow(BaseModel):
+    key: str
+    label: str
+    rolls: int = 0
+    chains_touched: int = 0
+    gross_pnl: Num = None
+    charges_est: Num = None
+    net_pnl: Num = None
+    wins: int = 0
+    losses: int = 0
+    scratch: int = 0
+    win_rate: Num = None
+    subtotal: bool = False      # the "both" row; it is not part of the "all" row
+
+
+class RollLeg(BaseModel):
+    leg_no: int
+    symbol: str
+    strike: Num = None
+    expiry: Optional[str] = None
+    open_date: Optional[str] = None
+    open_time: Optional[str] = None
+    open_px: Num = None
+    qty: int = 0
+    close_date: Optional[str] = None
+    close_px: Num = None
+    leg_pnl: Num = None
+    leg_pnl_kind: str = "measured"      # measured | estimated | open_marked | open_unmarked
+    roll_type: Optional[str] = None
+    strike_change: Num = None
+    expiry_days_change: Optional[int] = None
+    gap_minutes: Num = None
+    spot_at_roll: Num = None
+    spot_move_pct: Num = None
+    spot_move_basis: Optional[str] = None
+
+
+class RollChainRow(BaseModel):
+    chain_id: int
+    underlying: str
+    itype: str
+    side: str
+    first_date: Optional[str] = None
+    last_date: Optional[str] = None
+    n_rolls: int = 0
+    n_legs: int = 0
+    roll_types: list[str] = Field(default_factory=list)
+    realised_closed_legs: Num = None
+    charges_est: Num = None
+    charges_estimated: bool = False
+    charges_complete: bool = False
+    last_leg_pnl: Num = None
+    last_leg_status: str = "closed_measured"    # closed_measured | closed_estimated | open_marked | open_unmarked
+    net_after_costs: Num = None
+    estimated: bool = False
+    still_open: bool = False
+    carried_in: bool = False
+    qty_mismatch: bool = False
+    split_from: Optional[int] = None
+    legs: list[RollLeg] = Field(default_factory=list)
+
+
+class RollsResponse(AnalyticsEnvelope):
+    verdict: Optional[RollVerdict] = None
+    totals: list[RollTypeRow] = Field(default_factory=list)
+    chains: list[RollChainRow] = Field(default_factory=list)
+    chains_total: int = 0
+    chains_truncated: bool = False
+    window_minutes: int = 0
+    boundary_note: Optional[str] = None
+    charges_available: bool = False
+    charges_complete: bool = False
+    qty_mismatch_rolls: int = 0

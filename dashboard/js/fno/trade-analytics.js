@@ -30,7 +30,7 @@ const _REASONS = {
   sheet_stale: 'The P&L sheet snapshot is older than the latest spot day.',
   no_trades_for_underlying: 'No option fills for this underlying in the selected scope.',
 };
-const _PANELS = ['overtrading', 'buildup', 'marketturn', 'margintrap', 'suggestions'];
+const _PANELS = ['overtrading', 'buildup', 'marketturn', 'margintrap', 'suggestions', 'rolls'];
 const _INFO_IDS = [..._PANELS, 'spotpnl'];   // panels with a Definition toggle (spotpnl is the lazy P4 card)
 const _VERDICTS = {
   with_market: 'mostly positioned with the market', against_market: 'mostly positioned against the market',
@@ -38,7 +38,7 @@ const _VERDICTS = {
 };
 const _ENDPOINTS = {
   foundation: 'foundation', overtrading: 'overtrading', buildup: 'buildup',
-  marketturn: 'market-turn', margintrap: 'margin-trap', suggestions: 'suggestions',
+  marketturn: 'market-turn', margintrap: 'margin-trap', suggestions: 'suggestions', rolls: 'rolls',
 };
 
 
@@ -53,7 +53,7 @@ let _spotKey = '';         // the _query() used for the last load
 let _spotOpen = false;     // the details card is open
 // F42 P6 cross-payload state.  _cache is reset at the START of every loadAnalyticsPanels run and filled
 // only after the _seq guard, so no renderer ever reads a payload from a previous run.
-const _cache = { overtrading: null, buildup: null, margintrap: null, suggestions: null };
+const _cache = { overtrading: null, buildup: null, margintrap: null, suggestions: null, rolls: null };
 let _chainSel = 0;          // chain picker position (index into the story chains)
 const _sgOpen = new Set();  // Suggestions cards the user opened (rule ids); cleared when the filter scope changes
 let _sgScope = null;        // the _query() the Set belongs to
@@ -998,6 +998,93 @@ function _renderFoundation(d) {
     + `${_infoBlock('Reconciliation.', r)}</details>`);
 }
 
+// ── Roll ledger (F57) ─────────────────────────────────────────────────────────────────
+
+const _ROLL_STATUS = {
+  closed_measured: 'closed', closed_estimated: 'estimated at expiry',
+  open_marked: 'still open (marked)', open_unmarked: 'still open (no price)',
+};
+const _ROLL_TYPE_SHORT = {
+  roll_up: 'up', roll_down: 'down', roll_out: 'out', roll_out_up: 'out and up', roll_out_down: 'out and down',
+  other: 'earlier expiry',
+};
+const _ROLL_NOTE = "Charges are an estimate: your sheet's charges total split by turnover. Last-leg P&L is marked to the latest price while the position is open. Spot move is the daily close-to-close move, not the intraday move. History starts at the first imported file, so chains that began earlier may be cut off.";
+
+function _headlineRolls(d) {
+  const v = d.verdict || {};
+  if (v.code === 'no_rolls' || !v.chains) return 'No rolls found in this period.';
+  const costs = d.charges_available ? 'after costs' : 'before costs';
+  const nc = v.chains === 1 ? 'chain' : 'chains';
+  const nr = v.rolls === 1 ? 'roll' : 'rolls';
+  const n = `${_num(v.chains)} roll ${nc} (${_num(v.rolls)} ${nr})`;
+  const detail = d.charges_available ? `: gross ${_pnl(v.gross_pnl)}, estimated charges ${_pnl(v.charges_est)}` : `: gross ${_pnl(v.gross_pnl)}`;
+  let t;
+  if (v.code === 'rolls_helped') t = `Across ${n} you are up ${_pnl(v.net_after_costs)} ${costs}${detail}.`;
+  else if (v.code === 'rolls_hurt') t = `Across ${n} you are down ${_pnl(Math.abs(v.net_after_costs))} ${costs}${detail}.`;
+  else if (v.code === 'break_even') t = `Across ${n} the result is about break-even ${costs}${detail}.`;
+  else t = `${n} found, too few to summarise: ${_pnl(v.net_after_costs)} ${costs}${detail}.`;
+  return t + (v.has_estimate ? ' Includes estimated figures.' : '');
+}
+
+function _rollTotalsTable(d) {
+  const rows = (d.totals || []).map(r => {
+    const lbl = r.subtotal ? `<span style="font-style:italic">${_esc(r.label)}</span>` : (r.key === 'all' ? `<b>${_esc(r.label)}</b>` : _esc(r.label));
+    return [lbl, _num(r.rolls), _pnlCell(r.gross_pnl), d.charges_available ? _pnl(r.charges_est) : '—',
+      _pnlCell(r.net_pnl), r.win_rate != null ? _pct(r.win_rate) : '—'];
+  });
+  return _tbl('By type of roll', ['Roll type', 'Rolls', 'Gross P&L', 'Charges (est.)', 'Net P&L', 'Win rate'], rows, 'No rolls');
+}
+
+function _rollLadder(c) {
+  const rows = (c.legs || []).map(l => [
+    _num(l.leg_no), `${_dash(l.strike)} ${_esc(c.itype)} ${_dash(l.expiry)}`,
+    `${_dash(l.open_date)} ${l.open_time ? _esc(l.open_time) : ''}`.trim(),
+    l.close_date ? _esc(l.close_date) : '—', _num(l.qty), l.leg_pnl == null ? '—' : _pnlCell(l.leg_pnl),
+    l.roll_type ? _esc(_ROLL_TYPE_SHORT[l.roll_type] || l.roll_type) : '—',
+    l.spot_move_pct != null ? _pct(l.spot_move_pct) : '—']);
+  return _tbl('Ladder', ['Leg', 'Contract', 'Opened', 'Closed', 'Qty', 'Leg P&L', 'Roll type into this leg', 'Spot move that day'], rows, 'No legs');
+}
+
+function _rollChainsTable(d) {
+  const chains = d.chains || [];
+  const cols = ['Contract', 'Dates', 'Rolls', 'Types', 'P&L on legs rolled out of', 'Charges (est.)', 'P&L of last leg', 'Net after costs', 'Status'];
+  const head = `<tr>${cols.map(_th).join('')}</tr>`;
+  const body = chains.map(c => {
+    const types = (c.roll_types || []).map(t => _ROLL_TYPE_SHORT[t] || t).join(', ');
+    const status = (_ROLL_STATUS[c.last_leg_status] || c.last_leg_status) + (c.carried_in ? ', began before history' : '')
+      + (c.split_from != null ? `, split from chain ${_num(c.split_from)}` : '');
+    const cells = [`${_esc(c.underlying)} ${_esc(c.itype)} ${_esc(c.side)}`, `${_dash(c.first_date)} to ${_dash(c.last_date)}`, _num(c.n_rolls),
+      _esc(types), _pnlCell(c.realised_closed_legs), d.charges_available ? _pnl(c.charges_est) : '—',
+      c.last_leg_pnl == null ? '—' : _pnlCell(c.last_leg_pnl), _pnlCell(c.net_after_costs), _esc(status)];
+    return `<tr>${cells.map(_td).join('')}</tr><tr><td colspan="${cols.length}" style="padding:0 8px 6px">`
+      + `<details><summary style="cursor:pointer;font-size:11px;color:var(--t3)">Ladder of ${_num(c.n_legs)} legs</summary>${_rollLadder(c)}</details></td></tr>`;
+  }).join('');
+  const more = d.chains_truncated ? `<div class="kpi-sub">Showing ${_num(chains.length)} of ${_num(d.chains_total)} chains.</div>` : '';
+  return `<div style="margin:10px 0 4px;font-weight:700;font-size:12px">Roll chains, worst first</div>`
+    + `<div class="tbl-wrap" style="max-height:420px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead>${head}</thead><tbody>`
+    + (body || `<tr><td colspan="${cols.length}" style="color:var(--t3);text-align:center">No rolls found in this period.</td></tr>`)
+    + `</tbody></table></div>${more}`;
+}
+
+function _renderRolls(d) {
+  _cache.rolls = d;
+  if (!d.available) { _setUnavail('rolls', d); return; }
+  const v = d.verdict || {};
+  const est = !d.charges_available ? 'before costs' : 'after costs';
+  const kp = _kpis([
+    _ck('Roll chains', _numShort(v.chains), '', '', { title: 'Sequences of consecutive rolls.' }),
+    _ck('Rolls', _numShort(v.rolls), '', '', { title: `Close and open pairs within ${_num(d.window_minutes)} minutes.` }),
+    _ck('Gross P&L', _pnlShort(v.gross_pnl), _cls(v.gross_pnl), '', { title: 'P&L on the legs rolled out of plus the last leg of each chain.' }),
+    _ck('Charges (est.)', d.charges_available ? _pnlShort(v.charges_est) : '—', '', '', { tag: 'est.', title: 'Charges are an estimate: the sheet total split by turnover.' }),
+    _ck('Net after costs', _pnlShort(v.net_after_costs), _cls(v.net_after_costs), '', { tag: v.has_estimate ? 'est.' : '', title: `Gross P&L less estimated charges (${est}).` }),
+    _ck('Chains in profit', _numShort(v.chains_won), '', `${_numShort(v.chains_lost)} in loss`, { title: `${_num(v.chains_won)} chains ended up, ${_num(v.chains_lost)} ended down, ${est}.` }),
+  ], 'c8');
+  _setHead('rolls', _headlineRolls(d));
+  _setPanel('rolls', kp + _rollTotalsTable(d) + _rollChainsTable(d)
+    + (d.boundary_note ? _note(d.boundary_note) : '') + _note(_ROLL_NOTE),
+  _defs(d, []));
+}
+
 // ── F42 P4: Spot vs P&L (lazy, collapsed card) ─────────────────────────────────────────
 
 const _GREEN = 'rgba(26,107,60,.6)', _RED = 'rgba(155,28,28,.6)', _BLUE = '#0056B8', _WARN = '#92480A';
@@ -1187,6 +1274,7 @@ export function taAnSpotToggle(open) {
 const _RENDER = {
   foundation: _renderFoundation, overtrading: _renderOvertrading, buildup: _renderBuildup,
   marketturn: _renderMarketTurn, margintrap: _renderMarginTrap, suggestions: _renderSuggestions,
+  rolls: _renderRolls,
 };
 
 
@@ -1199,7 +1287,7 @@ function _query() {
   return qs.toString();
 }
 
-// Loads all six endpoints in parallel; each panel renders (or fails) on its own.
+// Loads all seven endpoints in parallel; each panel renders (or fails) on its own.
 // F42 P6 lifecycle: (1) reset _cache, (2) allSettled, (3) _seq guard, (4) fill _cache from the settled results,
 // (5) only then run the per-panel renderers (so any renderer may read any cache key), then the joined views.
 export async function loadAnalyticsPanels() {

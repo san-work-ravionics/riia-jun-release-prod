@@ -134,7 +134,7 @@ def test_cache_lifecycle_order_in_loader():
 
 
 def test_cache_keys_and_scope_reset():
-    assert re.search(r"const _cache = \{ overtrading: null, buildup: null, margintrap: null, suggestions: null \};", JS)
+    assert re.search(r"const _cache = \{ overtrading: null, buildup: null, margintrap: null, suggestions: null, rolls: null \};", JS)
     r = _func("_renderSuggestions")
     assert "_sgScope !== scope" in r and "_sgOpen.clear()" in r and "_query()" in r
     for k in ("overtrading", "buildup", "margintrap", "suggestions"):

@@ -19,7 +19,7 @@ SRC = ROOT / "src/rita"
 NEW_PY = [SRC / "services/fno_trade_fifo.py", SRC / "services/fno_trade_analytics.py",
           SRC / "services/fno_trade_suggestions.py", SRC / "services/fno_trade_analytics_service.py",
           SRC / "schemas/fno_trade_analytics.py", SRC / "api/experience/fno_trade_analytics.py"]
-PANELS = ("overtrading", "buildup", "marketturn", "margintrap", "suggestions")
+PANELS = ("overtrading", "buildup", "marketturn", "margintrap", "suggestions", "rolls")
 
 
 def _func(name: str) -> str:

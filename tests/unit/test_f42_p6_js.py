@@ -28,6 +28,33 @@ def _weeks():
     return [{"week": w, "fills": 10 + i, "active_days": 3, "closed_trades": 4 + (i % 3)} for i, w in enumerate(wk)]
 
 
+def _rolls_payload():
+    leg = {"leg_no": 1, "symbol": "NIFTYAAA", "strike": 22000.0, "expiry": "2026-08-27", "open_date": "2026-08-03", "open_time": "09:20",
+           "open_px": 100.0, "qty": 75, "close_date": "2026-08-03", "close_px": 80.0, "leg_pnl": -1500.0, "leg_pnl_kind": "measured",
+           "roll_type": None, "strike_change": None, "expiry_days_change": None, "gap_minutes": None, "spot_at_roll": None,
+           "spot_move_pct": None, "spot_move_basis": None}
+    leg2 = {**leg, "leg_no": 2, "symbol": "NIFTYBBB", "strike": 22100.0, "open_time": "10:00", "open_px": 90.0, "close_px": 120.0, "leg_pnl": 2250.0,
+            "roll_type": "roll_up", "strike_change": 100.0, "expiry_days_change": 0, "gap_minutes": 2.0, "spot_at_roll": 22010.0, "spot_move_pct": -0.4,
+            "spot_move_basis": "prev_close_to_roll_day_close"}
+    chain = {"chain_id": 1, "underlying": "NIFTY", "itype": "CE", "side": "long", "first_date": "2026-08-03", "last_date": "2026-08-03", "n_rolls": 1,
+             "n_legs": 2, "roll_types": ["roll_up"], "realised_closed_legs": -1500.0, "charges_est": 100.0, "charges_estimated": True,
+             "charges_complete": True, "last_leg_pnl": 2250.0, "last_leg_status": "closed_measured", "net_after_costs": 650.0, "estimated": True,
+             "still_open": False, "carried_in": False, "qty_mismatch": False, "split_from": None, "legs": [leg, leg2]}
+
+    def row(k, lab, n=0, sub=False):
+        return {"key": k, "label": lab, "rolls": n, "chains_touched": n, "gross_pnl": -1500.0 * n, "charges_est": 50.0 * n, "net_pnl": -1550.0 * n,
+                "wins": 0, "losses": n, "scratch": 0, "win_rate": 0.0 if n else None, "subtotal": sub}
+    return {**ENV, "available": True,
+            "verdict": {"code": "rolls_helped", "chains": 1, "rolls": 1, "net_after_costs": 650.0, "gross_pnl": 750.0, "charges_est": 100.0,
+                        "chains_won": 1, "chains_lost": 0, "has_estimate": True},
+            "totals": [row("roll_up", "Roll up (higher strike)", 1), row("roll_down", "Roll down (lower strike)"), row("roll_out", "Roll out (later expiry)"),
+                       row("roll_out_up", "Roll out and up"), row("roll_out_down", "Roll out and down"),
+                       row("both", "Both (out and up or down)", sub=True), row("all", "All rolls", 1)],
+            "chains": [chain], "chains_total": 1, "chains_truncated": False, "window_minutes": 15,
+            "boundary_note": "History starts at the first imported fill (2026-07-01); chains that began earlier may be cut off.",
+            "charges_available": True, "charges_complete": True, "qty_mismatch_rolls": 0}
+
+
 def _ok():
     ot = {**ENV, "available": True,
           "activity": {"fills_total": 352, "orders_total": 300, "active_days": 40, "market_days": 58,
@@ -109,7 +136,8 @@ def _ok():
           "combined": {"rules_included": ["max_trades_per_day"], "what_if": wi, "stop_addon": 1500.0, "combined_with_stop": 5500.0, "definition": "c", "assumptions": []},
           "observations": [{"id": "o1", "text": "A plain observation.", "evidence": []}]}
     return {"foundation": {"available": False, "reason": "no_data", "quality": {}}, "overtrading": ot, "buildup": bu,
-            "marketturn": {"available": False, "reason": "spot_unavailable", "quality": {}}, "margintrap": mt, "suggestions": sg}
+            "marketturn": {"available": False, "reason": "spot_unavailable", "quality": {}}, "margintrap": mt, "suggestions": sg,
+            "rolls": _rolls_payload()}
 
 
 API = ("export async function api(u){ const g=globalThis.__t; (g.calls ||= []).push(u);"
@@ -412,9 +440,9 @@ def test_every_new_string_is_escaped_img_onerror(out):
     assert x["escapedImg"] and x["chartLabelsPlain"]
 
 
-def test_only_the_six_gets_are_called(out):
+def test_only_the_seven_gets_are_called(out):
     assert all("spot-vs-pnl" not in u for u in out["urls"])
-    assert len({u.split("?")[0] for u in out["urls"]}) == 6
+    assert len({u.split("?")[0] for u in out["urls"]}) == 7   # F57 added rolls
 
 
 def test_no_taswitchtab_dependency():

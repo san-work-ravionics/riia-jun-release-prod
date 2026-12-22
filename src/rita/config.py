@@ -327,6 +327,15 @@ class TradeAnalysisSettings(BaseSettings):
     sample_enabled: bool = True             # operator kill switch (false hides the card and refuses the POST)
     sample_dir: str = "sample/fno"          # relative to data.input_dir
     sample_file_prefix: str = "SAMPLE_"     # reserved upload-name prefix (only the sample loader may use it)
+    # F57 Roll ledger (a roll = close + open in the same underlying / CE-PE / side at a new strike or expiry).
+    roll_window_minutes: int = 15           # max gap between the closing and the opening fill (either order)
+    roll_cross_day: bool = False            # false: a chain continues within one trade date only
+    roll_chain_max_idle_days: int = 5       # cross-day chains: max days between a leg opening and being rolled
+    roll_qty_match_tolerance_pct: float = 0.0   # 0 = quantities must match exactly to be a full roll
+    roll_min_strike_change_pct: float = 0.0     # same-expiry strike moves smaller than this are not rolls
+    roll_chains_max: int = 100              # chain rows returned (worst first)
+    roll_win_scratch_abs_inr: float = 1.0   # a net within this of zero counts as scratch / break-even
+    roll_min_chains: int = 3                # fewer chains than this => verdict insufficient_sample
 
     @field_validator("holding_bucket_edges_minutes")
     @classmethod
@@ -368,6 +377,27 @@ class TradeAnalysisSettings(BaseSettings):
     def _spot_z_positive(cls, v: float) -> float:
         if v <= 0:
             raise ValueError("spot_rel_ci_z must be > 0")
+        return v
+
+    @field_validator("roll_window_minutes", "roll_chains_max", "roll_min_chains")
+    @classmethod
+    def _roll_positive_int(cls, v: int) -> int:
+        if v < 1:
+            raise ValueError("value must be >= 1")
+        return v
+
+    @field_validator("roll_chain_max_idle_days")
+    @classmethod
+    def _roll_idle_days(cls, v: int) -> int:
+        if v < 0:
+            raise ValueError("roll_chain_max_idle_days must be >= 0")
+        return v
+
+    @field_validator("roll_qty_match_tolerance_pct", "roll_min_strike_change_pct", "roll_win_scratch_abs_inr")
+    @classmethod
+    def _roll_non_negative(cls, v: float) -> float:
+        if v < 0:
+            raise ValueError("value must be >= 0")
         return v
 
     @field_validator("sample_dir")

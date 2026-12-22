@@ -23,10 +23,11 @@ from rita.repositories.fno_import import FnoLedgerRepo, FnoPnlRepo, FnoTradeRepo
 from rita.repositories.market_data import MarketDataCacheRepository
 from rita.schemas.fno_trade_analytics import (
     AnalyticsFilter, BuildupResponse, FoundationResponse, MarginTrapResponse, MarketTurnResponse,
-    OvertradingResponse, Quality, SpotVsPnlResponse, SuggestionsResponse, Tags,
+    OvertradingResponse, Quality, RollsResponse, SpotVsPnlResponse, SuggestionsResponse, Tags,
 )
 from rita.services import fno_trade_analytics as an
 from rita.services.fno_trade_fifo import Fill, SpotSeries, run_fifo
+from rita.services import fno_trade_rolls as rolls_mod
 from rita.services import fno_trade_spot_pnl as spot_pnl
 from rita.services.fno_trade_suggestions import (
     DISCLAIMER, SPOT_RULE_IDS, spot_rules,
@@ -45,6 +46,7 @@ _REASON_TEXT = {
     "no_open_positions": "No open positions to mark.",
     "sheet_stale": "The P&L sheet snapshot is older than the latest spot day.",
     "no_pnl_sheet": "No P&L sheet line covers the open positions in this scope.",
+    "no_timestamps": "Too few fills carry an execution time to pair closes and opens; the roll ledger is omitted.",
 }
 
 _DEFS = {
@@ -55,6 +57,7 @@ _DEFS = {
     "margin-trap": "Ledger cash, debit streaks, low-cash days with open losers (proxy) and planned-vs-actual stops.",
     "suggestions": "Rule-based what-ifs derived from your own history.",
     "spot-vs-pnl": "How the underlying moved against your realised P&L and whether your book was with or against it.",
+    "rolls": rolls_mod.DEFINITION,
 }
 _TAGS = {
     "foundation": (["fifo_realised", "sheet_realised", "gap"], ["fifo_expiry_estimate", "intrinsic_px"]),
@@ -65,6 +68,7 @@ _TAGS = {
     "suggestions": ([], ["what_if"]),
     "spot-vs-pnl": (["spot_close", "spot_returns", "realised_pnl_day", "unrealised_snapshot"],
                     ["expiry_estimate", "bias_units", "delta1_bound_pnl", "what_if"]),
+    "rolls": (["closed_leg_pnl"], ["charges", "open_leg_mark", "expiry_estimate"]),
 }
 
 _RELATED = {"book_against_market": ("bias_limit",), "loses_on_down_days": ("bias_limit",),
@@ -222,8 +226,23 @@ class FnoTradeAnalyticsService:
                        "rules": [r for r in rules if r["id"] in SPOT_RULE_IDS], "related": related}
         return SpotVsPnlResponse(**env, **view, improvement=improvement)
 
+    def rolls(self, user_id: str, p: AnalyticsParams) -> RollsResponse:
+        ctx = self._prepare(user_id, p, "rolls")
+        if isinstance(ctx, dict):
+            return RollsResponse(**ctx)
+        out = rolls_mod.detect_rolls(ctx, self._charge_periods(user_id))
+        if not out["available"]:
+            return RollsResponse(**self._empty(p, "rolls", out["reason"], ctx.date_from, ctx.date_to))
+        env = self._env(user_id, p, ctx, "rolls")
+        out.pop("available")
+        out.pop("reason")
+        env["assumptions"] = env["assumptions"] + out.pop("extra_assumptions")
+        if out["verdict"]["code"] == "no_rolls":
+            env["message"] = "No rolls found in this period."
+        return RollsResponse(**env, **out)
+
     def run_all(self, user_id: str, p: AnalyticsParams, master: Any = None) -> dict[str, Any]:
-        """All six panels as plain dicts (for scripted end-to-end runs)."""
+        """All seven panels as plain dicts (for scripted end-to-end runs)."""
         return {
             "foundation": self.foundation(user_id, p).model_dump(),
             "overtrading": self.overtrading(user_id, p).model_dump(),
@@ -231,6 +250,7 @@ class FnoTradeAnalyticsService:
             "market-turn": self.market_turn(user_id, p).model_dump(),
             "margin-trap": self.margin_trap(user_id, p).model_dump(),
             "suggestions": self.suggestions(user_id, p, master).model_dump(),
+            "rolls": self.rolls(user_id, p).model_dump(),
         }
 
     # ── internals ──────────────────────────────────────────────────────────────
