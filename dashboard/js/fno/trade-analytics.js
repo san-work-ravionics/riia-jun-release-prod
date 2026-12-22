@@ -170,6 +170,7 @@ const _PANEL_CHARTS = {
 };
 const _PANEL_EXTRA = {
   overtrading: ['ta-an-overtrading-note', 'ta-an-holding-empty'], buildup: ['ta-bu-chain-sel', 'ta-an-buildup-chain-note'],
+  rolls: ['ta-an-rolls-detail'],
   suggestions: ['ta-an-sg-summary', 'ta-an-sg-obs', 'ta-an-sg-counts', 'ta-an-sg-grid'],
 };
 
@@ -204,6 +205,7 @@ function _fail(key) {
   setEl(`ta-an-${key}-headline`, '');
   setEl(`ta-an-${key}-body`, `<div class="kpi-sub" style="color:#dc2626">${_failText(why)}</div>`);
   setEl(`ta-an-${key}-def`, '');
+  if (key === 'rolls') _rollDetailsShow(false);
 }
 
 function _chart(id, cfg) {
@@ -1012,20 +1014,41 @@ const _ROLL_TYPE_SHORT = {
 };
 const _ROLL_NOTE = "Charges are an estimate: your sheet's charges total split by turnover. Last-leg P&L is marked to the latest price while the position is open. Spot move is the daily close-to-close move, not the intraday move. History starts at the first imported file, so chains that began earlier may be cut off.";
 
-function _headlineRolls(d) {
+const _ROLL_DIRECTION_NOTE = 'Up and down mean the strike number goes up or down, for Calls and Puts, long or short.';
+const _rupee = v => `₹${_num(Math.abs(Number(v) || 0))}`;
+
+// ONE plain sentence: {text, tone} where tone is 'pos' | 'neg' | '' (neutral).  Descriptive only.
+function _rollSentence(d) {
   const v = d.verdict || {};
-  if (v.code === 'no_rolls' || !v.chains) return 'No rolls found in this period.';
-  const costs = d.charges_available ? 'after costs' : 'before costs';
-  const nc = v.chains === 1 ? 'chain' : 'chains';
-  const nr = v.rolls === 1 ? 'roll' : 'rolls';
-  const n = `${_num(v.chains)} roll ${nc} (${_num(v.rolls)} ${nr})`;
-  const detail = d.charges_available ? `: gross ${_pnl(v.gross_pnl)}, estimated charges ${_pnl(v.charges_est)}` : `: gross ${_pnl(v.gross_pnl)}`;
-  let t;
-  if (v.code === 'rolls_helped') t = `Across ${n} you are up ${_pnl(v.net_after_costs)} ${costs}${detail}.`;
-  else if (v.code === 'rolls_hurt') t = `Across ${n} you are down ${_pnl(Math.abs(v.net_after_costs))} ${costs}${detail}.`;
-  else if (v.code === 'break_even') t = `Across ${n} the result is about break-even ${costs}${detail}.`;
-  else t = `${n} found, too few to summarise: ${_pnl(v.net_after_costs)} ${costs}${detail}.`;
-  return t + (v.has_estimate ? ' Includes estimated figures.' : '');
+  if (v.code === 'no_rolls' || !v.chains) return { text: 'No rolls found in this period.', tone: '' };
+  const after = d.charges_available ? 'after charges' : 'before charges';
+  const word = v.rolls === 1 ? 'roll' : 'rolls';
+  const nr = `${_num(v.rolls)} ${word}`;
+  const net = v.net_after_costs;
+  const est = v.has_estimate ? ' (estimated)' : '';
+  if (v.code === 'insufficient_sample') return { text: `Too few rolls to judge: ${nr} so far, net ${_pnl(net)} ${after}${est}.`, tone: '' };
+  if (v.code === 'rolls_hurt') return { text: `Rolling cost you ${_rupee(net)} ${after} across ${nr}${est}.`, tone: 'neg' };
+  if (v.code === 'rolls_helped') return { text: `Rolling made you ${_rupee(net)} ${after} across ${nr}${est}.`, tone: 'pos' };
+  return { text: `Rolling came out about even ${after} across ${nr}${est}.`, tone: '' };
+}
+function _headlineRolls(d) {
+  const { text, tone } = _rollSentence(d);
+  return tone ? `<span class="${tone}">${_esc(text)}</span>` : _esc(text);
+}
+
+// Five-row summary: only Rolls and Net.  "out and up/down" is the sum of the two out-and-up/down rows.
+function _rollSimpleTable(d) {
+  const by = {};
+  (d.totals || []).forEach(r => { by[r.key] = r; });
+  const z = { rolls: 0, net_pnl: 0 };
+  const g = k => by[k] || z;
+  const both = { rolls: (g('roll_out_up').rolls || 0) + (g('roll_out_down').rolls || 0), net_pnl: (g('roll_out_up').net_pnl || 0) + (g('roll_out_down').net_pnl || 0) };
+  const rows = [['Roll up', g('roll_up')], ['Roll down', g('roll_down')], ['Roll out (later expiry)', g('roll_out')],
+    ['Roll out and up/down', both]];
+  if ((g('other').rolls || 0) > 0) rows.push(['Other (earlier expiry)', g('other')]);
+  rows.push(['All rolls', g('all')]);
+  const cells = rows.map(([lbl, r]) => [lbl === 'All rolls' ? `<b>${_esc(lbl)}</b>` : _esc(lbl), _num(r.rolls), _pnlCell(r.net_pnl)]);
+  return `<div class="ta-rolls-simple">${_tbl('By type of roll', ['Roll type', 'Rolls', 'Net'], cells, 'No rolls')}</div>`;
 }
 
 function _rollTotalsTable(d) {
@@ -1068,23 +1091,29 @@ function _rollChainsTable(d) {
     + `</tbody></table></div>${more}`;
 }
 
+// the collapsed "Show details" block is static HTML (it holds the Definition button); hidden when there is nothing to show
+function _rollDetailsShow(on) {
+  const el = document.getElementById('ta-an-rolls-details');
+  if (el) el.style.display = on ? '' : 'none';
+}
+
 function _renderRolls(d) {
   _cache.rolls = d;
-  if (!d.available) { _setUnavail('rolls', d); return; }
+  if (!d.available) { _setUnavail('rolls', d); setEl('ta-an-rolls-detail', ''); _rollDetailsShow(false); return; }
   const v = d.verdict || {};
-  const est = !d.charges_available ? 'before costs' : 'after costs';
-  const kp = _kpis([
-    _ck('Roll chains', _numShort(v.chains), '', '', { title: 'Sequences of consecutive rolls.' }),
-    _ck('Rolls', _numShort(v.rolls), '', '', { title: `Close and open pairs within ${_num(d.window_minutes)} minutes.` }),
-    _ck('Gross P&L', _pnlShort(v.gross_pnl), _cls(v.gross_pnl), '', { title: 'P&L on the legs rolled out of plus the last leg of each chain.' }),
-    _ck('Charges (est.)', d.charges_available ? _pnlShort(v.charges_est) : '—', '', '', { tag: 'est.', title: 'Charges are an estimate: the sheet total split by turnover.' }),
-    _ck('Net after costs', _pnlShort(v.net_after_costs), _cls(v.net_after_costs), '', { tag: v.has_estimate ? 'est.' : '', title: `Gross P&L less estimated charges (${est}).` }),
-    _ck('Chains in profit', _numShort(v.chains_won), '', `${_numShort(v.chains_lost)} in loss`, { title: `${_num(v.chains_won)} chains ended up, ${_num(v.chains_lost)} ended down, ${est}.` }),
-  ], 'c8');
+  const est = !d.charges_available ? 'before charges' : 'after charges';
+  const tiles = _kpis([
+    _ck('On legs you rolled out of', _pnlShort(v.gross_pnl), _cls(v.gross_pnl), '', { title: 'P&L on the legs rolled out of plus the last leg of each chain.' }),
+    _ck('Charges paid (est.)', d.charges_available ? _pnlShort(v.charges_est) : '—', '', '', { tag: 'est.', title: 'Charges are an estimate: the sheet total split by turnover.' }),
+    _ck('Net after charges', _pnlShort(v.net_after_costs), _cls(v.net_after_costs), '', { tag: v.has_estimate ? 'est.' : '', title: `Gross P&L less estimated charges (${est}).` }),
+  ], 'c4');
+  const detail = `<div class="kpi-sub" style="margin:6px 0">${_esc(_ROLL_DIRECTION_NOTE)}</div>`
+    + _rollTotalsTable(d) + _rollChainsTable(d)
+    + (d.boundary_note ? _note(d.boundary_note) : '') + _note(_ROLL_NOTE);
   _setHead('rolls', _headlineRolls(d));
-  _setPanel('rolls', kp + _rollTotalsTable(d) + _rollChainsTable(d)
-    + (d.boundary_note ? _note(d.boundary_note) : '') + _note(_ROLL_NOTE),
-  _defs(d, []));
+  _setPanel('rolls', tiles + _rollSimpleTable(d), _defs(d, []));
+  setEl('ta-an-rolls-detail', detail);
+  _rollDetailsShow(true);
 }
 
 // ── F42 P4: Spot vs P&L (lazy, collapsed card) ─────────────────────────────────────────

@@ -130,7 +130,7 @@ def test_js_roll_section_reads_only_declared_fields():
                 continue
             assert name in fields, f"{var}.{name} is not in the schema"
     html = (ROOT / "dashboard/fno.html").read_text(encoding="utf-8")
-    for i in ("ta-panel-rolls", "ta-an-rolls-headline", "ta-an-rolls-body", "ta-an-rolls-def"):
+    for i in ("ta-panel-rolls", "ta-an-rolls-headline", "ta-an-rolls-body", "ta-an-rolls-def", "ta-an-rolls-details", "ta-an-rolls-detail"):
         assert html.count(f'id="{i}"') == 1
 
 
