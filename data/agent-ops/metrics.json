@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-12-20T07:23:09",
-  "total_runs": 135,
+  "generated_at": "2026-12-22T11:00:24",
+  "total_runs": 136,
   "status_counts": {
     "pass": 96,
-    "pass_with_warnings": 36,
+    "pass_with_warnings": 37,
     "fail": 1,
     "unknown": 2
   },
@@ -13,30 +13,30 @@
     "ops": 23,
     "ds": 5,
     "backend + ops + rita": 1,
-    "fno": 30,
+    "fno": 31,
     "ds+investor-flow": 1,
     "rl": 2,
     "core": 3
   },
-  "total_estimated_tokens": 16644093,
-  "total_actual_tokens": 18176373,
-  "total_duration_minutes": 7677.200000000001,
+  "total_estimated_tokens": 17029093,
+  "total_actual_tokens": 19031941,
+  "total_duration_minutes": 7737.200000000001,
   "avg_duration_minutes": 56.9,
   "per_agent": {
     "pm": {
-      "runs": 102,
+      "runs": 103,
       "avg_adherence": 1.0,
-      "total_estimated_tokens": 1448946,
-      "total_actual_tokens": 1155373,
-      "token_overrun_ratio": 0.8,
+      "total_estimated_tokens": 1483946,
+      "total_actual_tokens": 1205119,
+      "token_overrun_ratio": 0.81,
       "top_failure_modes": {}
     },
     "architect": {
-      "runs": 103,
+      "runs": 104,
       "avg_adherence": 0.996,
-      "total_estimated_tokens": 1377400,
-      "total_actual_tokens": 1427665,
-      "token_overrun_ratio": 1.04,
+      "total_estimated_tokens": 1407400,
+      "total_actual_tokens": 1511247,
+      "token_overrun_ratio": 1.07,
       "top_failure_modes": {
         "FC-MISSING-DELIVERABLE": 1,
         "design 1 rule-based (rejected by user: 'Its a model based approach not a rule based approach')": 1,
@@ -46,11 +46,11 @@
       }
     },
     "engineer": {
-      "runs": 130,
+      "runs": 131,
       "avg_adherence": 0.971,
-      "total_estimated_tokens": 5386320,
-      "total_actual_tokens": 4298271,
-      "token_overrun_ratio": 0.8,
+      "total_estimated_tokens": 5476320,
+      "total_actual_tokens": 4650271,
+      "token_overrun_ratio": 0.85,
       "top_failure_modes": {
         "FC-001": 6,
         "FC-PARTIAL-IMPL": 2,
@@ -60,21 +60,21 @@
       }
     },
     "qa": {
-      "runs": 101,
+      "runs": 102,
       "avg_adherence": 0.988,
-      "total_estimated_tokens": 3232112,
-      "total_actual_tokens": 3288651,
-      "token_overrun_ratio": 1.02,
+      "total_estimated_tokens": 3307112,
+      "total_actual_tokens": 3393762,
+      "token_overrun_ratio": 1.03,
       "top_failure_modes": {
         "FC-004": 3,
         "No unit tests \u2014 no RITA backend code to test (external middleware)": 1
       }
     },
     "techwriter": {
-      "runs": 100,
+      "runs": 101,
       "avg_adherence": 0.954,
-      "total_estimated_tokens": 2147515,
-      "total_actual_tokens": 2142519,
+      "total_estimated_tokens": 2202515,
+      "total_actual_tokens": 2201333,
       "token_overrun_ratio": 1.0,
       "top_failure_modes": {
         "FC-001": 2,
@@ -84,22 +84,22 @@
       }
     },
     "design_reviewer": {
-      "runs": 36,
+      "runs": 37,
       "avg_adherence": 1.0,
-      "total_estimated_tokens": 917000,
-      "total_actual_tokens": 979304,
-      "token_overrun_ratio": 1.07,
+      "total_estimated_tokens": 947000,
+      "total_actual_tokens": 1039874,
+      "token_overrun_ratio": 1.1,
       "top_failure_modes": {
         "DR-001": 1,
         "DR-004-frozen-repo-paths-pass1": 1
       }
     },
     "code_reviewer": {
-      "runs": 34,
+      "runs": 35,
       "avg_adherence": 0.99,
-      "total_estimated_tokens": 1933000,
-      "total_actual_tokens": 2261097,
-      "token_overrun_ratio": 1.17,
+      "total_estimated_tokens": 2003000,
+      "total_actual_tokens": 2406842,
+      "token_overrun_ratio": 1.2,
       "top_failure_modes": {
         "n_shares field missing from response schema (advisory, non-blocking)": 1,
         "3 advisory: hardcoded fallback list, data_source unused, ha-indicative-label missing": 1,

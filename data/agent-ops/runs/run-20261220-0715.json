@@ -139,5 +139,13 @@
   "duration_minutes": 120,
   "branch": "master (aug, no worktree \u2014 user-approved)",
   "merge_status": "n/a \u2014 committed directly to aug master (312ffe1, afb155e, 7476080), not pushed",
-  "merge_commit": null
+  "merge_commit": null,
+  "human_score": {
+    "accuracy": 4,
+    "relevance": 4,
+    "csat": 4,
+    "planning_ok": true,
+    "time_saved_hours": 8,
+    "notes": "Stock View feature 55 plus iterative changes (rate limit, Dow windows, weekly indicators), 3 prod deploys"
+  }
 }
