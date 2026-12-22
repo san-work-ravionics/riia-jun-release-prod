@@ -1003,7 +1003,9 @@ function _renderFoundation(d) {
 const _ROLL_STATUS = {
   closed_measured: 'closed', closed_estimated: 'estimated at expiry',
   open_marked: 'still open (marked)', open_unmarked: 'still open (no price)',
+  rolled_on: 'rolled on, see next chain',
 };
+const _ROLLED_ON_TXT = 'rolled on — see next chain';
 const _ROLL_TYPE_SHORT = {
   roll_up: 'up', roll_down: 'down', roll_out: 'out', roll_out_up: 'out and up', roll_out_down: 'out and down',
   other: 'earlier expiry',
@@ -1039,7 +1041,7 @@ function _rollLadder(c) {
   const rows = (c.legs || []).map(l => [
     _num(l.leg_no), `${_dash(l.strike)} ${_esc(c.itype)} ${_dash(l.expiry)}`,
     `${_dash(l.open_date)} ${l.open_time ? _esc(l.open_time) : ''}`.trim(),
-    l.close_date ? _esc(l.close_date) : '—', _num(l.qty), l.leg_pnl == null ? '—' : _pnlCell(l.leg_pnl),
+    l.close_date ? _esc(l.close_date) : '—', _num(l.qty), l.leg_pnl_kind === 'rolled_on' ? _esc(_ROLLED_ON_TXT) : (l.leg_pnl == null ? '—' : _pnlCell(l.leg_pnl)),
     l.roll_type ? _esc(_ROLL_TYPE_SHORT[l.roll_type] || l.roll_type) : '—',
     l.spot_move_pct != null ? _pct(l.spot_move_pct) : '—']);
   return _tbl('Ladder', ['Leg', 'Contract', 'Opened', 'Closed', 'Qty', 'Leg P&L', 'Roll type into this leg', 'Spot move that day'], rows, 'No legs');
@@ -1055,7 +1057,7 @@ function _rollChainsTable(d) {
       + (c.split_from != null ? `, split from chain ${_num(c.split_from)}` : '');
     const cells = [`${_esc(c.underlying)} ${_esc(c.itype)} ${_esc(c.side)}`, `${_dash(c.first_date)} to ${_dash(c.last_date)}`, _num(c.n_rolls),
       _esc(types), _pnlCell(c.realised_closed_legs), d.charges_available ? _pnl(c.charges_est) : '—',
-      c.last_leg_pnl == null ? '—' : _pnlCell(c.last_leg_pnl), _pnlCell(c.net_after_costs), _esc(status)];
+      c.last_leg_status === 'rolled_on' ? _esc(_ROLLED_ON_TXT) : (c.last_leg_pnl == null ? '—' : _pnlCell(c.last_leg_pnl)), _pnlCell(c.net_after_costs), _esc(status)];
     return `<tr>${cells.map(_td).join('')}</tr><tr><td colspan="${cols.length}" style="padding:0 8px 6px">`
       + `<details><summary style="cursor:pointer;font-size:11px;color:var(--t3)">Ladder of ${_num(c.n_legs)} legs</summary>${_rollLadder(c)}</details></td></tr>`;
   }).join('');

@@ -365,8 +365,6 @@ def test_missing_strike_is_skipped_and_counted_in_assumptions():
     assert any("1 fill(s) without a strike" in a for a in out["extra_assumptions"])
 
 
-@pytest.mark.xfail(strict=False, reason="DEFECT: _classify/_find_rolls test only `strike is None`; a NaN strike "
-                   "is not skipped (dk is NaN -> falls through to roll_down)")
 def test_nan_strike_is_skipped_not_classified():
     f = [fill("buy", 100, 10.0, DAY, "09:30", **A), fill("sell", 100, 8.0, DAY, "10:00", **A),
          fill("buy", 100, 9.0, DAY, "10:01", symbol="NIFTYNAN", strike=NAN)]
@@ -467,8 +465,6 @@ def test_chains_cap_keeps_worst_first_and_totals_unaffected():
     assert out["verdict"]["chains"] == 3        # verdict is over all chains, not the capped page
 
 
-@pytest.mark.xfail(strict=False, reason="DEFECT (Code Review advisory #5): the 40-unit remainder of a partly "
-                   "rolled opening fill, closed by a roll close, is charged zero times (4520 of 4880 turnover)")
 def test_partly_rolled_opening_fill_remainder_closed_by_a_roll_close_charges_each_fill_once():
     """Reviewer advisory #5. buy A 60; sell A 60 (roll R0 into B, but B was bought as 100); sell B 100 (roll R1
     into C 100); sell C 100.  Every fill's charge must be counted exactly once: turnover 4880."""
@@ -478,3 +474,33 @@ def test_partly_rolled_opening_fill_remainder_closed_by_a_roll_close_charges_eac
     out = _run(f, periods=_periods(90.0, 100000.0))
     turnover = 600 + 480 + 900 + 1000 + 700 + 1200
     assert out["verdict"]["charges_est"] == pytest.approx(turnover * RATE, abs=0.01)
+
+
+def test_rolled_on_last_leg_overnight_chain_net_and_verdict_unchanged():
+    # B bought in chain 1 and rolled out of the next day: chain 1's last leg B is closed only by a roll close
+    f = [fill("buy", 100, 10.0, DAY, "09:30", **A), fill("sell", 100, 8.0, DAY, "10:00", **A),
+         fill("buy", 100, 9.0, DAY, "10:02", **B),
+         fill("sell", 100, 10.0, "2026-10-02", "10:30", **B), fill("buy", 100, 7.0, "2026-10-02", "10:31", **C),
+         fill("sell", 100, 12.0, "2026-10-02", "11:30", **C)]
+    out = _run(f, periods=_periods(90.0, 100000.0))
+    first = [c for c in out["chains"] if c["legs"][-1]["symbol"] == "NIFTYBBB"][0]
+    last = first["legs"][-1]
+    assert last["leg_pnl_kind"] == "rolled_on" and last["leg_pnl"] is None and last["close_date"] is None
+    assert first["last_leg_status"] == "rolled_on" and first["last_leg_pnl"] is None
+    assert first["still_open"] is False and first["estimated"] is False
+    for c in out["chains"]:     # chain net = realised closed legs + last leg (null as 0) - charges
+        assert c["net_after_costs"] == pytest.approx(
+            (c["realised_closed_legs"] or 0.0) + (c["last_leg_pnl"] or 0.0) - (c["charges_est"] or 0.0), abs=0.02)
+    assert out["verdict"]["net_after_costs"] == pytest.approx(sum(c["net_after_costs"] for c in out["chains"]), abs=0.02)
+    # gross: A-roll closed -200, B-roll closed +100, C closed +500 = 400, counted once each
+    assert out["verdict"]["gross_pnl"] == pytest.approx(400.0)
+
+
+def test_partly_rolled_open_fill_charge_split_between_roll_and_remainder_total_is_exact():
+    f = [fill("buy", 100, 10.0, DAY, "09:30", **A), fill("sell", 60, 8.0, DAY, "10:00", **A),
+         fill("buy", 60, 9.0, DAY, "10:02", **B), fill("sell", 40, 11.0, DAY, "11:00", **A)]
+    out = _run(f, periods=_periods(90.0, 100000.0))
+    # A open 1000 + A closes 480 + 440 (40-unit close is a plain trade close, last-leg of nobody) + B open 540:
+    # chain holds the 60-unit roll: A open share 600, A close 480, B open 540
+    assert out["verdict"]["rolls"] == 1
+    assert out["chains"][0]["charges_est"] == pytest.approx((600 + 480 + 540) * RATE, abs=0.01)

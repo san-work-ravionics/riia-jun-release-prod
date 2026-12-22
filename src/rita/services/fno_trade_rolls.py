@@ -72,6 +72,11 @@ def _fin(v: Optional[float]) -> Optional[float]:
     return v if v is not None and math.isfinite(v) else None
 
 
+def _known(v: Any) -> bool:
+    """A strike or expiry is known when present and, for numbers, finite (NaN counts as unknown)."""
+    return v is not None and not (isinstance(v, float) and not math.isfinite(v))
+
+
 def _charge(periods: list[an.ChargePeriod], d: date, turnover: float) -> Optional[float]:
     if not math.isfinite(turnover):
         return None
@@ -100,7 +105,7 @@ class _Cost:
 def _classify(a: FillEvent, b: FillEvent, min_pct: float) -> Optional[tuple[str, float, int]]:
     """(kind, strike change, expiry change in days) of rolling from fill ``a`` (close) into ``b`` (open)."""
     fa, fb = a.fill, b.fill
-    if fa.strike is None or fb.strike is None or fa.expiry_eff is None or fb.expiry_eff is None:
+    if not (_known(fa.strike) and _known(fb.strike) and _known(fa.expiry_eff) and _known(fb.expiry_eff)):
         return None
     dk = fb.strike - fa.strike
     de = (fb.expiry_eff - fa.expiry_eff).days
@@ -134,7 +139,7 @@ def _find_rolls(ctx: an.Ctx, notes: dict[str, int]) -> list[_Roll]:
         if c.closed_qty <= 0 or c.pos_before == 0:
             continue
         side = 1 if c.pos_before > 0 else -1
-        if c.fill.strike is None:
+        if not _known(c.fill.strike):
             notes["no_strike"] += 1
             continue
         pool = cand_open.get((c.fill.underlying, c.fill.itype, side), [])
@@ -152,7 +157,7 @@ def _find_rolls(ctx: an.Ctx, notes: dict[str, int]) -> list[_Roll]:
         for gap, _i, o in cands:
             if rem_close[c.idx] <= 0:
                 break
-            if o.fill.strike is None:
+            if not _known(o.fill.strike):
                 notes["no_strike"] += 1
                 continue
             cl = _classify(c, o, float(cfg.roll_min_strike_change_pct))
@@ -206,7 +211,8 @@ def _build_chain(ctx: an.Ctx, ch: _Chain, periods: list[an.ChargePeriod], prices
                  segs_by_open: dict[int, list[Segment]], est_by_open: dict[int, list[Segment]],
                  segs_by_close: dict[int, list[Segment]], lot_by_open: dict[int, Any],
                  charges_available: bool, roll_close_idx: frozenset[int] = frozenset(),
-                 roll_open_idx: frozenset[int] = frozenset()) -> dict[str, Any]:
+                 roll_open_idx: frozenset[int] = frozenset(),
+                 open_left: Optional[dict[int, float]] = None) -> dict[str, Any]:
     cfg = ctx.cfg
     rolls = ch.rolls
     und = rolls[0].c.fill.underlying
@@ -218,13 +224,9 @@ def _build_chain(ctx: an.Ctx, ch: _Chain, periods: list[an.ChargePeriod], prices
     # leg 1 (opened before the first roll)
     r1 = rolls[0]
     first_segs = segs_by_close.get(r1.c.idx, [])
-    sc1 = r1.qty / r1.c.closed_qty if r1.c.closed_qty else 0.0
     open_px1 = (sum(s.qty * s.entry_px for s in first_segs) / sum(s.qty for s in first_segs)
                 if first_segs else None)
-    for s in first_segs:
-        # an opening fill that is itself a roll's open leg is charged by that roll (counted once)
-        if s.open_idx not in roll_open_idx:
-            cost.add(s.open_date, s.qty * sc1, s.entry_px)
+    left = open_left if open_left is not None else {}
     first_open_dates = [s.open_date for s in first_segs]
     first_open_dts = [s.open_dt for s in first_segs if s.open_dt]
     carried = any(s.carried_in for s in first_segs)
@@ -239,6 +241,16 @@ def _build_chain(ctx: an.Ctx, ch: _Chain, periods: list[an.ChargePeriod], prices
             realised += pnl
         cost.add(r.c.fill.trade_date, r.qty, r.c.fill.price)
         cost.add(r.o.fill.trade_date, r.qty, r.o.fill.price)
+        # opening charges of the units this roll closes: an opening fill that is itself a roll's open leg
+        # was charged by that roll for the rolled units only, so just its uncharged remainder is added here
+        scr = r.qty / r.c.closed_qty if r.c.closed_qty else 0.0
+        for sg in segs_by_close.get(r.c.idx, []):
+            units = sg.qty * scr
+            if sg.open_idx in roll_open_idx:
+                units = min(units, max(left.get(sg.open_idx, 0.0), 0.0))
+                left[sg.open_idx] = left.get(sg.open_idx, 0.0) - units
+            if units > EPS:
+                cost.add(sg.open_date, units, sg.entry_px)
         f = r.c.fill
         if k == 0:
             leg_open_date = min(first_open_dates) if first_open_dates else None
@@ -270,7 +282,8 @@ def _build_chain(ctx: an.Ctx, ch: _Chain, periods: list[an.ChargePeriod], prices
     opened_total = last.o.opened_qty
     sc = last.qty / opened_total if opened_total else 0.0
     # closes made by a detected roll belong to the chain where that roll is the closing roll
-    msegs = [s for s in segs_by_open.get(last.o.idx, []) if s.close_idx not in roll_close_idx]
+    all_segs = segs_by_open.get(last.o.idx, [])
+    msegs = [s for s in all_segs if s.close_idx not in roll_close_idx]
     esegs = est_by_open.get(last.o.idx, []) if ctx.include_est else []
     lot = lot_by_open.get(last.o.idx)
     open_part = 0.0
@@ -286,6 +299,10 @@ def _build_chain(ctx: an.Ctx, ch: _Chain, periods: list[an.ChargePeriod], prices
     if esegs:
         status = "closed_estimated"
         est = True
+    if all_segs and not msegs and not esegs:
+        # closed only by later rolls: its P&L is in the next chain's closed legs
+        status = "rolled_on"
+        last_pnl = None
     if lot is not None and not lot.est_settled and lot.qty > 0:
         open_part = lot.qty * sc
         m = an._mark(prices, lf.symbol, ctx.res.as_of, cfg.loser_mark_max_stale_days)
@@ -309,7 +326,8 @@ def _build_chain(ctx: an.Ctx, ch: _Chain, periods: list[an.ChargePeriod], prices
         "close_date": None if still_open or not closed_dates else an._iso(max(closed_dates)),
         "close_px": None if still_open else an._r(cpx), "leg_pnl": an._r(_fin(last_pnl)),
         "leg_pnl_kind": {"closed_measured": "measured", "closed_estimated": "estimated",
-                         "open_marked": "open_marked", "open_unmarked": "open_unmarked"}[status],
+                         "open_marked": "open_marked", "open_unmarked": "open_unmarked",
+                         "rolled_on": "rolled_on"}[status],
         "roll_type": last.kind, "strike_change": an._r(last.d_strike), "expiry_days_change": last.d_exp,
         "gap_minutes": an._r(last.gap_min),
         "spot_at_roll": None, "spot_move_pct": None, "spot_move_basis": None,
@@ -412,8 +430,12 @@ def detect_rolls(ctx: an.Ctx, periods: list[an.ChargePeriod]) -> dict[str, Any]:
 
     roll_close_idx = frozenset(r.c.idx for r in rolls)
     roll_open_idx = frozenset(r.o.idx for r in rolls)
+    open_left: dict[int, float] = {r.o.idx: float(r.o.opened_qty) for r in rolls}
+    for r in rolls:
+        open_left[r.o.idx] -= r.qty          # the rolled units were charged by the roll itself
     rows = [_build_chain(ctx, ch, periods, prices, segs_by_open, est_by_open, segs_by_close,
-                         lot_by_open, charges_available, roll_close_idx, roll_open_idx) for ch in chains]
+                         lot_by_open, charges_available, roll_close_idx, roll_open_idx, open_left)
+            for ch in chains]
 
     scratch = float(cfg.roll_win_scratch_abs_inr)
 
@@ -501,7 +523,8 @@ def detect_rolls(ctx: an.Ctx, periods: list[an.ChargePeriod]) -> dict[str, Any]:
         "Charges are an ESTIMATE: the sheet's charges total split by turnover share, per fill; fills "
         "outside any sheet period carry no charge (charges_complete is false for that chain).",
         "Each trade close and each fill's charges are counted in one chain only: a leg later rolled "
-        "out of is not counted again in the earlier chain's last leg.",
+        "out of is not counted again in the earlier chain's last leg, and a fill rolled only in part "
+        "is charged once for the rolled units and once for the rest.",
         "Last-leg P&L is measured when the leg was closed by a trade, estimated at expiry when the "
         "estimate toggle is on, and marked to the latest fill price (an ESTIMATE) while it is open.",
         "Spot move is the daily close-to-close move on the roll day, not the intraday move.",

@@ -160,3 +160,10 @@ def test_panel_is_a_sibling_of_buildup_not_nested():
     P().feed(html)
     assert parents["ta-panel-rolls"] == parents["ta-panel-buildup"] and parents["ta-panel-rolls"]
     assert html.index('id="ta-panel-buildup"') < html.index('id="ta-panel-rolls"') < html.index('id="ta-panel-marketturn"')
+
+
+def test_js_handles_rolled_on_kind_in_ladder_and_chain_table():
+    js = (ROOT / "dashboard/js/fno/trade-analytics.js").read_text(encoding="utf-8")
+    block = js[js.index("// ── Roll ledger (F57)"): js.index("// ── F42 P4: Spot vs P&L")]
+    assert "leg_pnl_kind === 'rolled_on'" in block and "last_leg_status === 'rolled_on'" in block
+    assert "rolled on" in block and "_esc(_ROLLED_ON_TXT)" in block

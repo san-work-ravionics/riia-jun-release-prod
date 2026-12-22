@@ -808,7 +808,7 @@ class RollLeg(BaseModel):
     close_date: Optional[str] = None
     close_px: Num = None
     leg_pnl: Num = None
-    leg_pnl_kind: str = "measured"      # measured | estimated | open_marked | open_unmarked
+    leg_pnl_kind: str = "measured"      # measured | estimated | open_marked | open_unmarked | rolled_on (closed only by later rolls; leg_pnl null)
     roll_type: Optional[str] = None
     strike_change: Num = None
     expiry_days_change: Optional[int] = None
@@ -833,7 +833,7 @@ class RollChainRow(BaseModel):
     charges_estimated: bool = False
     charges_complete: bool = False
     last_leg_pnl: Num = None
-    last_leg_status: str = "closed_measured"    # closed_measured | closed_estimated | open_marked | open_unmarked
+    last_leg_status: str = "closed_measured"    # closed_measured | closed_estimated | open_marked | open_unmarked | rolled_on
     net_after_costs: Num = None
     estimated: bool = False
     still_open: bool = False
