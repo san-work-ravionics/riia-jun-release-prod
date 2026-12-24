@@ -24,9 +24,10 @@ from rita.repositories.fno_upload import FnoUploadRepo
 from rita.repositories.market_data import MarketDataCacheRepository
 from rita.schemas.fno_trade_upload import (
     Dataset, InspectResponse, Limitation, PreviewResponse, UploadCommitResponse,
-    UploadDeleteResponse, UploadLimits, UploadListResponse, UploadMapping,
+    RoundTripRow, UploadDeleteResponse, UploadLimits, UploadListResponse, UploadMapping,
 )
 from rita.services import trade_sheet_parser as tsp
+from rita.services import trade_sheet_round_trip as tsr
 
 log = structlog.get_logger(__name__)
 IST = ZoneInfo("Asia/Kolkata")
@@ -39,6 +40,8 @@ _REFUSALS = {
     "no_readable_rows": "No row could be read, so nothing was saved.",
     "rejected_rows_not_accepted": "Some rows could not be read. Confirm that you want to save without them.",
 }
+
+NO_TRADE_DATES = "Your sheet has no trade dates, so results are grouped by expiry."
 
 
 class UploadNotFound(Exception):
@@ -83,6 +86,8 @@ class FnoUploadService:
 
     def preview(self, user_id: str, raw: bytes, file_name: str,
                 mapping: UploadMapping) -> PreviewResponse:
+        if mapping.layout == "round_trip":
+            return self._preview_round_trip(user_id, raw, file_name, mapping)
         sh, res = self._parse(raw, file_name, mapping)
         cols = mapping.columns
         dates = exps = None
@@ -126,6 +131,8 @@ class FnoUploadService:
             return self._refuse("duplicate_file")
         if self._repo.count(user_id) >= self._cfg.upload_max_datasets:
             return self._refuse("dataset_limit")
+        if mapping.layout == "round_trip":
+            return self._commit_round_trip(user_id, raw, file_name, mapping, name, accept_rejected, sha)
         _sh, res = self._parse(raw, file_name, mapping)
         if any(b["code"] != "no_readable_rows" for b in res.blockers):
             return self._refuse("blocked_mapping")
@@ -178,6 +185,92 @@ class FnoUploadService:
         return UploadListResponse(
             datasets=[self._dataset(s) for s in self._repo.list_sets(user_id)],
             max_datasets=self._cfg.upload_max_datasets, limits=self.limits())
+
+    # ── round-trip layout ─────────────────────────────────────────────────────
+
+    def _parse_round_trip(self, raw: bytes, file_name: str,
+                          mapping: UploadMapping) -> tuple[tsp.Sheet, tsr.RoundTripParse]:
+        sh = self._load(raw, file_name, mapping.sheet, mapping.header_row)
+        return sh, tsr.parse_round_trips(sh, mapping.model_dump(), aliases=self._cfg.symbol_aliases,
+                                         max_errors=self._cfg.upload_max_errors)
+
+    def _preview_round_trip(self, user_id: str, raw: bytes, file_name: str,
+                            mapping: UploadMapping) -> PreviewResponse:
+        sh, res = self._parse_round_trip(raw, file_name, mapping)
+        cols = mapping.columns
+        exps = None
+        if cols.get("expiry") is not None:
+            exps = tsp.analyse_dates(tsp.column_values(sh, cols["expiry"]))
+        rows = [RoundTripRow(
+            row=t.row, symbol=t.symbol, side=t.side, quantity=t.quantity, entry_price=t.entry_price,
+            exit_price=t.exit_price, pnl=t.pnl, strategy=t.strategy, status=t.status,
+            expiry_date=t.expiry_date.isoformat() if t.expiry_date else None, expiry_ym=t.expiry_ym)
+            for t in res.rows[:self._cfg.upload_preview_rows]]
+        log.info("fno_upload.preview", total=res.total, readable=len(res.rows),
+                 rejected=res.rejected, blockers=len(res.blockers))
+        whens = [self._when(t) for t in res.rows]
+        return PreviewResponse(
+            ok=not res.blockers, layout="round_trip", blockers=res.blockers,
+            preview_token=preview_token(user_id, hashlib.sha256(raw).hexdigest(), mapping),
+            counts={"total": res.total, "readable": len(res.rows), "rejected": res.rejected,
+                    "not_analysed": res.skipped + res.excluded_equity,
+                    "exact_duplicates": res.exact_duplicates},
+            round_trip_rows=rows, errors=res.errors, errors_truncated=res.rejected > len(res.errors),
+            warnings=res.warnings,
+            date_from=min(whens).isoformat() if whens else None,
+            date_to=max(whens).isoformat() if whens else None,
+            underlyings=sorted({t.underlying for t in res.rows}),
+            lot_keys_needed=res.lot_keys_needed,
+            limitations=[Limitation(code="no_trade_dates", message=NO_TRADE_DATES)] if res.rows else [],
+            date_analysis={"trade_date": tsp.analyse_dates([]), "expiry": exps},
+            side_values=tsp.side_values(sh, cols.get("side")))
+
+    @staticmethod
+    def _when(t: tsr.RoundTrip) -> date:
+        """The expiry day, else the first of the expiry month."""
+        return t.expiry_date or date.fromisoformat(f"{t.expiry_ym}-01")
+
+    def _commit_round_trip(self, user_id: str, raw: bytes, file_name: str, mapping: UploadMapping,
+                           name: str, accept_rejected: bool, sha: str) -> UploadCommitResponse:
+        _sh, res = self._parse_round_trip(raw, file_name, mapping)
+        if any(b["code"] != "no_readable_rows" for b in res.blockers):
+            return self._refuse("blocked_mapping")
+        if not res.rows:
+            return self._refuse("no_readable_rows")
+        if res.rejected and not accept_rejected:
+            return self._refuse("rejected_rows_not_accepted")
+        safe_file = _clean_name(file_name, 120) or "upload"
+        options = [t for t in res.rows if t.instrument_type != "FUT"]
+        whens = [self._when(t) for t in res.rows]
+        values = {
+            "name": _clean_name(name, 80) or safe_file[:80], "file_name": safe_file, "file_sha256": sha,
+            "rows_saved": len(res.rows), "rows_rejected": res.rejected,
+            "date_from": min(whens), "date_to": max(whens),     # expiry range: there are no trade dates
+            "underlyings": json.dumps(sorted({t.underlying for t in res.rows})),
+            "expiry_months": json.dumps(sorted({t.expiry_ym for t in res.rows})),
+            "time_status": "none", "has_charges": False, "charges_total": None,
+            "has_lot_sizes": bool(options) and all(t.lot_size for t in options),
+            "futures_rows": len(res.rows) - len(options), "no_expiry_day_rows": 0,
+        }
+        rows = [{
+            "row_seq": seq, "source_row": t.row, "symbol": t.symbol, "underlying": t.underlying,
+            "instrument_type": t.instrument_type, "strike": t.strike, "expiry_date": t.expiry_date,
+            "expiry_ym": t.expiry_ym, "side": t.side, "quantity": t.quantity,
+            "entry_price": t.entry_price, "exit_price": t.exit_price, "pnl": t.pnl,
+            "strategy": t.strategy, "status": t.status, "expiry_type": t.expiry_type}
+            for seq, t in enumerate(res.rows, start=1)]
+        counts = {"excluded_equity_rows": res.excluded_equity, "pnl_mismatch_rows": res.pnl_mismatch}
+        try:
+            row = self._repo.add_round_trips(user_id, values, counts, rows)
+            self._db.commit()
+        except IntegrityError:  # the same file saved by a concurrent request
+            self._db.rollback()
+            return self._refuse("duplicate_file")
+        except Exception:
+            self._db.rollback()
+            raise
+        log.info("fno_upload.saved", rows=len(rows), rejected=res.rejected)
+        return UploadCommitResponse(status="saved", dataset=self._dataset(row))
 
     # ── internals ─────────────────────────────────────────────────────────────
 
@@ -262,10 +355,14 @@ class FnoUploadService:
             "date_from": row.date_from, "underlyings": underlyings, "has_charges": row.has_charges,
             "time_status": row.time_status, "has_lot_sizes": row.has_lot_sizes,
             "no_expiry_day_rows": row.no_expiry_day_rows, "futures_rows": row.futures_rows}
+        round_trip = self._repo.round_trip_set(row.user_id, row.id) is not None
         return Dataset(
+            layout="round_trip" if round_trip else "fills",
             id=row.id, name=row.name, file_name=row.file_name, created_at=created.isoformat(),
             rows_saved=row.rows_saved, rows_rejected=row.rows_rejected,
             date_from=row.date_from.isoformat(), date_to=row.date_to.isoformat(),
             underlyings=underlyings, expiry_months=json.loads(row.expiry_months),
             has_time=row.time_status != "none", has_charges=row.has_charges,
-            has_lot_sizes=row.has_lot_sizes, limitations=self._limitations(summary))
+            has_lot_sizes=row.has_lot_sizes,
+            limitations=[Limitation(code="no_trade_dates", message=NO_TRADE_DATES)] if round_trip
+            else self._limitations(summary))

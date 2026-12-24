@@ -15,12 +15,19 @@ import { taSetSource, taGetSource } from './trade-analysis.js';   // cycle is sa
 const _BASE = '/api/v1/workflow/fno/trade-uploads';
 const _LIST = '/api/experience/fno/trade-analysis/uploads';
 
+// [field, label, contract mode or buy/sell it belongs to, layout it belongs to (blank: both)]
 const _FIELDS = [
   ['symbol', 'Contract', 'symbol'], ['underlying', 'Underlying', 'split'], ['expiry', 'Expiry'],
-  ['strike', 'Strike', 'split'], ['option_type', 'CE/PE', 'split'], ['trade_date', 'Trade date'],
-  ['trade_time', 'Trade time (optional)'], ['side', 'Buy/sell', 'side'], ['quantity', 'Quantity'],
-  ['price', 'Price'], ['charges', 'Charges (optional)'], ['lot_size', 'Lot size (optional)'],
+  ['strike', 'Strike', 'split'], ['option_type', 'CE/PE', 'split'], ['trade_date', 'Trade date', '', 'fills'],
+  ['trade_time', 'Trade time (optional)', '', 'fills'], ['side', 'Buy/sell', 'side'], ['quantity', 'Quantity'],
+  ['price', 'Price', '', 'fills'], ['entry_price', 'Entry price', '', 'round_trip'],
+  ['exit_price', 'Exit price', '', 'round_trip'], ['pnl', 'P/L (optional)', '', 'round_trip'],
+  ['strategy', 'Strategy (optional)', '', 'round_trip'], ['status', 'Status (optional)', '', 'round_trip'],
+  ['expiry_type', 'Expiry type (optional)', '', 'round_trip'], ['segment', 'Segment (optional)', '', 'round_trip'],
+  ['charges', 'Charges (optional)', '', 'fills'], ['lot_size', 'Lot size (optional)'],
 ];
+const _STATUS = { closed: 'Closed', open: 'Open', exit_missing: 'Exit missing' };
+const _plain = field => ((_FIELDS.find(f => f[0] === field) || [])[1] || field || '').replace(' (optional)', '');
 // which limitation codes put a note on which panel (element ta-up-note-{panel})
 const _NOTES = {
   recon: ['no_pnl_sheet'], overtrading: ['no_charges', 'no_fill_time', 'partial_fill_time'],
@@ -230,6 +237,7 @@ function _applyInspect(out) {
   const set = (id, v) => { const el = _el(id); if (el) el.value = v; };
   set('ta-up-sheet', out.sheet);
   set('ta-up-header-row', out.header_row);
+  set('ta-up-layout', g.layout || 'fills');
   set('ta-up-contract-mode', g.contract_mode || 'symbol');
   set('ta-up-sidemode', g.side_mode || 'column');
   set('ta-up-unit', '');       // always confirmed by the user
@@ -241,6 +249,7 @@ function _applyInspect(out) {
   const name = _el('ta-up-name');
   if (name && !name.value) name.value = String(out.file_name || '').replace(/\.[^.]+$/, '').slice(0, 80);
   _show('ta-up-form', true);
+  _renderLayout();
   _renderMap();
   _renderDates();
   _renderSideValues();
@@ -273,10 +282,18 @@ export function taUpSheetChanged(what) {
 
 const _mode = () => _val('ta-up-contract-mode') || 'symbol';
 const _sideMode = () => _val('ta-up-sidemode') || 'column';
+const _layout = () => _val('ta-up-layout') || 'fills';
+const _used = ([, , only, layout]) => (!layout || layout === _layout())
+  && (!only || (only === 'side' ? _sideMode() === 'column' : only === _mode()));
+
+// a round-trip sheet has no row order or time of day to ask about
+function _renderLayout() {
+  _show('ta-up-order-row', _layout() === 'fills');
+}
 
 function _renderMap() {
   const columns = (_inspect && _inspect.columns) || [];
-  setEl('ta-up-map', _FIELDS.filter(([, , only]) => !only || (only === 'side' ? _sideMode() === 'column' : only === _mode()))
+  setEl('ta-up-map', _FIELDS.filter(_used)
     .map(([field, label]) => `<label style="font-size:12px;color:var(--t3);display:flex;flex-direction:column;gap:2px">${_esc(label)}`
       + `<select id="ta-up-col-${field}" onchange="taUpMapChanged('${field}', this.value)" style="padding:4px 6px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--surface);color:var(--text)">`
       + _opt('', '—', _cols[field] == null)
@@ -290,7 +307,7 @@ function _renderMap() {
 const _dateExample = a => ((a && a.examples && a.examples[0]) || {}).raw || '';
 
 function _renderDates() {
-  [['trade_date', 'ta-up-datefmt', true], ['expiry', 'ta-up-expfmt', _mode() === 'split' || _cols.expiry != null]].forEach(([key, id, used]) => {
+  [['trade_date', 'ta-up-datefmt', _layout() === 'fills'], ['expiry', 'ta-up-expfmt', _mode() === 'split' || _cols.expiry != null]].forEach(([key, id, used]) => {
     const a = _dates[key];
     const ask = used && !!a && a.status !== 'resolved';
     _show(`${id}-row`, ask);
@@ -330,7 +347,8 @@ export function taUpMapChanged(what, value, i) {
     _orderTouched = true;
   } else if (what === 'quantity_unit') {
     _renderLots();
-  } else if (what === 'contract_mode' || what === 'side_mode') {
+  } else if (what === 'contract_mode' || what === 'side_mode' || what === 'layout') {
+    _renderLayout();
     _renderMap();
     _renderDates();
     _renderSideValues();
@@ -346,6 +364,7 @@ export function taUpMapChanged(what, value, i) {
 
 // null = let the server guess from the confirmed date order
 function _rowOrder() {
+  if (_layout() === 'round_trip') return null;
   const guessed = _inspect.row_order_guess !== 'unknown' && !_val('ta-up-datefmt');
   if (!_orderTouched && !guessed) return null;
   return (_el('ta-up-order') || {}).checked ? 'newest_first' : 'oldest_first';
@@ -355,15 +374,12 @@ export function _buildMapping() {
   const mode = _mode();
   const sideMode = _sideMode();
   const columns = {};
-  _FIELDS.forEach(([field, , only]) => {
-    const used = !only || (only === 'side' ? sideMode === 'column' : only === mode);
-    columns[field] = used && _cols[field] != null ? _cols[field] : null;
-  });
+  _FIELDS.forEach(f => { columns[f[0]] = _used(f) && _cols[f[0]] != null ? _cols[f[0]] : null; });
   const lots = {};
   Object.entries(_lots).forEach(([k, v]) => { const n = Number(v); if (Number.isInteger(n) && n > 0) lots[k] = n; });
   return {
-    sheet: _inspect.sheet, header_row: _inspect.header_row, contract_mode: mode, columns,
-    date_format: _val('ta-up-datefmt') || null,
+    sheet: _inspect.sheet, header_row: _inspect.header_row, contract_mode: mode, columns, layout: _layout(),
+    date_format: _layout() === 'fills' ? (_val('ta-up-datefmt') || null) : null,
     expiry_date_format: columns.expiry != null ? (_val('ta-up-expfmt') || null) : null,
     side_mode: sideMode, side_values: sideMode === 'column' ? { ..._sideMap } : {},
     quantity_unit: _val('ta-up-unit') || null, lot_sizes: lots,
@@ -397,19 +413,32 @@ function _renderPreview(p) {
   const c = p.counts || {};
   const list = items => items.length ? `<ul style="margin:4px 0 4px 18px;padding:0">${items.map(x => `<li>${_esc(x)}</li>`).join('')}</ul>` : '';
   const range = p.date_from ? `<div>${_esc(p.date_from)} → ${_esc(p.date_to)} · ${_esc((p.underlyings || []).join(', '))}</div>` : '';
-  const shown = (p.rows || []).length;
-  setEl('ta-up-summary', `<div style="font-weight:700">${_esc(c.readable)} rows can be read. ${_esc(c.rejected)} rows cannot.</div>`
+  const roundTrip = p.layout === 'round_trip';
+  const rows = (roundTrip ? p.round_trip_rows : p.rows) || [];
+  const errors = p.errors || [];
+  const shown = rows.length;
+  const read = c.readable > 0 || c.rejected > 0;   // nothing read at all: say only what to fix
+  setEl('ta-up-summary', (read ? `<div style="font-weight:700">${_esc(c.readable)} rows can be read. ${_esc(c.rejected)} rows cannot.</div>` : '')
     + range
     + `<div style="color:#dc2626">${list((p.blockers || []).map(_blockerText))}</div>`
     + `<div style="color:#b45309">${list((p.warnings || []).map(w => w.message))}</div>`
     + list((p.limitations || []).map(l => l.message))
     + (shown && shown < c.readable ? `<div class="kpi-sub">Showing ${_esc(shown)} of ${_esc(c.readable)} rows.</div>` : '')
-    + (p.errors_truncated ? `<div class="kpi-sub">Showing ${_esc((p.errors || []).length)} of ${_esc(c.rejected)} unreadable rows.</div>` : ''));
-  setEl('ta-up-errors-body', (p.errors || []).map(e => _tr([_esc(e.row), _esc(e.field), _esc(e.value), _esc(e.message)])).join(''));
-  setEl('ta-up-rows-body', (p.rows || []).map(r => _tr([
+    + (p.errors_truncated ? `<div class="kpi-sub">Showing ${_esc(errors.length)} of ${_esc(c.rejected)} unreadable rows.</div>` : ''));
+  setEl('ta-up-errors-body', errors.map(e => _tr([_esc(e.row), _esc(_plain(e.field)), _esc(e.value), _esc(e.message)])).join(''));
+  _show('ta-up-errors-wrap', errors.length > 0);
+  const heads = roundTrip
+    ? ['Row', 'Contract', 'Expiry', 'Buy/sell', 'Quantity (units)', 'Entry price', 'Exit price', 'P/L', 'Status']
+    : ['Row', 'Contract', 'Expiry', 'Trade date', 'Time', 'Buy/sell', 'Quantity (units)', 'Price', 'Charges'];
+  setEl('ta-up-rows-head', `<tr>${heads.map(h => `<th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">${_esc(h)}</th>`).join('')}</tr>`);
+  setEl('ta-up-rows-body', rows.map(r => _tr(roundTrip ? [
+    _esc(r.row), _esc(r.symbol), _na(r.expiry_date || r.expiry_ym), _esc(r.side), _esc(r.quantity),
+    _esc(r.entry_price), _na(r.exit_price), _na(r.pnl), _esc(_STATUS[r.status] || r.status),
+  ] : [
     _esc(r.row), _esc(r.symbol), _na(r.expiry_date || r.expiry_ym), _esc(r.trade_date), _na(r.trade_time),
     _esc(r.trade_type), _esc(r.quantity), _esc(r.price), _na(r.charges),
   ])).join(''));
+  _show('ta-up-rows-wrap', rows.length > 0);
   _show('ta-up-accept-row', c.rejected > 0);
   setEl('ta-up-accept-text', `Save without the ${_esc(c.rejected)} unreadable rows. Results may be wrong if they are part of your positions.`);
   const accept = _el('ta-up-accept');

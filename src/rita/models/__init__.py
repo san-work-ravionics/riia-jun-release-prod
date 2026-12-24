@@ -30,7 +30,9 @@ from .user_retirement_plan_history import UserRetirementPlanHistoryModel
 from .fno_import import (
     FnoImportRunModel, FnoLedgerEntryModel, FnoPnlChargeModel, FnoPnlLineModel, FnoTradeModel,
 )
-from .fno_upload import FnoUploadSetModel, FnoUploadTradeModel
+from .fno_upload import (
+    FnoRoundTripModel, FnoRoundTripSetModel, FnoUploadSetModel, FnoUploadTradeModel,
+)
 from .agent_performance import AgentPerformance
 from .nse_option_bhav import NseOptionBhavModel
 from .jarvis import JarvisMessageModel, JarvisSessionModel, UserJourneyModel
@@ -46,6 +48,8 @@ from .aws_ops import AwsInstanceSnapshotModel, AwsCostDailyModel
 __all__ = [
     "FnoUploadSetModel",
     "FnoUploadTradeModel",
+    "FnoRoundTripSetModel",
+    "FnoRoundTripModel",
     "PositionModel",
     "PaperPositionModel",
     "OrderModel",

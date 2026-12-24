@@ -78,3 +78,47 @@ class FnoUploadTradeModel(Base):
         UniqueConstraint("upload_id", "row_seq", name="uq_personal_fno_upload_trades_seq"),
         Index("ix_personal_fno_upload_trades_scope", "user_id", "upload_id", "trade_date"),
     )
+
+
+# PERSONAL DATA — personal_ prefix: never include in seeds, fixtures, exports, LLM prompts or logs
+class FnoRoundTripSetModel(Base):
+    """Marks an upload as round-trip layout (one row = entry and exit) and keeps its counts."""
+
+    __tablename__ = "personal_fno_round_trip_sets"
+
+    upload_id = Column(String, ForeignKey("personal_fno_upload_sets.id", ondelete="CASCADE"),
+                       primary_key=True)
+    user_id = Column(String, nullable=False)
+    excluded_equity_rows = Column(Integer, nullable=False, default=0)
+    pnl_mismatch_rows = Column(Integer, nullable=False, default=0)
+
+
+# PERSONAL DATA — personal_ prefix: never include in seeds, fixtures, exports, LLM prompts or logs
+class FnoRoundTripModel(Base):
+    __tablename__ = "personal_fno_round_trips"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    upload_id = Column(String, ForeignKey("personal_fno_upload_sets.id", ondelete="CASCADE"),
+                       nullable=False)
+    user_id = Column(String, nullable=False)
+    row_seq = Column(Integer, nullable=False)
+    source_row = Column(Integer, nullable=False)
+    symbol = Column(String, nullable=False)
+    underlying = Column(String, nullable=False)
+    instrument_type = Column(String, nullable=False)  # CE | PE | FUT
+    strike = Column(_money(), nullable=True)
+    expiry_date = Column(Date, nullable=True)
+    expiry_ym = Column(String(7), nullable=False)
+    side = Column(String, nullable=False)             # opening side: buy | sell
+    quantity = Column(Integer, nullable=False)        # contract units
+    entry_price = Column(_money(), nullable=False)
+    exit_price = Column(_money(), nullable=True)
+    pnl = Column(_money(), nullable=True)
+    strategy = Column(String, nullable=True)
+    status = Column(String, nullable=False)           # closed | open | exit_missing
+    expiry_type = Column(String, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("upload_id", "row_seq", name="uq_personal_fno_round_trips_seq"),
+        Index("ix_personal_fno_round_trips_scope", "user_id", "upload_id"),
+    )

@@ -14,6 +14,8 @@ from typing import Any, Optional
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+from rita.models.fno_upload import FnoRoundTripModel as RoundTrip
+from rita.models.fno_upload import FnoRoundTripSetModel as RoundTripSet
 from rita.models.fno_upload import FnoUploadSetModel as UploadSet
 from rita.models.fno_upload import FnoUploadTradeModel as Trade
 
@@ -49,10 +51,35 @@ class FnoUploadRepo:
                 for t in trades[i:i + 1000]])
         return row
 
+    def add_round_trips(self, user_id: str, values: dict[str, Any], counts: dict[str, int],
+                        rows: list[dict[str, Any]]) -> UploadSet:
+        row = self.add(user_id, values, [])
+        self._db.add(RoundTripSet(upload_id=row.id, user_id=user_id, **counts))
+        for i in range(0, len(rows), 1000):
+            self._db.bulk_insert_mappings(RoundTrip, [
+                {**t, "id": str(uuid.uuid4()), "user_id": user_id, "upload_id": row.id}
+                for t in rows[i:i + 1000]])
+        return row
+
+    def round_trip_set(self, user_id: str, upload_id: str) -> Optional[RoundTripSet]:
+        """None for a fills-layout, unknown or another user's upload."""
+        q = select(RoundTripSet).where(
+            RoundTripSet.user_id == user_id, RoundTripSet.upload_id == upload_id)
+        return self._db.scalars(q).first()
+
+    def round_trips(self, user_id: str, upload_id: str) -> list[RoundTrip]:
+        q = select(RoundTrip).where(
+            RoundTrip.user_id == user_id, RoundTrip.upload_id == upload_id)
+        return list(self._db.scalars(q.order_by(RoundTrip.row_seq.asc())))
+
     def delete(self, user_id: str, upload_id: str) -> tuple[int, int]:
         """(sets, trades) deleted; (0, 0) for an unknown or another user's id."""
         trades = self._db.execute(delete(Trade).where(
             Trade.user_id == user_id, Trade.upload_id == upload_id)).rowcount or 0
+        trades += self._db.execute(delete(RoundTrip).where(
+            RoundTrip.user_id == user_id, RoundTrip.upload_id == upload_id)).rowcount or 0
+        self._db.execute(delete(RoundTripSet).where(
+            RoundTripSet.user_id == user_id, RoundTripSet.upload_id == upload_id))
         sets = self._db.execute(delete(UploadSet).where(
             UploadSet.user_id == user_id, UploadSet.id == upload_id)).rowcount or 0
         return sets, trades
