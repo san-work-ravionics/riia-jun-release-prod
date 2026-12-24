@@ -167,6 +167,7 @@ export async function loadUploads() {
     return;
   }
   _renderList();
+  _renderSource();
   if (taGetSource() && !_current()) await taSetSource(null);   // the shown sheet is gone
   await _useSavedData();
   _renderSource();
