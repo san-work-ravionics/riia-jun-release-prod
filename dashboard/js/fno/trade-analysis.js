@@ -294,7 +294,9 @@ export function taSetSource(ds) {
   const src = document.getElementById('ta-src-select');
   if (src) src.value = id;
   taResetAnalytics();
-  return loadTradeAnalysis();   // its taInitTabs leaves the Live Kite tab when that is hidden
+  const loading = loadTradeAnalysis();   // its taInitTabs leaves the Live Kite tab when that is hidden
+  if (_roundTrip) taSwitchTab('results');   // open the results, not the tab the sheet was saved from
+  return loading;
 }
 
 // Current page filters (read by the P3 analytics module so it reuses the same selectors).
