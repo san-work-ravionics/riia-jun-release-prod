@@ -77,6 +77,10 @@ function _renderSample(s) {
       || (sm && sm.offer && !sm.can_load ? 'Sample data is not available on this server.' : '');
   }
   _show('ta-empty-cta', !(s && s.has_data));
+  if ((_el('ta-src-select') || {}).value) {   // F58: an uploaded sheet is shown; Console banners stay hidden
+    _show('ta-sample-banner', false);
+    _show('ta-empty-cta', false);
+  }
   const file = _el('ta-imp-file');
   if (file) file.disabled = _sampleLoaded;
   if (_sampleLoaded) setEl('ta-imp-chosen', 'Remove the sample data to import your own files.');

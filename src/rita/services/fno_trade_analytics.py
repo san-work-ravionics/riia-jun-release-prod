@@ -65,12 +65,13 @@ class LotInfo:
     available: bool = False
     by_symbol: dict[str, int] = field(default_factory=dict)
     by_underlying: dict[str, int] = field(default_factory=dict)
+    basis: str = "kite_master"          # where by_symbol came from ("sheet" for F58 uploads)
 
     def lot_size(self, symbol: str, underlying: str) -> tuple[Optional[int], str]:
         if not self.available:
             return None, "unknown"
         if symbol in self.by_symbol:
-            return self.by_symbol[symbol], "kite_master"
+            return self.by_symbol[symbol], self.basis
         if underlying in self.by_underlying:
             return self.by_underlying[underlying], "underlying_current"
         return None, "unknown"
@@ -656,7 +657,7 @@ def buildup(ctx: Ctx, lots: LotInfo) -> dict[str, Any]:
     exact = sum(1 for s in syms_in_scope if s in lots.by_symbol) if lots.available else 0
     fallback = sum(1 for s in syms_in_scope if lots.lot_size(s, meta[s].underlying)[1] == "underlying_current")
     cov = _r(exact / len(syms_in_scope) * 100.0) if (syms_in_scope and lots.available) else None
-    basis = ("unknown" if not lots.available else "kite_master" if exact == len(syms_in_scope) and exact
+    basis = ("unknown" if not lots.available else lots.basis if exact == len(syms_in_scope) and exact
              else "mixed" if exact and fallback else "underlying_current" if fallback else "unknown")
     return {
         "timeline": timeline[: max(cfg.analytics_max_rows * 5, 1)], "events": events_ct,

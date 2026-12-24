@@ -275,6 +275,15 @@ class TradeAnalysisSettings(BaseSettings):
     import_max_total_bytes: int = 25 * 1024 * 1024
     import_allowed_extensions: list[str] = [".csv", ".xlsx"]
     import_max_rows: int = 200000
+    # F58 trade sheet upload (any layout); xlsx zip guards are shared with the Console import.
+    upload_max_file_bytes: int = 10 * 1024 * 1024
+    upload_max_rows: int = 50000
+    upload_max_cols: int = 100
+    upload_max_datasets: int = 5
+    upload_allowed_extensions: list[str] = [".csv", ".xlsx"]
+    upload_preview_rows: int = 200          # readable rows returned by preview (counts cover all)
+    upload_max_errors: int = 100            # row errors returned by preview
+    upload_rate_limit: str = "30/minute"    # per client, inspect / preview / save
     # XLSX zip-bomb guards (checked before openpyxl opens the workbook).
     import_max_uncompressed_bytes: int = 100 * 1024 * 1024
     import_max_zip_ratio: int = 100

@@ -60,6 +60,15 @@ trade_analysis:
   import_max_uncompressed_bytes: 104857600
   import_max_zip_ratio: 100
   symbol_aliases: {}
+  # F58 trade sheet upload (any layout)
+  upload_max_file_bytes: 10485760
+  upload_max_rows: 50000
+  upload_max_cols: 100
+  upload_max_datasets: 5
+  upload_allowed_extensions: [".csv", ".xlsx"]
+  upload_preview_rows: 200
+  upload_max_errors: 100
+  upload_rate_limit: "30/minute"
   # F42 Phase 3 analytics thresholds
   analytics_recon_tolerance_inr: 1.0
   expiry_settlement: spot_intrinsic   # spot_intrinsic | off  (expiry-held lots closed at spot intrinsic = ESTIMATE)

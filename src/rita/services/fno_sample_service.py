@@ -40,7 +40,7 @@ _MSG = {
     "sample_disabled": "Sample data is disabled on this server.",
     "sample_failed": "Sample data could not be loaded; nothing was kept. Please try again later.",
     "sample_failed_cleanup": ("Sample load failed and cleanup was incomplete; "
-                              "use 'Delete my imported data'."),
+                              "use 'Delete my Console data'."),
 }
 
 

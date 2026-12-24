@@ -198,8 +198,19 @@ def check_xlsx_zip(raw: bytes, max_uncompressed: int, max_ratio: int) -> None:
         raise ParseFailure("xlsx_suspicious", "Workbook compression ratio is not plausible")
 
 
+def _bounded_row(row: list[Any], max_cols: Optional[int]) -> list[Any]:
+    """Drop trailing blank cells past ``max_cols``; a real value beyond it is a file-level failure."""
+    if max_cols is None or len(row) <= max_cols:
+        return row
+    while len(row) > max_cols and row[-1] in (None, ""):
+        row.pop()
+    if len(row) > max_cols:
+        raise ParseFailure("too_many_columns", f"The file has more than {max_cols} columns")
+    return row
+
+
 def read_table(raw: bytes, file_name: str, max_rows: int, max_uncompressed: int = 200 * 1024 * 1024,
-               max_ratio: int = 200) -> Sheets:
+               max_ratio: int = 200, max_cols: Optional[int] = None) -> Sheets:
     """csv/xlsx bytes -> {sheet_name: rows}.  CSV uses the single key 'csv'."""
     if not raw:
         raise ParseFailure("empty_file", "File is empty")
@@ -223,7 +234,7 @@ def read_table(raw: bytes, file_name: str, max_rows: int, max_uncompressed: int 
                     total += 1
                     if total > max_rows:
                         raise ParseFailure("unreadable", "Workbook exceeds the row limit")
-                    rows.append(list(r))
+                    rows.append(_bounded_row(list(r), max_cols))
                 sheets[ws.title] = rows
         except ParseFailure:
             raise
@@ -240,7 +251,7 @@ def read_table(raw: bytes, file_name: str, max_rows: int, max_uncompressed: int 
         for r in csv.reader(io.StringIO(text), delimiter=delim):
             if len(rows) >= max_rows:
                 raise ParseFailure("unreadable", "File exceeds the row limit")
-            rows.append(r)
+            rows.append(_bounded_row(r, max_cols))
     except csv.Error as e:
         raise ParseFailure("unreadable", "CSV could not be read") from e
     return {"csv": rows}
