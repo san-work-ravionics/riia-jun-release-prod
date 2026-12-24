@@ -45,6 +45,20 @@ const _ENDPOINTS = {
 let _from = '';
 let _estimate = null;   // null = server default; set once the user toggles the checkbox
 let _seq = 0;
+let _runTimer = null;
+
+// Visible while the panels are being computed (a large history takes about half a minute).
+function _running(on) {
+  clearInterval(_runTimer);
+  const el = document.getElementById('ta-running');
+  if (!el) return;
+  el.style.display = on ? '' : 'none';
+  if (!on) return;
+  const t0 = Date.now();
+  const tick = () => { el.textContent = `Analysis is running… ${Math.round((Date.now() - t0) / 1000)} s`; };
+  tick();
+  _runTimer = setInterval(tick, 1000);
+}
 // F42 P4 lazy Spot vs P&L card state
 let _spotLoaded = false;   // a successful load happened for _spotKey
 let _spotStale = false;    // filters changed (or a refresh was asked for) since the last load
@@ -1336,11 +1350,13 @@ function _query() {
 export async function loadAnalyticsPanels() {
   _spotSync();   // F42 P4: closed card only marks itself stale; an open one reloads
   const seq = ++_seq;
+  _running(true);
   Object.keys(_cache).forEach(k => { _cache[k] = null; });
   const qs = _query();
   const keys = Object.keys(_ENDPOINTS);
   const results = await Promise.allSettled(keys.map(k => api(`${_BASE}${_ENDPOINTS[k]}?${qs}`)));
   if (seq !== _seq) return;  // a newer load superseded this one
+  _running(false);
   keys.forEach((key, i) => {
     if (key in _cache) _cache[key] = results[i].status === 'fulfilled' && results[i].value ? results[i].value : null;
   });
