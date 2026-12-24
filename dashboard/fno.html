@@ -2027,6 +2027,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
     <!-- ── F58: upload your own trade sheet (any layout) — personal data, kept apart from Console data ── -->
     <div class="kpi" id="ta-up-card" style="margin-bottom:16px"><div class="kpi-label">Upload your own trade sheet (.xlsx or .csv)</div>
       <div class="kpi-sub" style="margin-bottom:8px">Kept separate from your Zerodha Console data. The two are never combined.</div>
+      <style>#ta-up-save-btn:disabled,#ta-up-preview-btn:disabled{opacity:.4;cursor:not-allowed!important}</style>
       <div id="ta-up-msg" role="alert" style="display:none;font-size:13px;padding:10px 14px;border-radius:6px;background:rgba(220,38,38,.08);color:#dc2626;margin-bottom:12px"></div>
       <input type="file" id="ta-up-file" accept=".csv,.xlsx" onchange="taUpFileChosen(this.files)" style="font-size:12px">
       <div id="ta-up-form" style="display:none;margin-top:10px">
