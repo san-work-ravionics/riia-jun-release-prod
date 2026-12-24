@@ -1,7 +1,8 @@
 """Experience Layer — F42 Phase 3 Trade Analysis analytics (read-only).
 
 ADR-001 Tier 3: eight GET endpoints, one per panel (spot-vs-pnl is lazy-loaded by the UI), composed by FnoTradeAnalyticsService from the
-caller's own imported rows (user_id = current_user.id).  No writes, no commit, the router never
+caller's own imported rows (user_id = current_user.id), or with ``dataset_id`` from one of the
+caller's uploaded sheets (F58; never merged, unknown id = 404).  No writes, no commit, the router never
 touches a repository.  The buildup and suggestions handlers look up lot sizes from the Kite NFO
 master in the ROUTER (only when include_lots=true; no personal data is sent) and pass the plain
 result into the service; a middleware failure never fails the endpoint (lots_available=false).
@@ -27,7 +28,9 @@ from rita.schemas.fno_trade_analytics import (
     OvertradingResponse, RollsResponse, SpotVsPnlResponse, SuggestionsResponse,
 )
 from rita.services import kite_market_data as kmc
-from rita.services.fno_trade_analytics_service import AnalyticsParams, FnoTradeAnalyticsService
+from rita.services.fno_trade_analytics_service import (
+    AnalyticsParams, FnoTradeAnalyticsService, UploadNotFound,
+)
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/api/v1/experience/fno", tags=["experience:fno-trade-analytics"])
@@ -45,15 +48,25 @@ def _params(
     date_to: Optional[date] = Query(default=None),
     include_expiry_estimate: Optional[bool] = Query(default=None),
     include_lots: bool = Query(default=True),
+    dataset_id: Optional[str] = Query(default=None, max_length=64),
+    current_user: UserModel = Depends(get_current_user),
+    svc: FnoTradeAnalyticsService = Depends(_get_service),
 ) -> AnalyticsParams:
-    if underlying != "ALL" and underlying not in get_settings().trade_analysis.underlyings:
+    if dataset_id is None:
+        allowed = get_settings().trade_analysis.underlyings
+    else:  # F58: an uploaded sheet; another user's id is indistinguishable from an unknown one
+        try:
+            allowed = svc.upload_underlyings(current_user.id, dataset_id)
+        except UploadNotFound as exc:
+            raise HTTPException(status_code=404, detail="Upload not found") from exc
+    if underlying != "ALL" and underlying not in allowed:
         raise HTTPException(status_code=422, detail="underlying must be ALL or a configured underlying")
     return AnalyticsParams(underlying, expiry_month, date_from, date_to, include_expiry_estimate,
-                           include_lots)
+                           include_lots, dataset_id)
 
 
 def _master(p: AnalyticsParams) -> Any:
-    if not p.include_lots:
+    if not p.include_lots or p.dataset_id is not None:  # uploads use only their own lot sizes
         return None
     try:
         return kmc.fetch_instrument_master_nfo()

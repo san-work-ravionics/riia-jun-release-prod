@@ -83,6 +83,8 @@ from rita.api.experience.fno_kite_live import router as fno_kite_live_router
 from rita.api.experience.fno_trade_analysis import router as fno_trade_analysis_router
 from rita.api.experience.fno_trade_analytics import router as fno_trade_analytics_router
 from rita.api.experience.fno_trade_import import router as fno_trade_import_router
+from rita.api.experience.fno_trade_upload import router as fno_trade_upload_list_router
+from rita.api.v1.workflow.fno_trade_upload import router as fno_trade_upload_router
 from rita.api.v1.workflow.fno_console_import import router as fno_console_import_router
 from rita.api.v1.workflow.fno_console_import import sample_router as fno_console_import_sample_router
 from rita.api.experience.fno_position_value import router as fno_position_value_router
@@ -505,6 +507,8 @@ app.include_router(fno_trade_import_router)
 app.include_router(fno_trade_analytics_router)
 app.include_router(fno_console_import_router)
 app.include_router(fno_console_import_sample_router)
+app.include_router(fno_trade_upload_router)        # F58 POST/DELETE /api/v1/workflow/fno/trade-uploads (JWT)
+app.include_router(fno_trade_upload_list_router)   # F58 GET /api/experience/fno/trade-analysis/uploads (JWT)
 app.include_router(fno_position_value_router)
 app.include_router(fno_study_router)
 app.include_router(portfolio_analytics_router)

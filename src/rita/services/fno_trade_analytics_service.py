@@ -10,6 +10,7 @@ PERSONAL DATA: logs carry counts only, never symbols, amounts or dates of fills.
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Optional
@@ -20,6 +21,9 @@ from sqlalchemy.orm import Session
 
 from rita.config import get_settings
 from rita.repositories.fno_import import FnoLedgerRepo, FnoPnlRepo, FnoTradeRepo
+from rita.repositories.fno_upload import (
+    FnoUploadRepo, UploadCharge, UploadLedgerRepo, UploadPnlRepo, UploadTradeRepo,
+)
 from rita.repositories.market_data import MarketDataCacheRepository
 from rita.schemas.fno_trade_analytics import (
     AnalyticsFilter, BuildupResponse, FoundationResponse, MarginTrapResponse, MarketTurnResponse,
@@ -48,6 +52,18 @@ _REASON_TEXT = {
     "no_pnl_sheet": "No P&L sheet line covers the open positions in this scope.",
     "no_timestamps": "Too few fills carry an execution time to pair closes and opens; the roll ledger is omitted.",
 }
+
+_UPLOAD_NO_LEDGER = ("The uploaded sheet has no cash ledger; cash metrics are not available, "
+                     "stop what-ifs are still shown.")
+_UPLOAD_ASSUMPTIONS = [
+    "Quantities are contract units; lot figures use only the lot sizes in the sheet or typed by you.",
+    "Expiry-held lots are closed at spot-intrinsic as a flagged ESTIMATE, separate from measured "
+    "P&L, only where the expiry day and spot history are known.",
+    "FIFO only sees the rows of this sheet: a position opened before its first date can show as a "
+    "new position of the opposite side.",
+    "A row without a time keeps the row order of the sheet within its day.",
+]
+_UPLOAD_FOUNDATION_DEF = "FIFO lot matching of the option fills in your uploaded sheet."
 
 _DEFS = {
     "foundation": "FIFO lot matching of your imported option fills, reconciled with the P&L sheet.",
@@ -84,6 +100,25 @@ class AnalyticsParams:
     date_to: Optional[date] = None
     include_expiry_estimate: Optional[bool] = None
     include_lots: bool = True
+    dataset_id: Optional[str] = None    # F58: an uploaded sheet; None = Zerodha Console data
+
+
+class UploadNotFound(Exception):
+    """Unknown dataset id, or another user's."""
+
+
+@dataclass(frozen=True)
+class DataSource:
+    """Where the rows come from and which scope applies (Console: config; upload: the dataset)."""
+    trades: Any
+    pnl: Any
+    ledger: Any
+    underlyings: list[str]
+    yms: list[str]                      # YYYY-MM expiry months in scope
+    month_numbers: list[int]
+    year: int
+    date_from: date
+    is_upload: bool = False
 
 
 def lot_info_from_master(master: Any) -> an.LotInfo:
@@ -112,30 +147,71 @@ class FnoTradeAnalyticsService:
         self._pnl = FnoPnlRepo(db)
         self._ledger = FnoLedgerRepo(db)
         self._market = MarketDataCacheRepository(db)
+        self._uploads = FnoUploadRepo(db)
+        self._db = db
         self._cfg = get_settings().trade_analysis
         self._today = today
+
+    # ── data source ────────────────────────────────────────────────────────────
+
+    def upload_underlyings(self, user_id: str, dataset_id: str) -> list[str]:
+        """Underlyings of one of the caller's uploads; UploadNotFound otherwise."""
+        return self._source(user_id, AnalyticsParams(dataset_id=dataset_id)).underlyings
+
+    def _source(self, user_id: str, p: AnalyticsParams) -> DataSource:
+        if p.dataset_id is None:
+            cfg = self._cfg
+            return DataSource(
+                self._trades, self._pnl, self._ledger, list(cfg.underlyings),
+                [f"{cfg.expiry_year:04d}-{m:02d}" for m in cfg.expiry_months],
+                list(cfg.expiry_months), cfg.expiry_year, cfg.date_from)
+        row = self._uploads.get_set(user_id, p.dataset_id)
+        if row is None:
+            raise UploadNotFound()
+        trades = UploadTradeRepo(self._db, row.id, row.rows_rejected)
+        charges = (UploadCharge(row.date_from, row.date_to, float(row.charges_total))
+                   if row.has_charges and row.charges_total is not None else None)
+        yms = list(json.loads(row.expiry_months))
+        years = {int(ym[:4]) for ym in yms}
+        return DataSource(
+            trades, UploadPnlRepo(charges), UploadLedgerRepo(), trades.option_underlyings(user_id), yms,
+            sorted({int(ym[5:]) for ym in yms}), years.pop() if len(years) == 1 else 0,
+            row.date_from, is_upload=True)
+
+    def _lots(self, user_id: str, p: AnalyticsParams, src: DataSource, master: Any) -> an.LotInfo:
+        if not p.include_lots:
+            return an.LotInfo(False)
+        if not src.is_upload:
+            return lot_info_from_master(master)
+        sizes = src.trades.lot_sizes(user_id)
+        return an.LotInfo(True, sizes, {}, basis="sheet") if sizes else an.LotInfo(False)
 
     # ── public panels ──────────────────────────────────────────────────────────
 
     def foundation(self, user_id: str, p: AnalyticsParams) -> FoundationResponse:
-        ctx = self._prepare(user_id, p, "foundation")
+        src = self._source(user_id, p)
+        ctx = self._prepare(user_id, p, "foundation", src)
         if isinstance(ctx, dict):
             return FoundationResponse(**ctx)
         lines = [an.PnlLine(
             symbol=r.symbol, underlying=r.underlying, expiry_ym=r.expiry_ym, period_from=r.period_from,
             period_to=r.period_to, realized_pnl=r.realized_pnl, open_quantity=r.open_quantity,
             open_quantity_type=r.open_quantity_type)
-            for r in self._pnl.lines_for_scope(user_id, self._unds(p), self._months(p))]
+            for r in src.pnl.lines_for_scope(user_id, self._unds(p, src), self._months(p, src))]
         lots = an.LotInfo(False)
-        pnl_cov = self._pnl.coverage(user_id)
-        led_cov = self._ledger.coverage(user_id)
+        pnl_cov = src.pnl.coverage(user_id)
+        led_cov = src.ledger.coverage(user_id)
         res = ctx.res
         est_in_window = [s for s in res.est_segments if s.close_date >= ctx.date_from]
         meas = [s for s in res.segments if s.close_date >= ctx.date_from]
-        env = self._env(user_id, p, ctx, "foundation")
+        env = self._env(user_id, p, ctx, "foundation", src)
+        estimated: Optional[float] = an._r(sum(s.pnl for s in est_in_window))
+        if src.is_upload and not res.est_segments and any(
+                lot.expiry_unknown or lot.settlement_unpriced for lot in res.residual_lots):
+            estimated = None    # open lots that could not be settled: not a zero estimate
         return FoundationResponse(
             **env,
-            reconciliation=an.reconciliation(ctx, lines),
+            reconciliation=None if src.is_upload else an.reconciliation(ctx, lines),
             coverage={
                 "first_fill_date": res.fills[0].trade_date.isoformat() if res.fills else None,
                 "last_fill_date": res.fills[-1].trade_date.isoformat() if res.fills else None,
@@ -146,41 +222,54 @@ class FnoTradeAnalyticsService:
             open_lots=an.open_lots_out(ctx, lots),
             fifo_totals={"closed_trades": len(ctx.trades),
                          "measured_pnl": an._r(sum(s.pnl for s in meas)),
-                         "estimated_pnl": an._r(sum(s.pnl for s in est_in_window))})
+                         "estimated_pnl": estimated})
 
     def overtrading(self, user_id: str, p: AnalyticsParams) -> OvertradingResponse:
-        ctx = self._prepare(user_id, p, "overtrading")
+        src = self._source(user_id, p)
+        ctx = self._prepare(user_id, p, "overtrading", src)
         if isinstance(ctx, dict):
             return OvertradingResponse(**ctx)
-        out = an.overtrading(ctx, self._charge_periods(user_id))
-        return OvertradingResponse(**self._env(user_id, p, ctx, "overtrading"), **out)
+        out = an.overtrading(ctx, self._charge_periods(user_id, src))
+        if src.is_upload and not out["charges"]["available"]:
+            out["charges"]["reason"] = "no_charges"
+        return OvertradingResponse(**self._env(user_id, p, ctx, "overtrading", src), **out)
 
     def buildup(self, user_id: str, p: AnalyticsParams, master: Any = None) -> BuildupResponse:
-        ctx = self._prepare(user_id, p, "buildup")
+        src = self._source(user_id, p)
+        ctx = self._prepare(user_id, p, "buildup", src)
         if isinstance(ctx, dict):
             return BuildupResponse(**ctx)
-        lots = lot_info_from_master(master) if p.include_lots else an.LotInfo(False)
-        out = an.buildup(ctx, lots)
-        env = self._env(user_id, p, ctx, "buildup", lots_cov=out["lots"]["coverage_pct"])
+        out = an.buildup(ctx, self._lots(user_id, p, src, master))
+        env = self._env(user_id, p, ctx, "buildup", src, lots_cov=out["lots"]["coverage_pct"])
         return BuildupResponse(**env, **out)
 
     def market_turn(self, user_id: str, p: AnalyticsParams) -> MarketTurnResponse:
-        ctx = self._prepare(user_id, p, "market-turn")
+        src = self._source(user_id, p)
+        ctx = self._prepare(user_id, p, "market-turn", src)
         if isinstance(ctx, dict):
             return MarketTurnResponse(**ctx)
         out = an.market_turn(ctx)
-        env = self._env(user_id, p, ctx, "market-turn")
+        env = self._env(user_id, p, ctx, "market-turn", src)
+        if src.is_upload and not out["spot"]["available"]:
+            out["kpis"] = None
         if not out["spot"]["available"]:
             env["reason"] = "spot_unavailable"
             env["message"] = "No spot price history for the selected underlying; the turn analysis is omitted."
         return MarketTurnResponse(**env, **out)
 
     def margin_trap(self, user_id: str, p: AnalyticsParams) -> MarginTrapResponse:
-        ctx = self._prepare(user_id, p, "margin-trap")
+        src = self._source(user_id, p)
+        ctx = self._prepare(user_id, p, "margin-trap", src)
         if isinstance(ctx, dict):
             return MarginTrapResponse(**ctx)
-        out = self._margin(user_id, ctx)
-        env = self._env(user_id, p, ctx, "margin-trap", ledger_gap=out["ledger"]["ledger_gap_days"])
+        out = self._margin(user_id, ctx, src)
+        if src.is_upload:
+            env = self._env(user_id, p, ctx, "margin-trap", src)
+            env["reason"] = "no_ledger"
+            env["message"] = _UPLOAD_NO_LEDGER
+            out.update({"ledger": None, "cash": None, "exposure": None, "trap": None})
+            return MarginTrapResponse(**env, **out)
+        env = self._env(user_id, p, ctx, "margin-trap", src, ledger_gap=out["ledger"]["ledger_gap_days"])
         if not out["ledger"]["available"]:
             env["reason"] = "no_ledger"
             env["message"] = ("No usable ledger cash history (missing or balance sign undetectable); "
@@ -188,21 +277,23 @@ class FnoTradeAnalyticsService:
         return MarginTrapResponse(**env, **out)
 
     def suggestions(self, user_id: str, p: AnalyticsParams, master: Any = None) -> SuggestionsResponse:
-        ctx = self._prepare(user_id, p, "suggestions")
+        src = self._source(user_id, p)
+        ctx = self._prepare(user_id, p, "suggestions", src)
         if isinstance(ctx, dict):
             return SuggestionsResponse(**ctx)
-        lots = lot_info_from_master(master) if p.include_lots else an.LotInfo(False)
-        ot = an.overtrading(ctx, self._charge_periods(user_id))
+        lots = self._lots(user_id, p, src, master)
+        ot = an.overtrading(ctx, self._charge_periods(user_id, src))
         bu = an.buildup(ctx, lots)
-        mt = self._margin(user_id, ctx)
+        mt = self._margin(user_id, ctx, src)
         out = build_suggestions(ctx, ot, bu, mt, lots)
-        env = self._env(user_id, p, ctx, "suggestions", lots_cov=bu["lots"]["coverage_pct"])
+        env = self._env(user_id, p, ctx, "suggestions", src, lots_cov=bu["lots"]["coverage_pct"])
         env["definition"] = out.pop("definition")
         env["assumptions"] = out.pop("assumptions")
         return SuggestionsResponse(**env, **out)
 
     def spot_vs_pnl(self, user_id: str, p: AnalyticsParams) -> SpotVsPnlResponse:
-        ctx = self._prepare(user_id, p, "spot-vs-pnl")
+        src = self._source(user_id, p)
+        ctx = self._prepare(user_id, p, "spot-vs-pnl", src)
         if isinstance(ctx, dict):
             return SpotVsPnlResponse(**ctx)
         lines = [an.PnlLine(
@@ -211,14 +302,18 @@ class FnoTradeAnalyticsService:
             open_quantity_type=r.open_quantity_type,
             unrealized_pnl=float(r.unrealized_pnl) if r.unrealized_pnl is not None else None,
             prev_close_price=float(r.prev_close_price) if r.prev_close_price is not None else None)
-            for r in self._pnl.lines_for_scope(user_id, self._unds(p), self._months(p))]
-        view = spot_pnl.spot_vs_pnl(ctx, lines, self._unds(p))
+            for r in src.pnl.lines_for_scope(user_id, self._unds(p, src), self._months(p, src))]
+        view = spot_pnl.spot_vs_pnl(ctx, lines, self._unds(p, src))
+        if src.is_upload:
+            for block in view["underlyings"]:
+                if block["reason"] == "spot_unavailable":
+                    block["totals"]["estimated_realised"] = None
         rules, _vetoes = spot_rules(ctx, view)
         obs_ids = {o["id"] for b in view["underlyings"] for o in b["observations"]}
         rule_ids = {r["id"] for r in rules}
         related = [{"observation_id": o, "rule_id": r} for o, rs in _RELATED.items() if o in obs_ids
                    for r in rs if r in rule_ids]
-        env = self._env(user_id, p, ctx, "spot-vs-pnl")
+        env = self._env(user_id, p, ctx, "spot-vs-pnl", src)
         if not ctx.spot:
             env["reason"] = "spot_unavailable"
             env["message"] = _REASON_TEXT["spot_unavailable"]
@@ -227,13 +322,20 @@ class FnoTradeAnalyticsService:
         return SpotVsPnlResponse(**env, **view, improvement=improvement)
 
     def rolls(self, user_id: str, p: AnalyticsParams) -> RollsResponse:
-        ctx = self._prepare(user_id, p, "rolls")
+        src = self._source(user_id, p)
+        ctx = self._prepare(user_id, p, "rolls", src)
         if isinstance(ctx, dict):
             return RollsResponse(**ctx)
-        out = rolls_mod.detect_rolls(ctx, self._charge_periods(user_id))
+        out = rolls_mod.detect_rolls(ctx, self._charge_periods(user_id, src))
         if not out["available"]:
-            return RollsResponse(**self._empty(p, "rolls", out["reason"], ctx.date_from, ctx.date_to))
-        env = self._env(user_id, p, ctx, "rolls")
+            return RollsResponse(**self._empty(p, src, "rolls", out["reason"], ctx.date_from, ctx.date_to))
+        if src.is_upload and not out["charges_available"]:   # no net figure without charges
+            out["verdict"]["net_after_costs"] = None
+            for row in out["chains"]:
+                row["net_after_costs"] = None
+            for row in out["totals"]:
+                row["net_pnl"] = None
+        env = self._env(user_id, p, ctx, "rolls", src)
         out.pop("available")
         out.pop("reason")
         env["assumptions"] = env["assumptions"] + out.pop("extra_assumptions")
@@ -258,47 +360,56 @@ class FnoTradeAnalyticsService:
     def _as_of(self) -> date:
         return self._today or datetime.now(IST).date()
 
-    def _unds(self, p: AnalyticsParams) -> list[str]:
-        return list(self._cfg.underlyings) if p.underlying == "ALL" else [p.underlying]
+    def _unds(self, p: AnalyticsParams, src: DataSource) -> list[str]:
+        return list(src.underlyings) if p.underlying == "ALL" else [p.underlying]
 
-    def _months(self, p: AnalyticsParams) -> list[str]:
-        ms = [p.expiry_month] if p.expiry_month else self._cfg.expiry_months
-        return [f"{self._cfg.expiry_year:04d}-{m:02d}" for m in ms]
+    def _months(self, p: AnalyticsParams, src: DataSource) -> list[str]:
+        if not p.expiry_month:
+            return list(src.yms)
+        if not src.is_upload:
+            return [f"{src.year:04d}-{p.expiry_month:02d}"]
+        return [ym for ym in src.yms if int(ym[5:]) == p.expiry_month]
 
     def _include_est(self, p: AnalyticsParams) -> bool:
         if p.include_expiry_estimate is not None:
             return bool(p.include_expiry_estimate)
         return self._cfg.expiry_settlement == "spot_intrinsic"
 
-    def _filter(self, p: AnalyticsParams, d_from: date, d_to: date) -> AnalyticsFilter:
-        cfg = self._cfg
+    def _filter(self, p: AnalyticsParams, src: DataSource, d_from: date, d_to: date) -> AnalyticsFilter:
         return AnalyticsFilter(
             underlying=p.underlying,
-            expiry_months=[p.expiry_month] if p.expiry_month else list(cfg.expiry_months),
-            expiry_year=cfg.expiry_year, date_from=d_from.isoformat(), date_to=d_to.isoformat(),
+            expiry_months=[p.expiry_month] if p.expiry_month else list(src.month_numbers),
+            expiry_year=src.year, date_from=d_from.isoformat(), date_to=d_to.isoformat(),
             include_expiry_estimate=self._include_est(p))
 
-    def _empty(self, p: AnalyticsParams, panel: str, reason: str, d_from: date, d_to: date) -> dict[str, Any]:
+    def _empty(self, p: AnalyticsParams, src: DataSource, panel: str, reason: str, d_from: date,
+               d_to: date) -> dict[str, Any]:
         return {"available": False, "reason": reason, "message": _REASON_TEXT.get(reason),
-                "as_of": self._as_of().isoformat(), "filter": self._filter(p, d_from, d_to),
-                "definition": _DEFS[panel], "assumptions": [], "quality": Quality(),
+                "as_of": self._as_of().isoformat(), "filter": self._filter(p, src, d_from, d_to),
+                "definition": self._definition(panel, src), "assumptions": [], "quality": Quality(),
                 "tags": Tags(measured=_TAGS[panel][0], estimated=_TAGS[panel][1])}
 
-    def _prepare(self, user_id: str, p: AnalyticsParams, panel: str) -> Any:
+    @staticmethod
+    def _definition(panel: str, src: DataSource) -> str:
+        return _UPLOAD_FOUNDATION_DEF if src.is_upload and panel == "foundation" else _DEFS[panel]
+
+    def _prepare(self, user_id: str, p: AnalyticsParams, panel: str,
+                 src: Optional[DataSource] = None) -> Any:
+        src = src or self._source(user_id, p)
         cfg = self._cfg
         as_of = self._as_of()
-        d_from = p.date_from or cfg.date_from
+        d_from = p.date_from or src.date_from
         d_to = p.date_to or as_of
-        cov = self._trades.coverage(user_id)
-        if not (cov["count"] or self._pnl.coverage(user_id)["line_count"]
-                or self._ledger.coverage(user_id)["count"]):
-            return self._empty(p, panel, "no_data", d_from, d_to)
-        if (p.expiry_month is not None and p.expiry_month not in cfg.expiry_months) or d_from > d_to:
-            return self._empty(p, panel, "no_trades_in_scope", d_from, d_to)
-        rows = self._trades.fills_for_analysis(user_id, self._unds(p), self._months(p), d_to)
+        cov = src.trades.coverage(user_id)
+        if not (cov["count"] or src.pnl.coverage(user_id)["line_count"]
+                or src.ledger.coverage(user_id)["count"]):
+            return self._empty(p, src, panel, "no_data", d_from, d_to)
+        if (p.expiry_month is not None and p.expiry_month not in src.month_numbers) or d_from > d_to:
+            return self._empty(p, src, panel, "no_trades_in_scope", d_from, d_to)
+        rows = src.trades.fills_for_analysis(user_id, self._unds(p, src), self._months(p, src), d_to)
         fills = [self._fill(r) for r in rows]
         if not any(f.trade_date >= d_from for f in fills):
-            return self._empty(p, panel, "no_trades_in_scope", d_from, d_to)
+            return self._empty(p, src, panel, "no_trades_in_scope", d_from, d_to)
         first = min(f.trade_date for f in fills)
         start = min(first, d_from) - timedelta(days=cfg.spot_pad_days)
         spot: dict[str, SpotSeries] = {}
@@ -317,13 +428,13 @@ class FnoTradeAnalyticsService:
         return Fill(
             symbol=r.symbol, underlying=r.underlying, itype=r.instrument_type,
             strike=float(r.strike) if r.strike is not None else None,
-            expiry_eff=r.expiry_date or r.opt_expiry, expiry_ym=r.expiry_ym,
+            expiry_eff=r.expiry_date or getattr(r, "opt_expiry", None), expiry_ym=r.expiry_ym,
             trade_date=r.trade_date, exec_dt=r.order_execution_time,
             sign=1 if str(r.trade_type).lower() == "buy" else -1, qty=int(r.quantity),
             price=float(r.price), trade_id=r.trade_id, order_id=r.order_id)
 
-    def _env(self, user_id: str, p: AnalyticsParams, ctx: an.Ctx, panel: str, lots_cov: Optional[float] = None,
-             ledger_gap: Optional[int] = None) -> dict[str, Any]:
+    def _env(self, user_id: str, p: AnalyticsParams, ctx: an.Ctx, panel: str, src: DataSource,
+             lots_cov: Optional[float] = None, ledger_gap: Optional[int] = None) -> dict[str, Any]:
         res = ctx.res
         window_days = {e.fill.trade_date for e in ctx.events}
         missing = 0
@@ -333,15 +444,16 @@ class FnoTradeAnalyticsService:
                 missing += 1
         last = max((s.dates[-1] for s in ctx.spot.values()), default=None)
         q = Quality(
-            fills_in_scope=len(ctx.events), unparsed_excluded=self._trades.unparsed_count(user_id, ctx.date_from),
+            fills_in_scope=len(ctx.events), unparsed_excluded=src.trades.unparsed_count(user_id, ctx.date_from),
             timestamp_coverage_pct=an._r(ctx.ts_coverage * 100.0), spot_days_missing=missing,
             spot_last_date=last.isoformat() if last else None, ledger_gap_days=ledger_gap,
             lots_coverage_pct=lots_cov,
             expiry_estimated_lots=sum(1 for lot in res.residual_lots if lot.est_settled),
             expiry_unknown_lots=sum(1 for lot in res.residual_lots if lot.expiry_unknown))
         return {"available": True, "reason": None, "message": None, "as_of": self._as_of().isoformat(),
-                "filter": self._filter(p, ctx.date_from, ctx.date_to), "definition": _DEFS[panel],
-                "assumptions": [
+                "filter": self._filter(p, src, ctx.date_from, ctx.date_to),
+                "definition": self._definition(panel, src),
+                "assumptions": list(_UPLOAD_ASSUMPTIONS) if src.is_upload else [
                     "Quantities are contract units; lots appear only where the Kite master knows the symbol.",
                     "Expiry-held lots are closed at spot-intrinsic as a flagged ESTIMATE, separate from measured "
                     "P&L, and can be switched off with the estimate toggle.",
@@ -352,9 +464,9 @@ class FnoTradeAnalyticsService:
                     "(pre_history_symbols)."],
                 "quality": q, "tags": Tags(measured=_TAGS[panel][0], estimated=_TAGS[panel][1])}
 
-    def _charge_periods(self, user_id: str) -> list[an.ChargePeriod]:
+    def _charge_periods(self, user_id: str, src: DataSource) -> list[an.ChargePeriod]:
         by: dict[tuple[date, date], dict[str, float]] = {}
-        for c in self._pnl.charge_summary(user_id):
+        for c in src.pnl.charge_summary(user_id):
             slot = by.setdefault((c.period_from, c.period_to), {})
             key = "summary" if (c.section == "summary" and c.item.strip().lower() == "charges") else (
                 "items" if c.section == "charges" else "")
@@ -368,15 +480,15 @@ class FnoTradeAnalyticsService:
             if any(pf <= b and a <= pt for a, b, _ in picked):
                 continue  # overlapping sheet: keep one total per period (the longest wins)
             picked.append((pf, pt, total))
-        return [an.ChargePeriod(pf, pt, tot, self._trades.turnover(user_id, pf, pt))
+        return [an.ChargePeriod(pf, pt, tot, src.trades.turnover(user_id, pf, pt))
                 for pf, pt, tot in sorted(picked)]
 
-    def _margin(self, user_id: str, ctx: an.Ctx) -> dict[str, Any]:
-        rows = self._ledger.series(user_id, ctx.date_from, ctx.date_to)
+    def _margin(self, user_id: str, ctx: an.Ctx, src: DataSource) -> dict[str, Any]:
+        rows = src.ledger.series(user_id, ctx.date_from, ctx.date_to)
         led = [an.LedgerRow(r.posting_date, float(r.debit or 0), float(r.credit or 0),
                             float(r.net_balance) if r.net_balance is not None else None, i)
                for i, r in enumerate(rows)]
-        b = self._ledger.last_before(user_id, ctx.date_from)
+        b = src.ledger.last_before(user_id, ctx.date_from)
         before = an.LedgerRow(b.posting_date, float(b.debit or 0), float(b.credit or 0),
                               float(b.net_balance) if b.net_balance is not None else None, -1) if b else None
         return an.margin_trap(ctx, led, before)
