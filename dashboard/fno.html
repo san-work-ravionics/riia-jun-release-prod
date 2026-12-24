@@ -1964,7 +1964,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
     <div id="ta-status-banner" style="display:none;font-size:13px;padding:10px 14px;border-radius:6px;background:rgba(220,38,38,.08);color:#dc2626;margin-bottom:12px"></div>
     <div id="ta-history-note" class="kpi-sub" style="margin-bottom:12px"></div>
 
-    <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;flex-wrap:wrap">
+    <div id="ta-filters" style="display:flex;align-items:center;gap:14px;margin-bottom:16px;flex-wrap:wrap">
       <select id="ta-und-select" onchange="taSetUnderlying(this.value)" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:12px;background:var(--surface);color:var(--text)">
         <option value="ALL">All underlyings</option><option value="NIFTY">NIFTY</option><option value="BANKNIFTY">BANKNIFTY</option>
       </select>
@@ -1982,6 +1982,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       <button id="ta-sample-own-btn" onclick="taSampleRemove().then(function (ok) { if (ok) taSwitchTab('import'); })" style="margin-left:6px;padding:5px 12px;border:none;border-radius:6px;background:var(--p02);color:#fff;font-family:var(--fm);font-size:12px;font-weight:600;cursor:pointer">Remove sample and import my own files</button>
     </div>
     <div id="ta-tabs" role="tablist" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px">
+      <button class="ta-tab-btn" data-ta-tabbtn="results" onclick="taSwitchTab('results')" style="display:none">Results</button>
       <button class="ta-tab-btn" data-ta-tabbtn="behaviour" onclick="taSwitchTab('behaviour')">Behaviour</button>
       <button class="ta-tab-btn" data-ta-tabbtn="market" onclick="taSwitchTab('market')">Market &amp; P&amp;L</button>
       <button class="ta-tab-btn" data-ta-tabbtn="suggestions" onclick="taSwitchTab('suggestions')">Suggestions</button>
@@ -2011,6 +2012,9 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
     </details>
     </div><!-- /live tab -->
 
+    <!-- F58: results of an uploaded round-trip sheet (no trade dates) -->
+    <div data-ta-tab="results" style="display:none"><div id="ta-rt-view"></div></div>
+
     <div data-ta-tab="import" style="display:none">
     <!-- ── F42 P5: bundled synthetic sample (only offered when you have no imported data) ── -->
     <div class="kpi" id="ta-imp-sample-card" style="display:none;margin-bottom:16px"><div class="kpi-label">No Console files yet? See the page with sample data</div>
@@ -2032,6 +2036,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
         </div>
         <div class="kpi-sub" style="margin-bottom:8px">Check the columns. We guessed them from your file; change any that are wrong.</div>
         <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+          <label style="font-size:12px;color:var(--t3);font-family:var(--fm);display:flex;align-items:center;gap:5px">Each row is <select id="ta-up-layout" onchange="taUpMapChanged('layout')" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:12px;background:var(--surface);color:var(--text)"><option value="fills">one buy or sell</option><option value="round_trip">a whole trade (entry and exit)</option></select></label>
           <label style="font-size:12px;color:var(--t3);font-family:var(--fm);display:flex;align-items:center;gap:5px">Contract is <select id="ta-up-contract-mode" onchange="taUpMapChanged('contract_mode')" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:12px;background:var(--surface);color:var(--text)"><option value="symbol">in one column</option><option value="split">in separate columns</option></select></label>
           <label style="font-size:12px;color:var(--t3);font-family:var(--fm);display:flex;align-items:center;gap:5px">Buy/sell is <select id="ta-up-sidemode" onchange="taUpMapChanged('side_mode')" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:12px;background:var(--surface);color:var(--text)"><option value="column">in a column</option><option value="quantity_sign">the sign of the quantity</option></select></label>
         </div>
@@ -2043,7 +2048,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
         <div id="ta-up-sidevals" style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:8px"></div>
         <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
           <label style="font-size:12px;color:var(--t3);font-family:var(--fm);display:flex;align-items:center;gap:5px">Is quantity in units or lots? <select id="ta-up-unit" onchange="taUpMapChanged('quantity_unit')" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:12px;background:var(--surface);color:var(--text)"><option value=""></option><option value="units">Units</option><option value="lots">Lots</option></select></label>
-          <label style="font-size:12px;color:var(--t3);font-family:var(--fm);display:flex;align-items:center;gap:5px"><input type="checkbox" id="ta-up-order" onchange="taUpMapChanged('row_order')"> Rows are listed newest first</label>
+          <label id="ta-up-order-row" style="font-size:12px;color:var(--t3);font-family:var(--fm);display:flex;align-items:center;gap:5px"><input type="checkbox" id="ta-up-order" onchange="taUpMapChanged('row_order')"> Rows are listed newest first</label>
         </div>
         <div id="ta-up-lots" style="margin-bottom:8px"></div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -2053,8 +2058,8 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       </div>
       <div id="ta-up-preview" style="display:none;margin-top:12px">
         <div id="ta-up-summary" style="font-size:13px;margin-bottom:8px"></div>
-        <div class="tbl-wrap" style="max-height:240px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Row</th><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Column</th><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Value</th><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Reason</th></tr></thead><tbody id="ta-up-errors-body"></tbody></table></div>
-        <div class="tbl-wrap" style="max-height:240px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Row</th><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Contract</th><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Expiry</th><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Trade date</th><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Time</th><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Buy/sell</th><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Quantity (units)</th><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Price</th><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Charges</th></tr></thead><tbody id="ta-up-rows-body"></tbody></table></div>
+        <div id="ta-up-errors-wrap" class="tbl-wrap" style="max-height:240px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Row</th><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Column</th><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Value</th><th style="padding:6px 8px;text-align:left;font-weight:700;white-space:nowrap">Reason</th></tr></thead><tbody id="ta-up-errors-body"></tbody></table></div>
+        <div id="ta-up-rows-wrap" class="tbl-wrap" style="max-height:240px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead id="ta-up-rows-head"></thead><tbody id="ta-up-rows-body"></tbody></table></div>
         <label id="ta-up-accept-row" style="font-size:12px;color:var(--t3);font-family:var(--fm);display:flex;align-items:center;gap:5px;display:none;margin:8px 0"><input type="checkbox" id="ta-up-accept" onchange="taUpMapChanged('accept')"> <span id="ta-up-accept-text"></span></label>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px">
           <label style="font-size:12px;color:var(--t3);font-family:var(--fm);display:flex;align-items:center;gap:5px">Name <input type="text" id="ta-up-name" maxlength="80" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:12px;background:var(--surface);color:var(--text)"></label>

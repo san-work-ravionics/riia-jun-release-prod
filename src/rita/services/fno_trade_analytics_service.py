@@ -109,6 +109,10 @@ class UploadNotFound(Exception):
     """Unknown dataset id, or another user's."""
 
 
+class RoundTripDataset(Exception):
+    """A sheet without trade dates: these date-based panels do not apply to it."""
+
+
 @dataclass(frozen=True)
 class DataSource:
     """Where the rows come from and which scope applies (Console: config; upload: the dataset)."""
@@ -162,6 +166,8 @@ class FnoTradeAnalyticsService:
         row = self._uploads.get_set(user_id, dataset_id)
         if row is None:
             raise UploadNotFound()
+        if self._uploads.round_trip_set(user_id, dataset_id) is not None:
+            raise RoundTripDataset()
         return list(json.loads(row.underlyings))
 
     def _source(self, user_id: str, p: AnalyticsParams) -> DataSource:
@@ -174,6 +180,8 @@ class FnoTradeAnalyticsService:
         row = self._uploads.get_set(user_id, p.dataset_id)
         if row is None:
             raise UploadNotFound()
+        if self._uploads.round_trip_set(user_id, p.dataset_id) is not None:
+            raise RoundTripDataset()
         trades = UploadTradeRepo(self._db, row.id, row.rows_rejected)
         charges = (UploadCharge(row.date_from, row.date_to, float(row.charges_total))
                    if row.has_charges and row.charges_total is not None else None)

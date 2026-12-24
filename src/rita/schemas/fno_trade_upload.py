@@ -10,7 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Format = Literal["dmy", "mdy", "ymd"]
 _COLUMN_FIELDS = ("symbol", "underlying", "expiry", "strike", "option_type", "trade_date",
-                  "trade_time", "side", "quantity", "price", "charges", "lot_size")
+                  "trade_time", "side", "quantity", "price", "charges", "lot_size",
+                  "entry_price", "exit_price", "pnl", "strategy", "status", "expiry_type", "segment")
+Layout = Literal["fills", "round_trip"]
 
 
 class UploadMapping(BaseModel):
@@ -18,6 +20,7 @@ class UploadMapping(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    layout: Layout = "fills"      # round_trip: one row carries both entry and exit
     sheet: Optional[str] = Field(default=None, max_length=100)
     header_row: Optional[int] = Field(default=None, ge=1)
     contract_mode: Literal["symbol", "split"] = "symbol"
@@ -134,8 +137,26 @@ class RowErrorOut(BaseModel):
     value: str = ""
 
 
+class RoundTripRow(BaseModel):
+    """One entry-and-exit row.  ``pnl`` is the sheet's figure when it has one, else computed."""
+
+    row: int
+    symbol: str
+    expiry_date: Optional[str] = None
+    expiry_ym: str
+    side: str
+    quantity: int
+    entry_price: float
+    exit_price: Optional[float] = None
+    pnl: Optional[float] = None
+    strategy: Optional[str] = None
+    status: Literal["closed", "open", "exit_missing"]
+
+
 class PreviewResponse(BaseModel):
     ok: bool
+    layout: Layout = "fills"
+    round_trip_rows: list[RoundTripRow] = Field(default_factory=list)
     blockers: list[Note] = Field(default_factory=list)
     row_order: Literal["oldest_first", "newest_first"] = "oldest_first"   # order applied
     preview_token: str
@@ -156,6 +177,7 @@ class PreviewResponse(BaseModel):
 
 class Dataset(BaseModel):
     id: str
+    layout: Layout = "fills"
     name: str
     file_name: str
     created_at: str
@@ -191,3 +213,42 @@ class UploadListResponse(BaseModel):
     datasets: list[Dataset] = Field(default_factory=list)
     max_datasets: int
     limits: UploadLimits
+
+
+# ── round-trip results ────────────────────────────────────────────────────────
+
+
+class RoundTripStats(BaseModel):
+    """Closed trades only.  ``win_rate`` is 0..1; ``average_loss`` and ``worst`` are negative."""
+
+    trades: int = 0
+    pnl: float = 0.0
+    winners: int = 0
+    win_rate: Optional[float] = None
+    average_win: Optional[float] = None
+    average_loss: Optional[float] = None
+    loss_win_ratio: Optional[float] = None
+    best: Optional[float] = None
+    worst: Optional[float] = None
+
+
+class RoundTripTotals(RoundTripStats):
+    open_count: int = 0
+    open_pnl: Optional[float] = None
+
+
+class RoundTripGroup(RoundTripStats):
+    key: Optional[str] = None       # None: the sheet's cell was blank
+
+
+class RoundTripResults(BaseModel):
+    dataset_id: str
+    totals: RoundTripTotals
+    by_year: list[RoundTripGroup]
+    by_expiry_month: list[RoundTripGroup]
+    by_underlying: list[RoundTripGroup]
+    by_strategy: list[RoundTripGroup] = Field(default_factory=list)
+    by_expiry_type: list[RoundTripGroup] = Field(default_factory=list)
+    open_positions: list[RoundTripRow] = Field(default_factory=list)
+    excluded_equity_rows: int = 0
+    pnl_mismatch_rows: int = 0

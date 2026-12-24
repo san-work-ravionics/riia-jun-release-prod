@@ -20,7 +20,18 @@ from rita.services.console_parsers import (
 from rita.services.fno_symbol_parser import parse_symbol
 
 FIELDS = ("symbol", "underlying", "expiry", "strike", "option_type", "trade_date", "trade_time",
-          "side", "quantity", "price", "charges", "lot_size")
+          "side", "quantity", "price", "charges", "lot_size",
+          # round-trip layout (one row = entry and exit)
+          "entry_price", "exit_price", "pnl", "strategy", "status", "expiry_type", "segment")
+
+# plain names used in messages (never show a field key to the user)
+LABELS = {
+    "symbol": "Contract", "underlying": "Underlying", "expiry": "Expiry", "strike": "Strike",
+    "option_type": "CE/PE", "trade_date": "Trade date", "trade_time": "Trade time", "side": "Buy/sell",
+    "quantity": "Quantity", "price": "Price", "charges": "Charges", "lot_size": "Lot size",
+    "entry_price": "Entry price", "exit_price": "Exit price", "pnl": "P/L", "strategy": "Strategy",
+    "status": "Status", "expiry_type": "Expiry type", "segment": "Segment",
+}
 
 _OLE_MAGIC = b"\xd0\xcf\x11\xe0"
 _MAX_VALUE_CHARS = 60
@@ -46,6 +57,14 @@ _ALIASES: dict[str, tuple[str, ...]] = {
               "traded_price"),
     "charges": ("charges", "total_charges"),
     "lot_size": ("lot_size", "lotsize"),
+    "entry_price": ("entry_price", "entry_rate", "entry_avg_price", "avg_entry_price", "entry"),
+    "exit_price": ("exit_price", "exit_rate", "exit_avg_price", "avg_exit_price", "exit"),
+    "pnl": ("p_l", "pnl", "profit_loss", "profit_and_loss", "net_pnl", "net_p_l", "realised_pnl",
+            "realized_pnl"),
+    "strategy": ("strategy", "strategy_name"),
+    "status": ("status", "position_status"),
+    "expiry_type": ("expiry_type",),
+    "segment": ("segment",),
 }
 _KNOWN_HEADERS = frozenset(a for names in _ALIASES.values() for a in names)
 _SIDE_WORDS = {"buy": "buy", "b": "buy", "bought": "buy", "bot": "buy",
@@ -410,18 +429,19 @@ def analyse_dates(values: list[Any]) -> dict:
 
 def parse_number(v: Any, fld: str) -> Optional[Decimal]:
     """Blank -> None.  A decimal comma (or any comma that is not digit grouping) is rejected."""
+    name = "P/L" if fld == "pnl" else fld.replace("_", " ")
     if isinstance(v, str) and len(v) > _MAX_DATE_CHARS:
-        raise RowReject(fld, f"bad_{fld}", f"{fld} is not a number", v)
+        raise RowReject(fld, f"bad_{fld}", f"{name} is not a number", v)
     if isinstance(v, str) and "," in v:
         bare = re.sub(r"[\s₹$€%()]|Rs\.?|INR", "", v)
         if not _GROUPED.match(bare):
-            raise RowReject(fld, "decimal_comma", f"{fld} uses a decimal comma; use a decimal point", v)
+            raise RowReject(fld, "decimal_comma", f"{name} uses a decimal comma; use a decimal point", v)
     try:
         d = to_decimal(v)
     except ValueError as e:
-        raise RowReject(fld, f"bad_{fld}", f"{fld} is not a number", v) from e
+        raise RowReject(fld, f"bad_{fld}", f"{name} is not a number", v) from e
     if d is not None and abs(d) > _MAX_NUMBER:
-        raise RowReject(fld, f"bad_{fld}", f"{fld} is out of range", v)
+        raise RowReject(fld, f"bad_{fld}", f"{name} is out of range", v)
     return d
 
 
@@ -580,8 +600,16 @@ def guess_mapping(sh: Sheet) -> dict:
         return [_text(v) for v in column_values(sh, i)[:200]]
 
     cols: dict[str, Optional[int]] = dict.fromkeys(FIELDS)
+    for fld in ("entry_price", "exit_price", "pnl", "strategy", "status", "expiry_type", "segment"):
+        cols[fld] = find(fld, used)
+        if cols[fld] is not None:
+            used.add(cols[fld])
+    round_trip = (cols["entry_price"] is not None and cols["exit_price"] is not None
+                  and find("trade_date") is None)
     # option type: by header, else a column whose values are all CE / PE / FUT
     cols["option_type"] = find("option_type")
+    if cols["option_type"] is None and round_trip:
+        cols["option_type"] = next((i for i, n in enumerate(norm) if n == "instrument_type"), None)
     if cols["option_type"] is None:
         for i in range(len(norm)):
             vals = values(i)
@@ -606,7 +634,8 @@ def guess_mapping(sh: Sheet) -> dict:
     cols["trade_time"] = find("trade_time", used - ({cols["trade_date"]} - {None}))
     if cols["trade_time"] == cols["trade_date"]:
         cols["trade_time"] = None
-    split = None not in (cols["expiry"], cols["strike"], cols["option_type"])
+    needed = ("expiry", "option_type") if round_trip else ("expiry", "strike", "option_type")
+    split = None not in tuple(cols[f] for f in needed)
     if split:
         cols["underlying"] = find("underlying", used)
         split = cols["underlying"] is not None
@@ -626,6 +655,7 @@ def guess_mapping(sh: Sheet) -> dict:
     return {
         "mapping": {
             "sheet": sh.name, "header_row": sh.header_idx + 1,
+            "layout": "round_trip" if round_trip else "fills",
             "contract_mode": "split" if split else "symbol", "columns": cols,
             "date_format": dates["format"], "expiry_date_format": exps["format"] if exps else None,
             "side_mode": side_mode,
@@ -703,9 +733,12 @@ def with_expiry(c: Contract, exp_v: Any, exp_fmt: Optional[str]) -> Contract:
 
 def missing_mapping(mapping: dict, width: int) -> list[str]:
     cols = mapping["columns"]
-    need = ["symbol"] if mapping["contract_mode"] == "symbol" else [
+    round_trip = mapping.get("layout") == "round_trip"
+    split = ["underlying", "expiry", "option_type"] if round_trip else [
         "underlying", "expiry", "strike", "option_type"]
-    need += ["trade_date", "quantity", "price"] + (["side"] if mapping["side_mode"] == "column" else [])
+    need = ["symbol"] if mapping["contract_mode"] == "symbol" else split
+    need += ["quantity", "entry_price", "exit_price"] if round_trip else ["trade_date", "quantity", "price"]
+    need += ["side"] if mapping["side_mode"] == "column" else []
     missing = [f for f in need if cols.get(f) is None]
     return missing + [f for f, i in cols.items() if i is not None and not 0 <= i < width]
 
@@ -734,7 +767,7 @@ def parse_rows(sh: Sheet, mapping: dict, *, aliases: Optional[dict[str, str]] = 
 
     missing = missing_mapping(mapping, len(sh.header))
     if missing:
-        res.blockers.append(_msg("mapping_incomplete", "Choose a column for: " + ", ".join(missing)))
+        res.blockers.append(_msg("mapping_incomplete", "Choose a column for: " + ", ".join(LABELS[f] for f in missing)))
         return res
     split = mapping["contract_mode"] == "split"
     formats: dict[str, Optional[str]] = {}
