@@ -14,6 +14,7 @@ import { taSetSource, taGetSource } from './trade-analysis.js';   // cycle is sa
 
 const _BASE = '/api/v1/workflow/fno/trade-uploads';
 const _LIST = '/api/experience/fno/trade-analysis/uploads';
+const _STATUS_PATH = '/api/v1/experience/fno/trade-analysis/import-status';
 
 // [field, label, contract mode or buy/sell it belongs to, layout it belongs to (blank: both)]
 const _FIELDS = [
@@ -37,6 +38,7 @@ const _NOTES = {
 };
 
 let _datasets = [];
+let _hasImported = true;  // are there saved Zerodha Console trades besides the sheets?
 let _limits = null;
 let _file = null;
 let _inspect = null;     // last inspect response
@@ -111,10 +113,14 @@ function _renderSource() {
     sel.innerHTML = _opt('', 'Zerodha Console') + _datasets.map(d => _opt(d.id, `Uploaded: ${d.name}`)).join('');
     sel.value = ds ? ds.id : '';
   }
+  // One saved set of trades: nothing to choose, so the selector only appears when there are two kinds.
+  if (sel && sel.parentElement) sel.parentElement.style.display = _hasImported && _datasets.length ? 'flex' : 'none';
   const lims = (ds && ds.limitations) || [];
-  _show('ta-src-banner', !!ds);
+  const title = ds && _hasImported
+    ? `<div style="font-weight:700">You are viewing an uploaded sheet: ${_esc(ds.name)}.</div>` : '';
+  _show('ta-src-banner', !!(title || lims.length));
   setEl('ta-src-banner', ds
-    ? `<div style="font-weight:700">You are viewing an uploaded sheet: ${_esc(ds.name)}.</div>`
+    ? title
       + `<ul style="margin:4px 0 0 18px;padding:0;font-size:12px">${lims.map(l => `<li>${_esc(l.message)}</li>`).join('')}</ul>`
     : '');
   Object.entries(_NOTES).forEach(([panel, codes]) => {
@@ -138,6 +144,19 @@ function _renderList() {
   ])).join(''));
 }
 
+// With no Console trades saved, the saved sheet IS the data: analyse it without being asked.
+async function _useSavedData() {
+  try {
+    const st = await _req(_STATUS_PATH);
+    _hasImported = !!(st && st.has_data);
+  } catch (e) {
+    _hasImported = true;   // unknown: leave the page as it is
+  }
+  if (_hasImported || taGetSource() || !_datasets.length) return;
+  const latest = _datasets.reduce((a, b) => (String(b.created_at) > String(a.created_at) ? b : a));
+  await taSetSource(latest, 'behaviour');
+}
+
 export async function loadUploads() {
   try {
     const out = await _req(_LIST);
@@ -149,6 +168,7 @@ export async function loadUploads() {
   }
   _renderList();
   if (taGetSource() && !_current()) await taSetSource(null);   // the shown sheet is gone
+  await _useSavedData();
   _renderSource();
 }
 

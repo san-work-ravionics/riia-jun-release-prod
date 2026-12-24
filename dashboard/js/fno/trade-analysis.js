@@ -281,7 +281,7 @@ function _applySourceUi(ds) {
 }
 
 // ds = one item of GET .../uploads, or null for the Console data.
-export function taSetSource(ds) {
+export function taSetSource(ds, tab = 'results') {
   const id = ds ? ds.id : '';
   if (id === _source) return Promise.resolve();
   _source = id;
@@ -295,7 +295,7 @@ export function taSetSource(ds) {
   if (src) src.value = id;
   taResetAnalytics();
   const loading = loadTradeAnalysis();   // its taInitTabs leaves the Live Kite tab when that is hidden
-  if (_roundTrip) taSwitchTab('results');   // open the results, not the tab the sheet was saved from
+  if (_roundTrip) taSwitchTab(tab);   // not the tab the sheet was saved from
   return loading;
 }
 
