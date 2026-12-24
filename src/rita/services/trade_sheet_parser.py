@@ -9,7 +9,7 @@ PERSONAL DATA: nothing here logs.  Cell values are returned only to the uploader
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Optional
@@ -59,9 +59,13 @@ _MON = "(?:" + "|".join(_MONTHS) + ")"
 _MONTH_WORD = (r"(?:JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUNE?|JULY?|AUG(?:UST)?|"
                r"SEP(?:T(?:EMBER)?)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)")
 
+# A zone (Z / +05:30) is read only after a clock time or an ISO date: "-2025" is a year, not an offset.
+_CLOCK = r"\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[AaPp]\.?[Mm]\.?)?"
+_ZONE = r"Z|[+-]\d{2}:?\d{2}"
 _TIME_TAIL = re.compile(
-    r"^(?P<d>.*?)(?:(?:\s+|T)(?P<t>\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[AaPp]\.?[Mm]\.?)?))?"
-    r"(?:\s*(?:Z|[+-]\d{2}:?\d{2}))?$")
+    rf"^(?P<d>.*?)(?:(?:\s+|T)(?P<t>{_CLOCK})(?:\s*(?P<z>{_ZONE}))?|(?<=\d{{4}}-\d{{2}}-\d{{2}})(?:{_ZONE}))?$")
+_ZONED_TIME = re.compile(rf"^(?P<t>.*{_CLOCK})\s*(?P<z>{_ZONE})$")
+_IST_OFFSET = timedelta(hours=5, minutes=30)     # India has no daylight saving
 _YMD = re.compile(r"^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$")
 _YMD8 = re.compile(r"^(20\d{2})(\d{2})(\d{2})$")
 _NUMERIC = re.compile(r"^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$")
@@ -132,6 +136,7 @@ class ParseResult:
     skipped: int = 0
     exact_duplicates: int = 0
     time_status: str = "none"       # all | partial | none
+    row_order: str = "oldest_first"  # the order applied
 
 
 def _msg(code: str, message: str) -> dict:
@@ -252,6 +257,17 @@ def _mk_time(h: int, m: int, s: int) -> Optional[time]:
         return None
 
 
+def _to_ist(d: date, t: time, zone: str) -> datetime:
+    """A clock time written with ``zone`` (Z or +hh:mm) as India time."""
+    offset = timedelta(0)
+    if zone != "Z":
+        hours, minutes = int(zone[1:3]), int(zone[-2:])
+        if hours > 14 or minutes > 59:
+            raise ValueError("time")
+        offset = timedelta(hours=hours, minutes=minutes) * (-1 if zone[0] == "-" else 1)
+    return datetime.combine(d, t) - offset + _IST_OFFSET
+
+
 def parse_time(v: Any) -> Optional[time]:
     """A clock time or None; ValueError when a non-blank value is not a time."""
     if _empty(v):
@@ -270,6 +286,10 @@ def parse_time(v: Any) -> Optional[time]:
     s = str(v).strip()
     if len(s) > _MAX_DATE_CHARS:
         raise ValueError("time")
+    if z := _ZONED_TIME.match(s):
+        t = parse_time(z["t"])
+        # midnight means "date only", so it is not shifted
+        return t if t == time(0, 0) else _to_ist(date(2000, 1, 2), t, z["z"]).time()
     m = _TIME.match(s)
     if not m:
         tail = _TIME_TAIL.match(s)
@@ -298,10 +318,11 @@ def _mk_date(y: int, m: int, d: int) -> Optional[date]:
         return None
 
 
-def _split_date(v: Any) -> tuple[str, Optional[str]]:
+def _split_date(v: Any) -> tuple[str, Optional[str], Optional[str]]:
+    """(date text, time text, zone) of a text cell."""
     text = str(v).strip()
     m = _TIME_TAIL.match(text) if len(text) <= _MAX_DATE_CHARS else None
-    return (m["d"].strip(), m["t"]) if m else (text[:_MAX_DATE_CHARS + 1], None)
+    return (m["d"].strip(), m["t"], m["z"]) if m else (text[:_MAX_DATE_CHARS + 1], None, None)
 
 
 def parse_date_value(v: Any, fmt: Optional[str]) -> tuple[date, Optional[time]]:
@@ -318,9 +339,12 @@ def parse_date_value(v: Any, fmt: Optional[str]) -> tuple[date, Optional[time]]:
         full = datetime(1899, 12, 30) + timedelta(seconds=round(float(v) * 86400))
         d, t = full.date(), full.time()
     else:
-        text, ttext = _split_date(v)
+        text, ttext, zone = _split_date(v)
         d = _date_from_text(text, fmt)
         t = parse_time(ttext) if ttext else None
+        if zone and t is not None and t != time(0, 0):   # the IST day can differ from the written one
+            full = _to_ist(d, t, zone)
+            d, t = full.date(), full.time()
     if t == time(0, 0):
         t = None
     return to_date(d), t
@@ -586,8 +610,8 @@ def guess_mapping(sh: Sheet) -> dict:
     if split:
         cols["underlying"] = find("underlying", used)
         split = cols["underlying"] is not None
-    if not split:
-        cols["underlying"] = cols["expiry"] = cols["strike"] = cols["option_type"] = None
+    if not split:   # a separate expiry column is kept: it gives monthly contracts their day
+        cols["underlying"] = cols["strike"] = cols["option_type"] = None
         cols["symbol"] = find("symbol", used)
 
     dates = analyse_dates(column_values(sh, cols["trade_date"]))
@@ -633,18 +657,48 @@ def guess_row_order(sh: Sheet, cols: dict[str, Optional[int]], fmt: Optional[str
 # ── rows ───────────────────────────────────────────────────────────────────────
 
 
-def _is_footer(row: list[Any], cols: dict[str, Optional[int]], contract_col: Optional[int]) -> bool:
+_TOTAL_LABEL = re.compile(r"^(grand |sub ?)?total")
+_NUMBER_LIKE = re.compile(r"^(?:rs\.?|inr|[\s₹$(+\-.])*\d", re.I)
+
+
+def _is_footer(row: list[Any], cols: dict[str, Optional[int]], contract_col: Optional[int],
+               side_map: dict[str, str]) -> bool:
+    """A total or note row: no date and no contract and no trade facts, or labelled "total" with no
+    readable date and no buy/sell value."""
     d = _cell(row, cols.get("trade_date"))
+    side = _text(_cell(row, cols.get("side"))).casefold()
+    labelled = bool(_TOTAL_LABEL.match(next((str(c).strip().lower() for c in row if not _empty(c)), "")))
     if _empty(d) and _empty(_cell(row, contract_col)):
-        return True
-    first = next((str(c).strip().lower() for c in row if not _empty(c)), "")
-    if not re.match(r"^(grand |sub ?)?total", first):
+        has_side = side in side_map or side in _SIDE_WORDS
+        has_number = any(_NUMBER_LIKE.match(_text(_cell(row, cols.get(f)))) for f in ("quantity", "price"))
+        return not has_side and (labelled or not has_number)
+    if not labelled or side in side_map or side in _SIDE_WORDS:
         return False
     try:
         parse_date_value(d, "dmy")
     except ValueError:
         return True
     return False
+
+
+def with_expiry(c: Contract, exp_v: Any, exp_fmt: Optional[str]) -> Contract:
+    """One-column mode with a separate expiry column: it must agree with the contract's month, and it
+    supplies the day when the contract text has none.  The contract text stays the row's identity."""
+    if _empty(exp_v):
+        return c
+    exp: Optional[date] = None
+    m = _MONYEAR.match(exp_v.strip()) if isinstance(exp_v, str) else None
+    if m:
+        ym = f"{int(m[2]):04d}-{_MONTHS[m[1][:3].upper()]:02d}"
+    else:
+        try:
+            exp = parse_date_value(exp_v, exp_fmt)[0]
+        except ValueError as e:
+            raise RowReject("expiry", "bad_expiry", "expiry date is not readable", exp_v) from e
+        ym = f"{exp.year:04d}-{exp.month:02d}"
+    if ym != c.expiry_ym:
+        raise RowReject("expiry", "expiry_mismatch", "expiry date does not match the contract month", exp_v)
+    return replace(c, expiry_date=c.expiry_date or exp)
 
 
 def missing_mapping(mapping: dict, width: int) -> list[str]:
@@ -685,7 +739,7 @@ def parse_rows(sh: Sheet, mapping: dict, *, aliases: Optional[dict[str, str]] = 
     split = mapping["contract_mode"] == "split"
     formats: dict[str, Optional[str]] = {}
     for key, col, label in (("date_format", cols["trade_date"], "trade date"),
-                            ("expiry_date_format", cols["expiry"] if split else None, "expiry date")):
+                            ("expiry_date_format", cols["expiry"], "expiry date")):
         if col is None:
             formats[key] = None
             continue
@@ -708,7 +762,7 @@ def parse_rows(sh: Sheet, mapping: dict, *, aliases: Optional[dict[str, str]] = 
         if all(_empty(c) for c in row):
             continue
         rn = sh.header_idx + 2 + off
-        if _is_footer(row, cols, contract_col):
+        if _is_footer(row, cols, contract_col, side_map):
             footers += 1
             continue
         res.total += 1
@@ -718,6 +772,8 @@ def parse_rows(sh: Sheet, mapping: dict, *, aliases: Optional[dict[str, str]] = 
                     "underlying", "expiry", "strike", "option_type")), formats["expiry_date_format"], aliases)
             else:
                 c = parse_contract_symbol(_cell(row, cols["symbol"]), aliases)
+                if cols["expiry"] is not None:
+                    c = with_expiry(c, _cell(row, cols["expiry"]), formats["expiry_date_format"])
             raw_date = _cell(row, cols["trade_date"])
             if _empty(raw_date):
                 raise RowReject("trade_date", "missing_date", "trade date is blank", raw_date)
@@ -795,7 +851,9 @@ def parse_rows(sh: Sheet, mapping: dict, *, aliases: Optional[dict[str, str]] = 
                                    "value": _text(e.value)})
 
     res.lot_keys_needed = sorted(lot_keys)
-    had_time = _finalise(res, mapping.get("row_order") or "oldest_first")
+    order = mapping.get("row_order") or guess_row_order(sh, cols, formats["date_format"])
+    res.row_order = "newest_first" if order == "newest_first" else "oldest_first"
+    had_time = _finalise(res, res.row_order)
     if unmapped:
         res.blockers.append(_msg("side_values_unmapped", "Say what each buy/sell value means"))
     if not res.trades:

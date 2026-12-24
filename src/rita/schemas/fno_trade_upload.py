@@ -137,6 +137,7 @@ class RowErrorOut(BaseModel):
 class PreviewResponse(BaseModel):
     ok: bool
     blockers: list[Note] = Field(default_factory=list)
+    row_order: Literal["oldest_first", "newest_first"] = "oldest_first"   # order applied
     preview_token: str
     counts: PreviewCounts
     rows: list[PreviewRow] = Field(default_factory=list)

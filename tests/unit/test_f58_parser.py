@@ -193,3 +193,81 @@ def test_oversized_cells_are_rejected_quickly():
     raw = h.csv_bytes(h.HEADER, [[h.SYM, long, long, "Buy", "1," * 30_000, 1], *h.rows()])
     res = h.parse(raw, date_format="dmy")
     assert res.rejected == 1 and len(res.errors[0]["value"]) <= 60
+
+
+# ── code review fixes ──────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("text,fmt", [("25-01-2025", "dmy"), ("25-Jan-2025", None), ("2025-01-25", "ymd")])
+@pytest.mark.parametrize("tail,when", [
+    ("", None), (" 09:31:00", time(9, 31)), (" 09:31:00+05:30", time(9, 31)), (" 04:01:00Z", time(9, 31)),
+    ("T09:31:00+0530", time(9, 31)), ("T06:01:00+02:00", time(9, 31)),
+])
+def test_dash_dates_with_and_without_time_and_zone(text, fmt, tail, when):
+    assert tsp.parse_date_value(text + tail, fmt) == (date(2025, 1, 25), when)
+
+
+@pytest.mark.parametrize("day,day2", [("25-01-2025", "27-01-2025"), ("02-Jan-2025", "13-Jan-2025"),
+                                      ("2025-01-02", "2025-01-13"), ("2025-01-02Z", "2025-01-13+05:30")])
+def test_dash_dates_without_time_are_read_from_a_sheet(day, day2):
+    header = ["Scrip", "Trade Date", "Buy/Sell", "Qty", "Rate"]
+    sym = "NIFTY25JAN24000CE"
+    res = h.parse(h.csv_bytes(header, [[sym, day, "Buy", 100, 10], [sym, day2, "Sell", 100, 12]]))
+    assert not res.blockers and res.rejected == 0 and len(res.trades) == 2
+    assert all(t.trade_time is None for t in res.trades)
+
+
+@pytest.mark.parametrize("expiry", ["28-01-2025", "28-Jan-2025", "2025-01-28", "2025-01-28T00:00:00Z",
+                                    "28-01-2025 15:30:00", "2025-01-28 15:30:00+05:30"])
+def test_split_column_expiry_forms(expiry):
+    c = tsp.parse_contract_split("NIFTY", expiry, 24000, "CE", "dmy", {})
+    assert c.expiry_date == date(2025, 1, 28)
+
+
+def test_zoned_times_are_converted_to_ist():
+    assert tsp.parse_date_value("2025-01-24T20:00:00Z", None) == (date(2025, 1, 25), time(1, 30))
+    assert tsp.parse_time("04:00:00Z") == time(9, 30)
+    assert tsp.parse_time("2025-01-25T04:00:00+00:00") == time(9, 30)
+    assert tsp.parse_time("09:30:00") == time(9, 30)
+
+
+@pytest.mark.parametrize("orphan", [[None, None, None, "Sell", 75, 12], [None, None, None, "Sell", None, None],
+                                    [None, None, None, None, 75, 12], ["", "", "", "S", "75", ""]])
+def test_rows_with_trade_facts_are_unreadable_not_ignored(orphan):
+    raw = h.csv_bytes(h.HEADER, [*h.rows(), orphan])
+    res = h.parse(raw)
+    assert res.rejected == 1 and res.total == 4 and res.errors[0]["message"] == "contract is blank"
+    assert "footer_rows_skipped" not in _codes(res.warnings)
+
+
+@pytest.mark.parametrize("footer", [["Total", None, None, None, 250, 32], [None, None, None, "Total", 250, None],
+                                    [None, None, "Note: charges excluded", None, None, None]])
+def test_total_and_note_rows_are_still_ignored(footer):
+    res = h.parse(h.csv_bytes(h.HEADER, [*h.rows(), footer]))
+    assert res.rejected == 0 and res.total == 3 and "footer_rows_skipped" in _codes(res.warnings)
+
+
+EXP_HEADER = ["symbol", "expiry_date", "trade_date", "trade_type", "quantity", "price"]
+
+
+def test_separate_expiry_column_gives_monthly_contracts_their_day():
+    raw = h.csv_bytes(EXP_HEADER, [
+        ["NIFTY26OCT24000CE", "2026-10-27", "2026-10-01", "buy", 100, 10],
+        ["NIFTY26OCT24000CE", "", "2026-10-02", "sell", 50, 10],
+        ["NIFTY26OCT24000CE", "2026-11-24", "2026-10-02", "sell", 50, 10]])
+    m = h.guessed(raw)
+    assert m["contract_mode"] == "symbol" and m["columns"]["expiry"] == 1
+    res = h.parse(raw)
+    assert [t.expiry_date for t in res.trades] == [date(2026, 10, 27), None]
+    assert [t.symbol for t in res.trades] == ["NIFTY26OCT24000CE"] * 2
+    assert res.rejected == 1 and res.errors[0]["code"] == "expiry_mismatch"
+
+
+def test_row_order_is_guessed_once_the_date_order_is_chosen():
+    raw = h.csv_bytes(h.HEADER, [[h.SYM, "02/10/2026", "", "Sell", 100, 12],
+                                 [h.SYM, "01/10/2026", "", "Buy", 100, 10]])
+    assert h.guessed(raw)["row_order"] is None
+    res = h.parse(raw, date_format="dmy")
+    assert res.row_order == "newest_first" and [t.trade_type for t in res.trades] == ["buy", "sell"]
+    kept = h.parse(raw, date_format="dmy", row_order="oldest_first")
+    assert kept.row_order == "oldest_first" and kept.trades[0].trade_type == "sell"

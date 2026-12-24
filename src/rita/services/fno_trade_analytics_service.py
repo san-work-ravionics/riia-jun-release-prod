@@ -91,6 +91,9 @@ _RELATED = {"book_against_market": ("bias_limit",), "loses_on_down_days": ("bias
             "expiry_day_loss": ("expiry_proximity_entries",)}
 
 
+_SPOT_CHART_SLOTS = 2   # chart slots of the Spot vs P&L card (fno.html)
+
+
 @dataclass(frozen=True)
 class AnalyticsParams:
     underlying: str = "ALL"
@@ -154,8 +157,12 @@ class FnoTradeAnalyticsService:
     # ── data source ────────────────────────────────────────────────────────────
 
     def upload_underlyings(self, user_id: str, dataset_id: str) -> list[str]:
-        """Underlyings of one of the caller's uploads; UploadNotFound otherwise."""
-        return self._source(user_id, AnalyticsParams(dataset_id=dataset_id)).underlyings
+        """All underlyings of one of the caller's uploads (a futures-only one is a valid, empty
+        choice); UploadNotFound otherwise."""
+        row = self._uploads.get_set(user_id, dataset_id)
+        if row is None:
+            raise UploadNotFound()
+        return list(json.loads(row.underlyings))
 
     def _source(self, user_id: str, p: AnalyticsParams) -> DataSource:
         if p.dataset_id is None:
@@ -307,6 +314,9 @@ class FnoTradeAnalyticsService:
             for block in view["underlyings"]:
                 if block["reason"] == "spot_unavailable":
                     block["totals"]["estimated_realised"] = None
+                if block["unrealised_snapshot"]["reason"] == "no_pnl_sheet":
+                    block["unrealised_snapshot"]["reason"] = None   # shown as "not available"
+            self._order_spot_blocks(view)
         rules, _vetoes = spot_rules(ctx, view)
         obs_ids = {o["id"] for b in view["underlyings"] for o in b["observations"]}
         rule_ids = {r["id"] for r in rules}
@@ -319,6 +329,18 @@ class FnoTradeAnalyticsService:
         improvement = {"disclaimer": DISCLAIMER, "baseline_pnl": an._r(sum(t.pnl for t in ctx.trades)),
                        "rules": [r for r in rules if r["id"] in SPOT_RULE_IDS], "related": related}
         return SpotVsPnlResponse(**env, **view, improvement=improvement)
+
+    def _order_spot_blocks(self, view: dict[str, Any]) -> None:
+        """The page charts the first two underlyings: configured ones first, then those with price
+        history.  Any others are named, so none goes missing without a word."""
+        first = list(self._cfg.underlyings)
+        view["underlyings"].sort(key=lambda b: (
+            first.index(b["underlying"]) if b["underlying"] in first else len(first),
+            not b["available"], b["underlying"]))
+        rest = [b["underlying"] for b in view["underlyings"][_SPOT_CHART_SLOTS:]]
+        if rest:
+            view["delta1_note"] += (" Charts are shown for the first two underlyings only. To see the chart for "
+                                    f"{', '.join(rest)}, choose it in the underlying list above.")
 
     def rolls(self, user_id: str, p: AnalyticsParams) -> RollsResponse:
         src = self._source(user_id, p)

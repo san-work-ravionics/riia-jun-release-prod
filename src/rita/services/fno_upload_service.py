@@ -88,7 +88,7 @@ class FnoUploadService:
         dates = exps = None
         if cols.get("trade_date") is not None:
             dates = tsp.analyse_dates(tsp.column_values(sh, cols["trade_date"]))
-        if mapping.contract_mode == "split" and cols.get("expiry") is not None:
+        if cols.get("expiry") is not None:
             exps = tsp.analyse_dates(tsp.column_values(sh, cols["expiry"]))
         summary = self._summary(res) if res.trades else None
         rows = [{
@@ -115,7 +115,7 @@ class FnoUploadService:
             lot_keys_needed=res.lot_keys_needed,
             limitations=self._limitations(summary) if summary else [],
             date_analysis={"trade_date": dates, "expiry": exps} if dates else None,
-            side_values=tsp.side_values(sh, cols.get("side")))
+            side_values=tsp.side_values(sh, cols.get("side")), row_order=res.row_order)
 
     def commit(self, user_id: str, raw: bytes, file_name: str, mapping: UploadMapping,
                token: str, name: str, accept_rejected: bool) -> UploadCommitResponse:

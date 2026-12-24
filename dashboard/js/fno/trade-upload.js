@@ -16,7 +16,7 @@ const _BASE = '/api/v1/workflow/fno/trade-uploads';
 const _LIST = '/api/experience/fno/trade-analysis/uploads';
 
 const _FIELDS = [
-  ['symbol', 'Contract', 'symbol'], ['underlying', 'Underlying', 'split'], ['expiry', 'Expiry', 'split'],
+  ['symbol', 'Contract', 'symbol'], ['underlying', 'Underlying', 'split'], ['expiry', 'Expiry'],
   ['strike', 'Strike', 'split'], ['option_type', 'CE/PE', 'split'], ['trade_date', 'Trade date'],
   ['trade_time', 'Trade time (optional)'], ['side', 'Buy/sell', 'side'], ['quantity', 'Quantity'],
   ['price', 'Price'], ['charges', 'Charges (optional)'], ['lot_size', 'Lot size (optional)'],
@@ -42,6 +42,7 @@ let _lotKeys = [];
 let _dates = {};         // trade_date / expiry date analysis for the chosen columns
 let _seq = 0;            // a changed file or choice discards answers still in flight
 let _busy = false;
+let _orderTouched = false;   // the user set "newest first" by hand: never re-guess over it
 
 export const _esc = v => String(v == null ? '' : v)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -234,6 +235,7 @@ function _applyInspect(out) {
   set('ta-up-unit', '');       // always confirmed by the user
   set('ta-up-datefmt', '');
   set('ta-up-expfmt', '');
+  _orderTouched = false;
   const order = _el('ta-up-order');
   if (order) order.checked = out.row_order_guess === 'newest_first';
   const name = _el('ta-up-name');
@@ -288,7 +290,7 @@ function _renderMap() {
 const _dateExample = a => ((a && a.examples && a.examples[0]) || {}).raw || '';
 
 function _renderDates() {
-  [['trade_date', 'ta-up-datefmt', true], ['expiry', 'ta-up-expfmt', _mode() === 'split']].forEach(([key, id, used]) => {
+  [['trade_date', 'ta-up-datefmt', true], ['expiry', 'ta-up-expfmt', _mode() === 'split' || _cols.expiry != null]].forEach(([key, id, used]) => {
     const a = _dates[key];
     const ask = used && !!a && a.status !== 'resolved';
     _show(`${id}-row`, ask);
@@ -324,6 +326,8 @@ export function taUpMapChanged(what, value, i) {
     if (value) _sideMap[raw] = value; else delete _sideMap[raw];
   } else if (what === 'lot_sizes') {
     _lots[_lotKeys[Number(i)]] = value;
+  } else if (what === 'row_order') {
+    _orderTouched = true;
   } else if (what === 'quantity_unit') {
     _renderLots();
   } else if (what === 'contract_mode' || what === 'side_mode') {
@@ -332,10 +336,19 @@ export function taUpMapChanged(what, value, i) {
     _renderSideValues();
   } else if (_FIELDS.some(f => f[0] === what)) {
     _cols[what] = value === '' || value == null ? null : Number(value);
+    // the order guessed from the old date / time column no longer holds
+    if ((what === 'trade_date' || what === 'trade_time') && _inspect) _inspect.row_order_guess = 'unknown';
     // the date and buy/sell questions belonged to the old column; the next preview asks again
     if (what === 'trade_date' || what === 'expiry') { delete _dates[what]; _renderDates(); }
     if (what === 'side') { _sideValues = []; _sideMap = {}; _renderSideValues(); }
   }
+}
+
+// null = let the server guess from the confirmed date order
+function _rowOrder() {
+  const guessed = _inspect.row_order_guess !== 'unknown' && !_val('ta-up-datefmt');
+  if (!_orderTouched && !guessed) return null;
+  return (_el('ta-up-order') || {}).checked ? 'newest_first' : 'oldest_first';
 }
 
 export function _buildMapping() {
@@ -351,10 +364,10 @@ export function _buildMapping() {
   return {
     sheet: _inspect.sheet, header_row: _inspect.header_row, contract_mode: mode, columns,
     date_format: _val('ta-up-datefmt') || null,
-    expiry_date_format: mode === 'split' ? (_val('ta-up-expfmt') || null) : null,
+    expiry_date_format: columns.expiry != null ? (_val('ta-up-expfmt') || null) : null,
     side_mode: sideMode, side_values: sideMode === 'column' ? { ..._sideMap } : {},
     quantity_unit: _val('ta-up-unit') || null, lot_sizes: lots,
-    row_order: (_el('ta-up-order') || {}).checked ? 'newest_first' : 'oldest_first',
+    row_order: _rowOrder(),
   };
 }
 
@@ -379,6 +392,8 @@ function _renderPreview(p) {
   // the server lists only keys still missing: keep the earlier inputs so a typed value can be corrected
   _lotKeys = [...new Set([..._lotKeys, ...(p.lot_keys_needed || [])])].sort();
   _renderLots();
+  const order = _el('ta-up-order');
+  if (order && !_orderTouched && p.row_order) order.checked = p.row_order === 'newest_first';
   const c = p.counts || {};
   const list = items => items.length ? `<ul style="margin:4px 0 4px 18px;padding:0">${items.map(x => `<li>${_esc(x)}</li>`).join('')}</ul>` : '';
   const range = p.date_from ? `<div>${_esc(p.date_from)} → ${_esc(p.date_to)} · ${_esc((p.underlyings || []).join(', '))}</div>` : '';

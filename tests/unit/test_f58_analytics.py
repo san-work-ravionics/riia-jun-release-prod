@@ -106,3 +106,45 @@ def test_charges_lots_and_spot_are_used_when_the_sheet_has_them(db_session):
     assert out["foundation"]["fifo_totals"]["estimated_pnl"] is None
     off = _run(db_session, ds, include_lots=False)
     assert off["buildup"]["lots"]["lots_available"] is False
+
+
+# ── code review fixes ──────────────────────────────────────────────────────────
+
+
+def _closes(db, underlying):
+    for i in range(20):
+        d = date(2025, 1, 13 + i) if i < 19 else date(2025, 2, 3)
+        db.add(MarketDataCacheModel(cache_id=f"{underlying}-{d}", date=d, underlying=underlying, open=1000.0,
+                                    high=1000.0, low=1000.0, close=1000.0 + i, recorded_at=datetime(2025, 3, 1)))
+    db.commit()
+
+
+def test_monthly_contract_with_an_expiry_column_is_settled(db_session):
+    _closes(db_session, "NIFTY")
+    header = ["symbol", "expiry_date", "trade_date", "trade_type", "quantity", "price"]
+    ds = _save(db_session, header=header,
+               rows=[["NIFTY25JAN900CE", "2025-01-30", "2025-01-13", "buy", 100, 50]])
+    assert "no_expiry_day" not in {x.code for x in ds.limitations}
+    assert _run(db_session, ds)["foundation"]["fifo_totals"]["estimated_pnl"] is not None
+
+
+def test_spot_view_orders_configured_underlyings_first_and_names_the_uncharted(db_session):
+    rows = []
+    for und in ("AAALTD", "BANKNIFTY", "NIFTY", "ZZZLTD"):
+        rows.append([und, "28/01/2025", 1000, "CE", "13/01/2025", "09:31:00", "Buy", 100, 10])
+    ds = _save(db_session, rows=rows)
+    out = FnoTradeAnalyticsService(db_session, today=TODAY).spot_vs_pnl("u", AnalyticsParams(dataset_id=ds.id))
+    assert [b.underlying for b in out.underlyings] == ["NIFTY", "BANKNIFTY", "AAALTD", "ZZZLTD"]
+    assert "choose it in the underlying list above" in out.delta1_note and "AAALTD, ZZZLTD" in out.delta1_note
+    # A5: no profit and loss sheet wording for an upload with open positions
+    assert all(b.unrealised_snapshot.reason != "no_pnl_sheet" for b in out.underlyings)
+
+
+def test_a_futures_only_underlying_is_a_valid_empty_choice(db_session):
+    rows = _stock_rows() + [["XYZLTD", "28/01/2025", None, "FUT", "16/01/2025", "09:31:00", "Buy", 10, 90]]
+    ds = _save(db_session, rows=rows)
+    svc = FnoTradeAnalyticsService(db_session, today=TODAY)
+    assert "XYZLTD" in ds.underlyings and "XYZLTD" in svc.upload_underlyings("u", ds.id)
+    out = _run(db_session, ds, underlying="XYZLTD")
+    assert {data["available"] for data in out.values()} == {False}
+    assert out["overtrading"]["reason"] == "no_trades_in_scope"
