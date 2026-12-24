@@ -28,6 +28,7 @@ from rita.schemas.fno_trade_upload import (
 )
 from rita.services import trade_sheet_parser as tsp
 from rita.services import trade_sheet_round_trip as tsr
+from rita.services.fno_round_trip_fills import flipped_rows
 
 log = structlog.get_logger(__name__)
 IST = ZoneInfo("Asia/Kolkata")
@@ -41,7 +42,7 @@ _REFUSALS = {
     "rejected_rows_not_accepted": "Some rows could not be read. Confirm that you want to save without them.",
 }
 
-NO_TRADE_DATES = "Your sheet has no trade dates, so results are grouped by expiry."
+NO_TRADE_DATES = "Your sheet has no trade dates, so each trade is dated on its expiry."
 
 
 class UploadNotFound(Exception):
@@ -221,7 +222,7 @@ class FnoUploadService:
             date_to=max(whens).isoformat() if whens else None,
             underlyings=sorted({t.underlying for t in res.rows}),
             lot_keys_needed=res.lot_keys_needed,
-            limitations=[Limitation(code="no_trade_dates", message=NO_TRADE_DATES)] if res.rows else [],
+            limitations=self._round_trip_limitations(res.rows, min(whens)) if res.rows else [],
             date_analysis={"trade_date": tsp.analyse_dates([]), "expiry": exps},
             side_values=tsp.side_values(sh, cols.get("side")))
 
@@ -311,6 +312,23 @@ class FnoUploadService:
             "no_expiry_day_rows": sum(1 for t in options if t.expiry_date is None),
         }
 
+    def _round_trip_limitations(self, rows: list[Any], date_from: date) -> list[Limitation]:
+        """For a whole-trade sheet (parsed or stored rows): the dating rule, then the same notes as
+        any sheet without times, charges or cash."""
+        options = [t for t in rows if t.instrument_type != "FUT"]
+        notes = self._limitations({
+            "date_from": date_from, "underlyings": sorted({t.underlying for t in rows}),
+            "has_charges": False, "time_status": "none", "has_lot_sizes": False,
+            "no_expiry_day_rows": sum(1 for t in options if t.expiry_date is None and t.status != "closed"),
+            "futures_rows": len(rows) - len(options)})
+        out = [Limitation(code="no_trade_dates", message=NO_TRADE_DATES)]
+        flipped = flipped_rows(rows)
+        if flipped:
+            out.append(Limitation(code="side_from_pnl", count=flipped, message=(
+                f"In {flipped} rows the sheet's P/L matches the opposite side, so that side is used.")))
+        # a row is a whole trade, so no position can start before the sheet
+        return out + [n for n in notes if n.code != "history_starts"]
+
     def _limitations(self, s: dict[str, Any]) -> list[Limitation]:
         out: list[Limitation] = []
 
@@ -356,6 +374,9 @@ class FnoUploadService:
             "time_status": row.time_status, "has_lot_sizes": row.has_lot_sizes,
             "no_expiry_day_rows": row.no_expiry_day_rows, "futures_rows": row.futures_rows}
         round_trip = self._repo.round_trip_set(row.user_id, row.id) is not None
+        limitations = (self._round_trip_limitations(
+            self._repo.round_trips(row.user_id, row.id), row.date_from)
+            if round_trip else self._limitations(summary))
         return Dataset(
             layout="round_trip" if round_trip else "fills",
             id=row.id, name=row.name, file_name=row.file_name, created_at=created.isoformat(),
@@ -364,5 +385,4 @@ class FnoUploadService:
             underlyings=underlyings, expiry_months=json.loads(row.expiry_months),
             has_time=row.time_status != "none", has_charges=row.has_charges,
             has_lot_sizes=row.has_lot_sizes,
-            limitations=[Limitation(code="no_trade_dates", message=NO_TRADE_DATES)] if round_trip
-            else self._limitations(summary))
+            limitations=limitations)

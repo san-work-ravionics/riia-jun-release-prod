@@ -177,7 +177,9 @@ def test_preview_save_results_guard_and_delete(client, user):
     p, s = _save(client, raw)
     assert p["ok"] and p["layout"] == "round_trip" and p["rows"] == [] and len(p["round_trip_rows"]) == 6
     assert p["counts"] == {"total": 8, "readable": 6, "rejected": 1, "not_analysed": 1, "exact_duplicates": 0}
-    assert [x["code"] for x in p["limitations"]] == ["no_trade_dates"]
+    codes = [x["code"] for x in p["limitations"]]
+    assert codes[0] == "no_trade_dates" and {"no_cash", "no_charges", "no_fill_time"} <= set(codes)
+    assert "history_starts" not in codes and [x["code"] for x in ds_limits(s)] == codes
     ds = s["dataset"]
     assert s["status"] == "saved" and ds["layout"] == "round_trip" and ds["rows_saved"] == 6
     assert ds["date_from"] == "2025-03-27" and ds["date_to"] == "2026-04-30"
@@ -200,8 +202,8 @@ def test_preview_save_results_guard_and_delete(client, user):
 
     for panel in ("foundation", "overtrading", "buildup", "market-turn", "margin-trap", "suggestions",
                   "spot-vs-pnl", "rolls"):
-        bad = client.get(AN + panel, params={"dataset_id": ds["id"]})
-        assert bad.status_code == 422 and bad.json()["detail"]["code"] == "round_trip_dataset", panel
+        got = client.get(AN + panel, params={"dataset_id": ds["id"]})
+        assert got.status_code == 200, (panel, got.text)
 
     assert _save(client, raw)[1]["reason"] == "duplicate_file"
     user.id = "someone-else"
@@ -211,6 +213,10 @@ def test_preview_save_results_guard_and_delete(client, user):
     assert client.delete(f"{UP}/{ds['id']}?confirm=true").json() == {"deleted": {"sets": 1, "trades": 6}}
     assert client.get(f"{LIST}/{ds['id']}/results").status_code == 404
     assert client.get(LIST).json()["datasets"] == []
+
+
+def ds_limits(saved):
+    return saved["dataset"]["limitations"]
 
 
 def test_rejected_rows_need_the_tick_but_equity_rows_do_not(client, user):
@@ -347,4 +353,4 @@ def test_static_wiring():
                   "ta-up-rows-wrap", "ta-up-rows-head"):
         assert html.count(f'id="{el_id}"') == 1, el_id
     ta = (ROOT / "dashboard/js/fno/trade-analysis.js").read_text(encoding="utf-8")
-    assert "if (_roundTrip) return loadRoundTrip(_source);" in ta
+    assert "_roundTrip ? loadRoundTrip(_source)" in ta
