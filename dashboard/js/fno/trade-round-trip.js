@@ -1,5 +1,5 @@
 // ── FnO Trade Analysis — results of a sheet with one row per whole trade (F58) ──
-// Such a sheet has no trade dates, so this is the only view for it: totals, group tables and the
+// Such a sheet has no trade dates.  Its own view beside the analytics tabs: totals, group tables and the
 // open positions.  Every figure comes from the server.
 //   GET /api/experience/fno/trade-analysis/uploads/{id}/results
 // PERSONAL DATA: names, symbols and strategies are the user's own text -> always _esc.

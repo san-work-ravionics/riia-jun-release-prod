@@ -1334,7 +1334,6 @@ function _query() {
 // F42 P6 lifecycle: (1) reset _cache, (2) allSettled, (3) _seq guard, (4) fill _cache from the settled results,
 // (5) only then run the per-panel renderers (so any renderer may read any cache key), then the joined views.
 export async function loadAnalyticsPanels() {
-  if ((taGetFilters() || {}).roundTrip) return;   // F58: a sheet without trade dates has its own view
   _spotSync();   // F42 P4: closed card only marks itself stale; an open one reloads
   const seq = ++_seq;
   Object.keys(_cache).forEach(k => { _cache[k] = null; });

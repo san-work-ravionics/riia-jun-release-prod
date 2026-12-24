@@ -29,9 +29,8 @@ from rita.schemas.fno_trade_analytics import (
 )
 from rita.services import kite_market_data as kmc
 from rita.services.fno_trade_analytics_service import (
-    AnalyticsParams, FnoTradeAnalyticsService, RoundTripDataset, UploadNotFound,
+    AnalyticsParams, FnoTradeAnalyticsService, UploadNotFound,
 )
-from rita.services.fno_upload_service import NO_TRADE_DATES
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/api/v1/experience/fno", tags=["experience:fno-trade-analytics"])
@@ -60,9 +59,6 @@ def _params(
             allowed = svc.upload_underlyings(current_user.id, dataset_id)
         except UploadNotFound as exc:
             raise HTTPException(status_code=404, detail="Upload not found") from exc
-        except RoundTripDataset as exc:
-            raise HTTPException(status_code=422, detail={
-                "code": "round_trip_dataset", "message": NO_TRADE_DATES}) from exc
     if underlying != "ALL" and underlying not in allowed:
         raise HTTPException(status_code=422, detail="underlying must be ALL or a configured underlying")
     return AnalyticsParams(underlying, expiry_month, date_from, date_to, include_expiry_estimate,

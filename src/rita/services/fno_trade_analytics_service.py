@@ -30,6 +30,7 @@ from rita.schemas.fno_trade_analytics import (
     OvertradingResponse, Quality, RollsResponse, SpotVsPnlResponse, SuggestionsResponse, Tags,
 )
 from rita.services import fno_trade_analytics as an
+from rita.services.fno_round_trip_fills import RoundTripTradeSource
 from rita.services.fno_trade_fifo import Fill, SpotSeries, run_fifo
 from rita.services import fno_trade_rolls as rolls_mod
 from rita.services import fno_trade_spot_pnl as spot_pnl
@@ -62,6 +63,14 @@ _UPLOAD_ASSUMPTIONS = [
     "new position of the opposite side.",
     "A row without a time keeps the row order of the sheet within its day.",
 ]
+_ROUND_TRIP_ASSUMPTIONS = [
+    "Your sheet has no trade dates, so each trade is dated on its expiry.",
+    "Each row of the sheet is matched to itself: its entry, then its exit.",
+    "Quantities are contract units.",
+    "Expired lots without an exit are closed at spot-intrinsic as a flagged ESTIMATE, separate from "
+    "measured P&L, only where the expiry day and spot history are known.",
+]
+_ROUND_TRIP_SIDE = "In {count} rows the sheet's P/L matches the opposite side, so that side is used."
 _UPLOAD_FOUNDATION_DEF = "FIFO lot matching of the option fills in your uploaded sheet."
 
 _DEFS = {
@@ -109,10 +118,6 @@ class UploadNotFound(Exception):
     """Unknown dataset id, or another user's."""
 
 
-class RoundTripDataset(Exception):
-    """A sheet without trade dates: these date-based panels do not apply to it."""
-
-
 @dataclass(frozen=True)
 class DataSource:
     """Where the rows come from and which scope applies (Console: config; upload: the dataset)."""
@@ -125,6 +130,7 @@ class DataSource:
     year: int
     date_from: date
     is_upload: bool = False
+    date_to: Optional[date] = None      # last trade date when it can be after today
 
 
 def lot_info_from_master(master: Any) -> an.LotInfo:
@@ -166,8 +172,6 @@ class FnoTradeAnalyticsService:
         row = self._uploads.get_set(user_id, dataset_id)
         if row is None:
             raise UploadNotFound()
-        if self._uploads.round_trip_set(user_id, dataset_id) is not None:
-            raise RoundTripDataset()
         return list(json.loads(row.underlyings))
 
     def _source(self, user_id: str, p: AnalyticsParams) -> DataSource:
@@ -180,9 +184,9 @@ class FnoTradeAnalyticsService:
         row = self._uploads.get_set(user_id, p.dataset_id)
         if row is None:
             raise UploadNotFound()
-        if self._uploads.round_trip_set(user_id, p.dataset_id) is not None:
-            raise RoundTripDataset()
-        trades = UploadTradeRepo(self._db, row.id, row.rows_rejected)
+        round_trip = self._uploads.round_trip_set(user_id, p.dataset_id) is not None
+        trades: Any = (RoundTripTradeSource(self._uploads.round_trips(user_id, row.id), row.rows_rejected)
+                       if round_trip else UploadTradeRepo(self._db, row.id, row.rows_rejected))
         charges = (UploadCharge(row.date_from, row.date_to, float(row.charges_total))
                    if row.has_charges and row.charges_total is not None else None)
         yms = list(json.loads(row.expiry_months))
@@ -190,7 +194,7 @@ class FnoTradeAnalyticsService:
         return DataSource(
             trades, UploadPnlRepo(charges), UploadLedgerRepo(), trades.option_underlyings(user_id), yms,
             sorted({int(ym[5:]) for ym in yms}), years.pop() if len(years) == 1 else 0,
-            row.date_from, is_upload=True)
+            row.date_from, is_upload=True, date_to=trades.last_date if round_trip else None)
 
     def _lots(self, user_id: str, p: AnalyticsParams, src: DataSource, master: Any) -> an.LotInfo:
         if not p.include_lots:
@@ -428,7 +432,8 @@ class FnoTradeAnalyticsService:
         cfg = self._cfg
         as_of = self._as_of()
         d_from = p.date_from or src.date_from
-        d_to = p.date_to or as_of
+        # a whole-trade sheet dates a trade on its expiry, which can be after today
+        d_to = p.date_to or max(as_of, src.date_to or as_of)
         cov = src.trades.coverage(user_id)
         if not (cov["count"] or src.pnl.coverage(user_id)["line_count"]
                 or src.ledger.coverage(user_id)["count"]):
@@ -466,9 +471,12 @@ class FnoTradeAnalyticsService:
              lots_cov: Optional[float] = None, ledger_gap: Optional[int] = None) -> dict[str, Any]:
         res = ctx.res
         window_days = {e.fill.trade_date for e in ctx.events}
+        by_day: dict[date, set[str]] = {}
+        for e in ctx.events:
+            by_day.setdefault(e.fill.trade_date, set()).add(e.fill.underlying)
         missing = 0
         for d in window_days:
-            und = {e.fill.underlying for e in ctx.events if e.fill.trade_date == d}
+            und = by_day[d]
             if any(not (ctx.spot.get(u) and ctx.spot[u].exact(d) is not None) for u in und):
                 missing += 1
         last = max((s.dates[-1] for s in ctx.spot.values()), default=None)
@@ -482,7 +490,7 @@ class FnoTradeAnalyticsService:
         return {"available": True, "reason": None, "message": None, "as_of": self._as_of().isoformat(),
                 "filter": self._filter(p, src, ctx.date_from, ctx.date_to),
                 "definition": self._definition(panel, src),
-                "assumptions": list(_UPLOAD_ASSUMPTIONS) if src.is_upload else [
+                "assumptions": self._upload_assumptions(src) if src.is_upload else [
                     "Quantities are contract units; lots appear only where the Kite master knows the symbol.",
                     "Expiry-held lots are closed at spot-intrinsic as a flagged ESTIMATE, separate from measured "
                     "P&L, and can be switched off with the estimate toggle.",
@@ -492,6 +500,13 @@ class FnoTradeAnalyticsService:
                     "symbols where the P&L sheet points to this is in the reconciliation totals "
                     "(pre_history_symbols)."],
                 "quality": q, "tags": Tags(measured=_TAGS[panel][0], estimated=_TAGS[panel][1])}
+
+    @staticmethod
+    def _upload_assumptions(src: DataSource) -> list[str]:
+        if not isinstance(src.trades, RoundTripTradeSource):
+            return list(_UPLOAD_ASSUMPTIONS)
+        flipped = src.trades.flipped
+        return _ROUND_TRIP_ASSUMPTIONS + ([_ROUND_TRIP_SIDE.format(count=flipped)] if flipped else [])
 
     def _charge_periods(self, user_id: str, src: DataSource) -> list[an.ChargePeriod]:
         by: dict[tuple[date, date], dict[str, float]] = {}

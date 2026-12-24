@@ -20,7 +20,8 @@ let _month = '';
 let _includeClosed = true;
 let _monthsFilled = false;
 let _source = '';        // F58: '' = Zerodha Console data, else an uploaded sheet id (memory only)
-let _roundTrip = false;  // the shown sheet has one row per whole trade: only its results view applies
+let _roundTrip = false;  // the shown sheet has one row per whole trade: it also has a results view
+let _rtTab = 'results';  // tab shown for such a sheet (memory only)
 let _undOptions = null;  // the static underlying options, restored when going back to Console
 
 export const _esc = v => String(v == null ? '' : v)
@@ -226,9 +227,9 @@ export async function loadTradeAnalysis() {
   taInitTabs();  // idempotent; restores the remembered tab
   loadImportPanel();  // F42 P2 — independent of the live Kite feed; never throws
   loadUploads();      // F58 — the caller's uploaded sheets; never throws
-  if (_roundTrip) return loadRoundTrip(_source);   // no trade dates: no date-based panels, no live Kite
+  const results = _roundTrip ? loadRoundTrip(_source) : null;   // beside the same analytics
   loadAnalyticsPanels().catch(() => {});  // F42 P3 — six analytics panels, each fails on its own
-  return _source ? Promise.resolve() : _loadLive();   // live Kite belongs to the Console view only
+  return _source ? Promise.resolve(results) : _loadLive();   // live Kite belongs to the Console view only
 }
 
 // F58 — which data is shown.
@@ -268,9 +269,7 @@ function _applySourceUi(ds) {
   const closed = document.getElementById('ta-include-closed');
   _show(closed && closed.parentElement, !ds);
   _show(document.querySelector('[data-ta-tabbtn="live"]'), !ds);
-  _show(document.getElementById('ta-filters'), !_roundTrip);
   _show(document.querySelector('[data-ta-tabbtn="results"]'), _roundTrip);
-  ['behaviour', 'market', 'suggestions'].forEach(t => _show(document.querySelector(`[data-ta-tabbtn="${t}"]`), !_roundTrip));
   setEl('ta-an-source-label', ds ? 'Analytics' : 'Analytics (from your imported Console data)');
   if (ds) {
     _show(document.getElementById('ta-sample-banner'), false);
@@ -287,6 +286,7 @@ export function taSetSource(ds) {
   if (id === _source) return Promise.resolve();
   _source = id;
   _roundTrip = !!ds && ds.layout === 'round_trip';
+  _rtTab = 'results';
   _und = 'ALL';
   _month = '';
   _monthsFilled = false;
@@ -301,7 +301,6 @@ export function taSetSource(ds) {
 
 // Current page filters (read by the P3 analytics module so it reuses the same selectors).
 export function taGetFilters() {
-  if (_roundTrip) return { underlying: _und, month: _month, dataset: _source, roundTrip: true };
   return _source ? { underlying: _und, month: _month, dataset: _source } : { underlying: _und, month: _month };
 }
 
@@ -326,12 +325,15 @@ export function taRefresh() {
 
 // ── Page tabs: the page is long, so each group of cards is one tab (visibility only; data loads as before) ──
 const _TA_TABS = ['behaviour', 'market', 'suggestions', 'import', 'live'];
-const _RT_TABS = ['results', 'import'];
+const _RT_TABS = ['results', 'behaviour', 'market', 'suggestions', 'import'];
 const _TA_TAB_KEY = 'rita.fno.tradeAnalysis.tab';
 
 export function taSwitchTab(tab) {
   const tabs = _roundTrip ? _RT_TABS : _TA_TABS;
   const active = tabs.includes(tab) && !(_source && tab === 'live') ? tab : tabs[0];
+  if (_roundTrip) _rtTab = active;
+  // The filters do not narrow the results view, so they are hidden on it.
+  _show(document.getElementById('ta-filters'), active !== 'results');
   document.querySelectorAll('#page-trade-analysis [data-ta-tab]').forEach(el => {
     el.style.display = el.dataset.taTab.split(' ').includes(active) ? '' : 'none';
   });
@@ -348,5 +350,5 @@ export function taSwitchTab(tab) {
 export function taInitTabs() {
   let saved = null;
   try { saved = localStorage.getItem(_TA_TAB_KEY); } catch (e) { /* ignore */ }
-  taSwitchTab(saved);
+  taSwitchTab(_roundTrip ? _rtTab : saved);
 }
