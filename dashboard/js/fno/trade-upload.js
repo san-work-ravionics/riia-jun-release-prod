@@ -178,6 +178,15 @@ function _syncButtons() {
   const save = _el('ta-up-save-btn');
   const accept = !!(_el('ta-up-accept') || {}).checked;
   if (save) save.disabled = _busy || !_preview || !_preview.ok || (_preview.counts.rejected > 0 && !accept);
+  // say why Save is blocked, right beside the button
+  const why = _el('ta-up-save-why');
+  if (why) {
+    let text = '';
+    if (_busy) text = 'Working…';
+    else if (_preview && !_preview.ok) text = `Cannot save yet: ${(_preview.blockers || []).map(_blockerText).join('; ')}`;
+    else if (_preview && _preview.counts.rejected > 0 && !accept) text = 'To save, tick the box above about unreadable rows.';
+    why.textContent = text;
+  }
   const prev = _el('ta-up-preview-btn');
   if (prev) prev.disabled = _busy || !_inspect;
 }
