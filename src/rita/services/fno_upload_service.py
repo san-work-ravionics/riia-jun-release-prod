@@ -33,7 +33,7 @@ IST = ZoneInfo("Asia/Kolkata")
 
 _REFUSALS = {
     "token_mismatch": "The file or the column choices changed since the preview. Preview again.",
-    "duplicate_file": "This file is already saved. Delete it first to upload it again.",
+    "duplicate_file": "This file has already been uploaded.",
     "dataset_limit": "You have reached the limit of saved uploads. Delete one to add another.",
     "blocked_mapping": "Finish the column choices and preview again.",
     "no_readable_rows": "No row could be read, so nothing was saved.",
@@ -226,24 +226,24 @@ class FnoUploadService:
 
         add("no_pnl_sheet", "No profit and loss sheet: reconciliation and sheet unrealised figures "
                             "are not available.")
-        add("no_cash", "No cash ledger: cash, debit streaks and low-cash days are not available.")
+        add("no_cash", "Not available: a trade sheet has no cash balance.")
         if not s["has_charges"]:
-            add("no_charges", "No charges on every row: charges, net figures and break-even are not available.")
+            add("no_charges", "Not available: your sheet has no charges.")
         if s["time_status"] == "none":
-            add("no_fill_time", "No trade times: holding time, bursts, re-entries and rolls are not "
-                                "available; same-day order follows row order.")
+            add("no_fill_time", "Your sheet has no trade times, so trades on the same day follow the order "
+                                "of the rows.")
         elif s["time_status"] == "partial":
             add("partial_fill_time", "Some days have no trade times: time-based figures are limited "
                                      "and same-day order on those days follows row order.")
         pad = timedelta(days=self._cfg.spot_pad_days)
         for u in s["underlyings"]:
             if not self._market.find_closes(u, s["date_from"] - pad, self._as_of()):
-                add("no_spot_history", f"No price history for {u}: market turn, spot vs P&L, adds against "
-                                       "the market and expiry estimates are not available.", underlying=u)
+                add("no_spot_history", f"No price history for {u}, so market comparisons are not available.",
+                    underlying=u)
         if not s["has_lot_sizes"]:
             add("no_lot_sizes", "No lot sizes: quantities are shown in units.")
         start = s["date_from"].isoformat()
-        add("history_starts", f"History starts on {start}: positions opened earlier may appear reversed.",
+        add("history_starts", f"Positions opened before {start} are not in this sheet and may show incorrectly.",
             date=start)
         if s["no_expiry_day_rows"]:
             add("no_expiry_day", "Some contracts have no expiry day: expired positions in them are not "

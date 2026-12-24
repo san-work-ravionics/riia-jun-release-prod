@@ -61,9 +61,12 @@ let _detailBAll = false;    // Table B shows every row instead of the top 10
 
 // ── tiny html helpers (all inputs escaped or numeric) ─────────────────────────────
 
-const _pct = v => v == null ? '—' : `${_num(v, 2)}%`;
+// F58: in an uploaded-sheet view a missing value reads "Not available" (never 0).
+const _isUpload = () => !!(taGetFilters() || {}).dataset;
+const _na = () => _isUpload() ? 'Not available' : '—';
+const _pct = v => v == null ? _na() : `${_num(v, 2)}%`;
 const _cls = v => v == null ? '' : (Number(v) >= 0 ? 'pos' : 'neg');
-const _dash = v => (v == null || v === '') ? '—' : _esc(v);
+const _dash = v => (v == null || v === '') ? _na() : _esc(v);
 // attribute-safe escape (the shared _esc leaves quotes alone)
 const _ea = v => _esc(v).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const _badge = kind => `<span style="font-family:var(--fm);font-size:9px;padding:1px 6px;border-radius:8px;`
@@ -82,22 +85,22 @@ function _scaled(a) {
   return a < 99.95e7 ? `${_f1(a / 1e7)}Cr` : `${Math.round(a / 1e7)}Cr`;   // >= 99.95 Cr: no decimals (stays <= 8 chars)
 }
 export function _numShort(v) {
-  if (v == null || Number.isNaN(Number(v))) return '—';
+  if (v == null || Number.isNaN(Number(v))) return _na();
   const n = Number(v), a = Math.abs(n);
   return a < 1e5 ? `${_sgn(n)}${Math.round(a).toLocaleString('en-IN')}` : `${_sgn(n)}${_scaled(a)}`;
 }
 export function _pnlShort(v) {
-  if (v == null || Number.isNaN(Number(v))) return '—';
+  if (v == null || Number.isNaN(Number(v))) return _na();
   const n = Number(v);
   return `₹${_sgn(n)}${_scaled(Math.abs(n))}`;
 }
 export function _pctShort(v) {
-  if (v == null || Number.isNaN(Number(v))) return '—';
+  if (v == null || Number.isNaN(Number(v))) return _na();
   const n = Number(v);
   return Math.abs(n) >= 10000 ? `${n < 0 ? '<-' : '>'}9999%` : `${_f1(n)}%`;
 }
 export function _ratioShort(v) {
-  if (v == null || Number.isNaN(Number(v))) return '—';
+  if (v == null || Number.isNaN(Number(v))) return _na();
   const n = Number(v);
   return Math.abs(n) >= 100 ? `${n < 0 ? '<-' : '>'}99x` : `${_f1(n)}x`;
 }
@@ -346,7 +349,7 @@ function _renderHoldingChart(h) {
     options: _opts({ plugins: { legend: { display: false } } }),
   } : null);
   setEl('ta-an-holding-empty', has ? (h.median_minutes != null ? `Same-day median ${_num(h.median_minutes, 1)} minutes` : '')
-    : 'No same-day trades');
+    : (_isUpload() && h && h.available === false ? 'Not available' : 'No same-day trades'));
 }
 
 // ── Overtrading ───────────────────────────────────────────────────────────────────────
@@ -374,6 +377,7 @@ function _renderOvertrading(d) {
   const b = d.bursts || {};
   const fpd = a.fills_per_day || {};
   const nz = ch.net_gross_negative;
+  const noCh = _isUpload() && ch.available === false;
   const kp = _kpis([
     _ck('Executions', _numShort(a.fills_total), '', `${_numShort(a.orders_total)} orders`,
       { title: `One order can produce several fills (executions). ${_num(a.fills_total)} executions from ${_num(a.orders_total)} orders.` }),
@@ -383,9 +387,9 @@ function _renderOvertrading(d) {
       { title: `Typical number of fills on a day you traded. Mean ${_num(fpd.mean, 1)}, 90th percentile ${_num(fpd.p90, 1)}, max ${_num(fpd.max)}.` }),
     _ck('Same-day in-and-out', _pctShort(c.churn_qty_pct), '', `${_numShort(c.same_day_trades)} trades`,
       { title: `Share of closed quantity that was opened and closed on the same day. Gross P&L of those trades ${_pnl(c.churn_pnl)}.` }),
-    _ck('Charges vs gross P&L', nz ? '—' : _pctShort(ch.pct_of_gross), '', nz ? 'gross not positive' : `${_pnlShort(ch.est_window)} est.`,
+    _ck('Charges vs gross P&L', nz ? '—' : _pctShort(ch.pct_of_gross), '', noCh ? '' : (nz ? 'gross not positive' : `${_pnlShort(ch.est_window)} est.`),
       { tag: 'est.', title: 'Brokerage and taxes are an estimate. Charges as a share of gross P&L.' }),
-    _ck('Trades to cover charges', _numShort(ch.breakeven_trades_needed), '', `${_pnlShort(ch.per_closed_trade)}/trade`,
+    _ck('Trades to cover charges', _numShort(ch.breakeven_trades_needed), '', noCh ? '' : `${_pnlShort(ch.per_closed_trade)}/trade`,
       { title: `Closed trades needed at the average gross per trade (${_pnl(ch.per_closed_trade)}) to pay the charges.` }),
     _ck('Win rate', _pctShort(w.win_rate), '', `${_numShort(w.wins)}W ${_numShort(w.losses)}L ${_numShort(w.scratch)}S`,
       { title: `Share of closed trades with a profit: ${_num(w.wins)} wins, ${_num(w.losses)} losses, ${_num(w.scratch)} scratch.` }),
@@ -550,7 +554,7 @@ function _renderMarketTurn(d) {
   _chart('ta-cv-turn', null);
   if (!d.available) { _setPanel('marketturn', _unavail(d)); return; }
   const k = d.kpis || {}, sp = d.spot || {};
-  const kp = _kpis([
+  const kp = _isUpload() && !d.kpis ? _note('Not available') : _kpis([
     _kpi('Reversal days', _num(k.n_turn_days), '', `${_num(k.n_big_move_days)} big-move days`),
     _kpi('Adverse-exposed', _pct(k.adverse_exposed_pct), '', `${_num(k.n_adverse_exposed)} of ${_num(k.n_turn_days)} reversal days`),
     _kpi('Realised on adverse turns', _pnl(k.realised_pnl_turn_adverse), _cls(k.realised_pnl_turn_adverse),
@@ -630,7 +634,7 @@ const _filterActive = () => { const f = taGetFilters() || {}; return (f.underlyi
 
 function _headlineMarginTrap(d) {
   const l = d.ledger || {}, c = d.cash || {}, t = d.trap || {};
-  if (!l.available) return `${_unavailText(d)} Import your Console ledger to see this panel.`;
+  if (!l.available) return _isUpload() ? _unavailText(d) : `${_unavailText(d)} Import your Console ledger to see this panel.`;
   const thr = `₹${_num(c.threshold)}`;
   if (!t.days) return `Cash stayed above ${thr} on every day that you held a losing position.`;
   const g = t.loss_growth_est, a = t.adds_on_low_cash;
@@ -987,6 +991,7 @@ function _renderSuggestions(d) {
 
 function _renderFoundation(d) {
   if (!d.available) { setEl('ta-an-recon', _unavail(d)); return; }
+  if (_isUpload() && !d.reconciliation) { setEl('ta-an-recon', 'Not available'); return; }
   const r = d.reconciliation || {};
   const t = r.totals || {};
   const head = `<div>Reconciliation: ${_num(t.n_symbols_ok)} of ${_num(t.symbols)} symbols within tolerance; total gap ${_pnl(t.gap_measured)}`
@@ -1024,7 +1029,9 @@ function _rollSentence(d) {
   const after = d.charges_available ? 'after charges' : 'before charges';
   const word = v.rolls === 1 ? 'roll' : 'rolls';
   const nr = `${_num(v.rolls)} ${word}`;
-  const net = v.net_after_costs;
+  // F58: an upload without charges has no net figure; the sentence states the gross one "before charges"
+  const net = v.net_after_costs == null && !d.charges_available ? v.gross_pnl : v.net_after_costs;
+  if (net == null) return { text: 'Not available', tone: '' };
   const est = v.has_estimate ? ' (estimated)' : '';
   if (v.code === 'insufficient_sample') return { text: `Too few rolls to judge: ${nr} so far, net ${_pnl(net)} ${after}${est}.`, tone: '' };
   if (v.code === 'rolls_hurt') return { text: `Rolling cost you ${_rupee(net)} ${after} across ${nr}${est}.`, tone: 'neg' };
@@ -1042,7 +1049,8 @@ function _rollSimpleTable(d) {
   (d.totals || []).forEach(r => { by[r.key] = r; });
   const z = { rolls: 0, net_pnl: 0 };
   const g = k => by[k] || z;
-  const both = { rolls: (g('roll_out_up').rolls || 0) + (g('roll_out_down').rolls || 0), net_pnl: (g('roll_out_up').net_pnl || 0) + (g('roll_out_down').net_pnl || 0) };
+  const noNet = ['roll_out_up', 'roll_out_down'].some(k => g(k).rolls > 0 && g(k).net_pnl === null);
+  const both = { rolls: (g('roll_out_up').rolls || 0) + (g('roll_out_down').rolls || 0), net_pnl: noNet ? null : (g('roll_out_up').net_pnl || 0) + (g('roll_out_down').net_pnl || 0) };
   const rows = [['Roll up', g('roll_up')], ['Roll down', g('roll_down')], ['Roll out (later expiry)', g('roll_out')],
     ['Roll out and up/down', both]];
   if ((g('other').rolls || 0) > 0) rows.push(['Other (earlier expiry)', g('other')]);
@@ -1054,8 +1062,8 @@ function _rollSimpleTable(d) {
 function _rollTotalsTable(d) {
   const rows = (d.totals || []).map(r => {
     const lbl = r.subtotal ? `<span style="font-style:italic">${_esc(r.label)}</span>` : (r.key === 'all' ? `<b>${_esc(r.label)}</b>` : _esc(r.label));
-    return [lbl, _num(r.rolls), _pnlCell(r.gross_pnl), d.charges_available ? _pnl(r.charges_est) : '—',
-      _pnlCell(r.net_pnl), r.win_rate != null ? _pct(r.win_rate) : '—'];
+    return [lbl, _num(r.rolls), _pnlCell(r.gross_pnl), d.charges_available ? _pnl(r.charges_est) : _na(),
+      _pnlCell(r.net_pnl), _pct(r.win_rate)];
   });
   return _tbl('By type of roll', ['Roll type', 'Rolls', 'Gross P&L', 'Charges (est.)', 'Net P&L', 'Win rate'], rows, 'No rolls');
 }
@@ -1072,14 +1080,15 @@ function _rollLadder(c) {
 
 function _rollChainsTable(d) {
   const chains = d.chains || [];
-  const cols = ['Contract', 'Dates', 'Rolls', 'Types', 'P&L on legs rolled out of', 'Charges (est.)', 'P&L of last leg', 'Net after costs', 'Status'];
+  const cols = ['Contract', 'Dates', 'Rolls', 'Types', 'P&L on legs rolled out of', 'Charges (est.)', 'P&L of last leg',
+    _isUpload() && !d.charges_available ? 'Net' : 'Net after costs', 'Status'];
   const head = `<tr>${cols.map(_th).join('')}</tr>`;
   const body = chains.map(c => {
     const types = (c.roll_types || []).map(t => _ROLL_TYPE_SHORT[t] || t).join(', ');
     const status = (_ROLL_STATUS[c.last_leg_status] || c.last_leg_status) + (c.carried_in ? ', began before history' : '')
       + (c.split_from != null ? `, split from chain ${_num(c.split_from)}` : '');
     const cells = [`${_esc(c.underlying)} ${_esc(c.itype)} ${_esc(c.side)}`, `${_dash(c.first_date)} to ${_dash(c.last_date)}`, _num(c.n_rolls),
-      _esc(types), _pnlCell(c.realised_closed_legs), d.charges_available ? _pnl(c.charges_est) : '—',
+      _esc(types), _pnlCell(c.realised_closed_legs), d.charges_available ? _pnl(c.charges_est) : _na(),
       c.last_leg_status === 'rolled_on' ? _esc(_ROLLED_ON_TXT) : (c.last_leg_pnl == null ? '—' : _pnlCell(c.last_leg_pnl)), _pnlCell(c.net_after_costs), _esc(status)];
     return `<tr>${cells.map(_td).join('')}</tr><tr><td colspan="${cols.length}" style="padding:0 8px 6px">`
       + `<details><summary style="cursor:pointer;font-size:11px;color:var(--t3)">Ladder of ${_num(c.n_legs)} legs</summary>${_rollLadder(c)}</details></td></tr>`;
@@ -1102,14 +1111,16 @@ function _renderRolls(d) {
   if (!d.available) { _setUnavail('rolls', d); setEl('ta-an-rolls-detail', ''); _rollDetailsShow(false); return; }
   const v = d.verdict || {};
   const est = !d.charges_available ? 'before charges' : 'after charges';
+  const noCh = _isUpload() && !d.charges_available;
   const tiles = _kpis([
     _ck('On legs you rolled out of', _pnlShort(v.gross_pnl), _cls(v.gross_pnl), '', { title: 'P&L on the legs rolled out of plus the last leg of each chain.' }),
-    _ck('Charges paid (est.)', d.charges_available ? _pnlShort(v.charges_est) : '—', '', '', { tag: 'est.', title: 'Charges are an estimate: the sheet total split by turnover.' }),
-    _ck('Net after charges', _pnlShort(v.net_after_costs), _cls(v.net_after_costs), '', { tag: v.has_estimate ? 'est.' : '', title: `Gross P&L less estimated charges (${est}).` }),
+    _ck('Charges paid (est.)', d.charges_available ? _pnlShort(v.charges_est) : _na(), '', '', { tag: 'est.', title: 'Charges are an estimate: the sheet total split by turnover.' }),
+    _ck(noCh ? 'Net' : 'Net after charges', _pnlShort(v.net_after_costs), _cls(v.net_after_costs), '', { tag: v.has_estimate ? 'est.' : '', title: `Gross P&L less estimated charges (${est}).` }),
   ], 'c4');
   const detail = `<div class="kpi-sub" style="margin:6px 0">${_esc(_ROLL_DIRECTION_NOTE)}</div>`
     + _rollTotalsTable(d) + _rollChainsTable(d)
-    + (d.boundary_note ? _note(d.boundary_note) : '') + _note(_ROLL_NOTE);
+    + (d.boundary_note ? _note(d.boundary_note) : '')
+    + _note(noCh ? _ROLL_NOTE.slice(_ROLL_NOTE.indexOf('Last-leg')) : _ROLL_NOTE);
   _setHead('rolls', _headlineRolls(d));
   _setPanel('rolls', tiles + _rollSimpleTable(d), _defs(d, []));
   setEl('ta-an-rolls-detail', detail);
@@ -1313,6 +1324,7 @@ function _query() {
   const f = taGetFilters();
   const qs = new URLSearchParams({ underlying: f.underlying || 'ALL' });
   if (f.month) qs.set('expiry_month', f.month);
+  if (f.dataset) qs.set('dataset_id', f.dataset);
   if (_from) qs.set('date_from', _from);
   if (_estimate !== null) qs.set('include_expiry_estimate', String(_estimate));
   return qs.toString();
@@ -1365,7 +1377,31 @@ export function taAnRefresh() {
   return loadAnalyticsPanels();
 }
 
-export function getSuggestionsCache() { return _cache.suggestions; }
+export function getSuggestionsCache() { return _isUpload() ? null : _cache.suggestions; }
+
+// F58: the data source changed -> forget the from-date, the estimate toggle and every cached payload,
+// and blank the panels so figures of the other source are never read under the new banner.
+export function taResetAnalytics() {
+  _from = '';
+  _estimate = null;
+  _chainSel = 0;
+  _sgOpen.clear();
+  _sgScope = null;
+  _detailBAll = false;
+  _spotStale = true;
+  _spotSeq += 1;
+  Object.keys(_cache).forEach(k => { _cache[k] = null; });
+  const from = document.getElementById('ta-an-from');
+  if (from) from.value = '';
+  const est = document.getElementById('ta-an-expiry-est');
+  if (est) est.checked = true;
+  Object.values(_PANEL_CHARTS).forEach(ids => ids.forEach(id => _chart(id, null)));
+  Object.values(_PANEL_EXTRA).forEach(ids => ids.forEach(id => setEl(id, '')));
+  _PANELS.forEach(k => { setEl(`ta-an-${k}-headline`, ''); _setPanel(k, ''); });
+  [0, 1].forEach(i => { _chart(`ta-cv-spot-${i}`, null); setEl(`ta-an-spotpnl-rel-${i}`, ''); setEl(`ta-an-spotpnl-title-${i}`, ''); });
+  ['ta-an-recon', 'ta-an-detail-a', 'ta-an-detail-b', 'ta-an-spotpnl-body', 'ta-an-spotpnl-obs', 'ta-an-spotpnl-rules', 'ta-an-spotpnl-def']
+    .forEach(id => setEl(id, ''));
+}
 
 export function taAnFromChanged(v) {
   _from = v || '';

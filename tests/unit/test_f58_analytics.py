@@ -61,7 +61,7 @@ def test_other_underlying_and_year_analyse_with_nulls_not_zeros(db_session):
     mg = out["margin-trap"]
     assert (mg["ledger"], mg["cash"], mg["exposure"], mg["trap"]) == (None, None, None, None)
     assert mg["cash_series"] == [] and mg["debit_streaks"] == [] and mg["stops"] is not None
-    assert mg["reason"] == "no_ledger" and "uploaded sheet" in mg["message"]
+    assert mg["reason"] == "no_ledger" and mg["message"] == "Not available: a trade sheet has no cash balance."
     mt = out["market-turn"]
     assert mt["reason"] == "spot_unavailable" and mt["kpis"] is None and mt["turn_days"] == []
     assert out["buildup"]["averaging"]["spot_adverse_adds"] is None

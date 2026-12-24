@@ -170,7 +170,7 @@ def test_forced_cleanup_failure_still_refuses_with_incomplete_message(db_session
     monkeypatch.setattr(FnoImportRunRepo, "delete_ids", bad_delete)
     r = _svc(db_session).load("u1")
     assert (r.status, r.reason) == ("refused", "sample_failed")
-    assert "cleanup was incomplete" in r.message and "Delete my imported data" in r.message
+    assert "cleanup was incomplete" in r.message and "Delete my Console data" in r.message
     assert "boom" not in r.message
 
 

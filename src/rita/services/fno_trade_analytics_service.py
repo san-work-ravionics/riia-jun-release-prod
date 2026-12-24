@@ -53,8 +53,7 @@ _REASON_TEXT = {
     "no_timestamps": "Too few fills carry an execution time to pair closes and opens; the roll ledger is omitted.",
 }
 
-_UPLOAD_NO_LEDGER = ("The uploaded sheet has no cash ledger; cash metrics are not available, "
-                     "stop what-ifs are still shown.")
+_UPLOAD_NO_LEDGER = "Not available: a trade sheet has no cash balance."
 _UPLOAD_ASSUMPTIONS = [
     "Quantities are contract units; lot figures use only the lot sizes in the sheet or typed by you.",
     "Expiry-held lots are closed at spot-intrinsic as a flagged ESTIMATE, separate from measured "

@@ -104,6 +104,7 @@ import { loadTradeAnalysis, taSetUnderlying, taSetExpiryMonth, taSetIncludeClose
 import { taAnRefresh, taAnFromChanged, taAnToggleEstimate, taAnToggleInfo, taAnSpotToggle,
   taAnChainPick, taAnSgExpandAll, taAnSgCollapseAll, taAnSgToggle, taAnDetailBToggle } from './trade-analytics.js';
 import { taImpFilesChosen, taImpUpload, taImpSetFilter, taImpPage, taImpRefresh, taImpDelete, taSampleLoad, taSampleRemove } from './trade-import.js';
+import { taSrcChange, taUpFileChosen, taUpSheetChanged, taUpMapChanged, taUpPreview, taUpCommit, taUpCancel, taUpDelete } from './trade-upload.js';
 import { loadHedgeWorkflow, hwGoToStep, hwSelectInstrument, hwSelectPortfolio, hwRefreshStep } from './hedge-workflow.js';
 import { hwToggleHedged, hwSelectStrategy, hwRerunAdvisor } from './hedge-workflow-recommendation.js';
 import { hwSetCoverage, hwSetScenarioTab, hwSetSigmaStop, hwWiSelectPortfolio, hwWiSelectInstrument } from './hedge-workflow-whatif.js';
@@ -218,6 +219,16 @@ window.taAnSgExpandAll = taAnSgExpandAll; // F42 P6 — Suggestions: Expand all 
 window.taAnSgCollapseAll = taAnSgCollapseAll;
 window.taAnSgToggle = taAnSgToggle;
 window.taAnDetailBToggle = taAnDetailBToggle;   // F42 P6 — Table B top 10 / show all
+
+// F58 — upload your own trade sheet (the uploads list loads from loadTradeAnalysis)
+window.taSrcChange = taSrcChange;
+window.taUpFileChosen = taUpFileChosen;
+window.taUpSheetChanged = taUpSheetChanged;
+window.taUpMapChanged = taUpMapChanged;
+window.taUpPreview = taUpPreview;
+window.taUpCommit = taUpCommit;
+window.taUpCancel = taUpCancel;
+window.taUpDelete = taUpDelete;
 
 // My Portfolio CTA — navigates to the Hedge Workflow (Exposure step) from Overview.
 // Was "navItem = ...[data-section=...]" (stale selector — nav markup uses

@@ -8,7 +8,8 @@ import { api } from './api.js';
 import { setEl } from '../shared/utils.js';
 import { fmtPnl, pnlClass } from './utils.js';
 import { loadImportPanel } from './trade-import.js';
-import { loadAnalyticsPanels, errorWithRef, getSuggestionsCache } from './trade-analytics.js';
+import { loadAnalyticsPanels, errorWithRef, getSuggestionsCache, taResetAnalytics } from './trade-analytics.js';
+import { loadUploads } from './trade-upload.js';   // cycle is safe: only called from functions
 
 const _PATH = '/api/v1/experience/fno/trade-analysis/live';
 const _MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -17,12 +18,15 @@ let _und = 'ALL';
 let _month = '';
 let _includeClosed = true;
 let _monthsFilled = false;
+let _source = '';        // F58: '' = Zerodha Console data, else an uploaded sheet id (memory only)
+let _undOptions = null;  // the static underlying options, restored when going back to Console
 
 export const _esc = v => String(v == null ? '' : v)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-export const _num = (v, d = 0) => v == null ? '—'
+const _na = () => _source ? 'Not available' : '—';
+export const _num = (v, d = 0) => v == null ? _na()
   : Number(v).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
-export const _pnl = v => v == null ? '—' : fmtPnl(v);
+export const _pnl = v => v == null ? _na() : fmtPnl(v);
 const _time = v => v == null ? '—' : _esc(String(v).replace('T', ' ').slice(11, 19) || v);
 
 function _reasonText(reason, message) {
@@ -46,7 +50,7 @@ function _fill(id, rows, cols, emptyText) {
 }
 
 function _fillMonths(months) {
-  if (_monthsFilled || !Array.isArray(months) || !months.length) return;
+  if (_source || _monthsFilled || !Array.isArray(months) || !months.length) return;
   const sel = document.getElementById('ta-month-select');
   if (!sel) return;
   sel.innerHTML = '<option value="">All expiries</option>'
@@ -111,6 +115,7 @@ function _renderLiveAlerts(data) {
 export function checkLiveAlerts() { if (_lastLiveData) _renderLiveAlerts(_lastLiveData); }
 
 function _render(data) {
+  if (_source) return;   // F58: a late live answer must not paint over an uploaded-sheet view
   _lastLiveData = data;
   _renderLiveAlerts(data);
   // Live Kite feed lives in a collapsible block: closed (with the reason in its title) when Kite is
@@ -218,13 +223,76 @@ function _loadLive(openWhenDone = false) {
 export async function loadTradeAnalysis() {
   taInitTabs();  // idempotent; restores the remembered tab
   loadImportPanel();  // F42 P2 — independent of the live Kite feed; never throws
+  loadUploads();      // F58 — the caller's uploaded sheets; never throws
   loadAnalyticsPanels().catch(() => {});  // F42 P3 — six analytics panels, each fails on its own
-  return _loadLive();
+  return _source ? Promise.resolve() : _loadLive();   // live Kite belongs to the Console view only
+}
+
+// F58 — which data is shown.
+export function taGetSource() {
+  return _source;
+}
+
+const _opt = (value, label) => `<option value="${_esc(value).replace(/"/g, '&quot;')}">${_esc(label)}</option>`;
+
+function _monthOptions(yms) {
+  const years = new Map();
+  (yms || []).forEach(ym => {
+    const [y, m] = String(ym).split('-').map(Number);
+    if (!years.has(m)) years.set(m, []);
+    years.get(m).push(y);
+  });
+  return [...years.keys()].sort((a, b) => a - b)
+    .map(m => _opt(m, `${_MONTHS[m - 1] || m} ${years.get(m).sort().join(', ')}`)).join('');
+}
+
+function _show(el, on) {
+  if (el) el.style.display = on ? '' : 'none';
+}
+
+function _applySourceUi(ds) {
+  const und = document.getElementById('ta-und-select');
+  if (und) {
+    if (_undOptions === null) _undOptions = und.innerHTML;
+    und.innerHTML = ds ? _opt('ALL', 'All underlyings') + (ds.underlyings || []).map(u => _opt(u, u)).join('') : _undOptions;
+    und.value = 'ALL';
+  }
+  const month = document.getElementById('ta-month-select');
+  if (month) {
+    month.innerHTML = _opt('', 'All expiries') + (ds ? _monthOptions(ds.expiry_months) : '');
+    month.value = '';
+  }
+  const closed = document.getElementById('ta-include-closed');
+  _show(closed && closed.parentElement, !ds);
+  _show(document.querySelector('[data-ta-tabbtn="live"]'), !ds);
+  setEl('ta-an-source-label', ds ? 'Analytics' : 'Analytics (from your imported Console data)');
+  if (ds) {
+    _show(document.getElementById('ta-sample-banner'), false);
+    _show(document.getElementById('ta-empty-cta'), false);
+    _show(document.getElementById('ta-status-banner'), false);
+  }
+  setEl('ta-asof', '—');
+  setEl('ta-history-note', '');
+}
+
+// ds = one item of GET .../uploads, or null for the Console data.
+export function taSetSource(ds) {
+  const id = ds ? ds.id : '';
+  if (id === _source) return Promise.resolve();
+  _source = id;
+  _und = 'ALL';
+  _month = '';
+  _monthsFilled = false;
+  _applySourceUi(ds);
+  const src = document.getElementById('ta-src-select');
+  if (src) src.value = id;
+  taResetAnalytics();
+  return loadTradeAnalysis();   // its taInitTabs leaves the Live Kite tab when that is hidden
 }
 
 // Current page filters (read by the P3 analytics module so it reuses the same selectors).
 export function taGetFilters() {
-  return { underlying: _und, month: _month };
+  return _source ? { underlying: _und, month: _month, dataset: _source } : { underlying: _und, month: _month };
 }
 
 export function taSetUnderlying(und) {
@@ -251,7 +319,7 @@ const _TA_TABS = ['behaviour', 'market', 'suggestions', 'import', 'live'];
 const _TA_TAB_KEY = 'rita.fno.tradeAnalysis.tab';
 
 export function taSwitchTab(tab) {
-  const active = _TA_TABS.includes(tab) ? tab : _TA_TABS[0];
+  const active = _TA_TABS.includes(tab) && !(_source && tab === 'live') ? tab : _TA_TABS[0];
   document.querySelectorAll('#page-trade-analysis [data-ta-tab]').forEach(el => {
     el.style.display = el.dataset.taTab.split(' ').includes(active) ? '' : 'none';
   });
