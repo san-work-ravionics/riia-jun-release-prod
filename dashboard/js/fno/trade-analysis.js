@@ -223,15 +223,17 @@ function _loadLive(openWhenDone = false) {
   return _liveInFlight;
 }
 
+// Find the saved data before drawing anything, so "No data" never flashes over it.
+async function _findSaved() {
+  const run = document.getElementById('ta-running');
+  if (run) { run.textContent = 'Analysis is running…'; run.style.display = ''; }
+  await loadUploads();
+  return !!_source;   // true: the saved sheet was picked and has loaded the page
+}
+
 export async function loadTradeAnalysis() {
-  taInitTabs();  // idempotent; restores the remembered tab
-  if (!_source) {
-    // Find the saved data before drawing anything, so "No data" never flashes over it.
-    const run = document.getElementById('ta-running');
-    if (run) { run.textContent = 'Analysis is running…'; run.style.display = ''; }
-    await loadUploads();
-    if (_source) return;   // it picked the saved sheet, which has loaded the page
-  }
+  taInitTabs();  // idempotent
+  if (!_source && (await _findSaved())) return;
   loadImportPanel();  // F42 P2 — independent of the live Kite feed; never throws
   loadUploads();      // F58 — the caller's uploaded sheets; never throws
   const results = _roundTrip ? loadRoundTrip(_source) : null;   // beside the same analytics
