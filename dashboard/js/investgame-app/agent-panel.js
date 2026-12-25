@@ -154,10 +154,11 @@ export async function rejectAgentProposal() {
     await api('/api/v1/agent-panel/reject-day', 'POST', {
       thread_id: apState.threadId,
     });
+    _appendHitlAuditNote(`Human rejected the ${pendingAction || 'trade'} proposal. No position change.`);
   } catch (err) {
     console.error('Agent Panel reject error:', err);
+    _appendHitlAuditNote('Rejection failed — position not changed.');
   }
-  _appendHitlAuditNote(`Human rejected the ${pendingAction || 'trade'} proposal. No position change.`);
 
   if (apState.pendingFinalResult) {
     apState.pendingFinalResult = null;

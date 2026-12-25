@@ -103,7 +103,7 @@ def probability_agent(state: AgentState) -> AgentState:
     elif regime == "Bull Trending":
         base_prob = 0.82
     state["probability"] = base_prob
-    state["logs"].append(f"Probability Agent: Historical success rate for this regime is {base_prob:.0%}.")
+    state["logs"].append(f"Probability Agent: Success probability is fixed at {base_prob:.0%} for this regime (not measured from history).")
     return state
 
 
@@ -181,23 +181,23 @@ def _build_narrator_insight(state: AgentState) -> str:
     regime_sentences = {
         "High Volatility": (
             f"Elevated price swings flagged a High Volatility regime — "
-            f"with only {prob:.0%} historical backing, the risk/reward tilted firmly defensive."
+            f"with success probability fixed at only {prob:.0%} for it, the stance tilted firmly defensive."
         ),
         "Bull Trending": (
             f"A clear upward push confirmed a Bull Trending regime, "
-            f"backed by {prob:.0%} historical success — agents aligned on a trend-following stance."
+            f"where success probability is fixed at {prob:.0%} — agents aligned on a trend-following stance."
         ),
         "Bear Trending": (
             f"Sustained selling pressure placed the market in Bear Trending territory; "
-            f"at {prob:.0%} confidence, taking on new exposure looked unattractive."
+            f"with success probability fixed at {prob:.0%}, taking on new exposure looked unattractive."
         ),
         "Quiet Mean-Reverting": (
             f"A low-volatility, directionless session signalled a Quiet Mean-Reverting regime — "
-            f"agents adopted a measured scalping posture with {prob:.0%} historical probability."
+            f"agents adopted a measured scalping posture, with success probability fixed at {prob:.0%}."
         ),
     }
     s1 = regime_sentences.get(
-        regime, f"Agents detected a {regime} regime with {prob:.0%} historical success probability."
+        regime, f"Agents detected a {regime} regime, with success probability fixed at {prob:.0%}."
     )
 
     if state["blocked"]:

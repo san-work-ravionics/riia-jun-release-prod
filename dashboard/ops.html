@@ -972,15 +972,25 @@ body{background:var(--bg);color:var(--text);font-family:var(--fd);font-size:13px
     <div id="arch-wrap"><div class="loading">Loading…</div></div>
     <div class="card" style="margin-top:14px">
       <div style="font-weight:700;font-size:14px">Agent Harness</div>
-      <div style="font-size:11px;color:var(--t3)">Phase 1, ASML simulation</div>
-      <div style="font-family:var(--fm);font-size:11px;color:var(--t2);margin-top:8px">Context → Strategy → Probability → Portfolio Manager → Compliance Gate → Narrator → your approval → trade</div>
-      <div style="font-size:12px;color:var(--t2);line-height:1.6">
+      <div style="font-size:12px;color:var(--t2);line-height:1.6;margin-top:8px">
+      <div style="font-weight:700">What is an Agent Harness?</div>
+      <p>An AI agent can suggest or take actions. An Agent Harness is everything built around it to keep that safe and measurable: rules on what it may do, a person who approves, a record of what happened, a check on whether it was right, and a way to improve it.</p>
+      <div style="font-weight:700;margin-top:10px">How RITA applies it</div>
+      <ul style="margin:4px 0 0 18px">
+        <li><strong>Rules:</strong> four guardrails can block a trade in the Agent Panel.</li>
+        <li><strong>Approval:</strong> you approve or reject every buy or sell.</li>
+        <li><strong>Record:</strong> the Agent Panel keeps a trail for the session, and chat questions are counted per agent.</li>
+        <li><strong>Checking:</strong> some chat answers are later compared with actual prices, when the scoring script is run.</li>
+        <li><strong>Improvement:</strong> a script can flag an agent for retraining. It isn't shown in the app yet.</li>
+      </ul>
+      <div style="font-weight:700;margin-top:10px">Agent Panel flow (Phase 1, ASML simulation)</div>
+      <div style="font-family:var(--fm);font-size:11px;margin-top:4px">Context → Strategy → Probability → Portfolio Manager → Compliance Gate → Narrator → your approval → trade</div>
       <div style="font-weight:700;margin-top:10px">Which part applies each rule</div>
       <ul style="margin:4px 0 0 18px">
         <li>Probability Gate and Concentration Limit: Portfolio Manager.</li>
         <li>Volatility Shield and Liquidity Floor: Compliance Gate. A blocked trade is never stored for approval.</li>
         <li>Liquidity Floor is checked again when you approve.</li>
-        <li>Your approval: the confirm-day and reject-day endpoints. Only confirm-day makes a trade.</li>
+        <li>Approval runs through the confirm-day and reject-day endpoints. Only confirm-day makes a trade.</li>
       </ul>
       <div style="font-weight:700;margin-top:10px">Held only in memory</div>
       <ul style="margin:4px 0 0 18px">

@@ -30,7 +30,7 @@ export function loadAgentPanel() {
     'ABOUT THIS DEMO',
     'RITA AI simulates a 6-agent investment system making decisions on ASML stock across ' +
     '16 trading days in April 2026. A Context Agent reads the market regime, a Strategy Agent ' +
-    'adapts the stop-loss and target policy, a Probability Agent filters for statistical edge, ' +
+    'adapts the stop-loss and target policy, a Probability Agent applies a fixed success probability per regime, ' +
     'and a Portfolio Manager sizes each trade at 20% — all governed by a hard ' +
     'Compliance Gate that can veto any trade. A Narrator Agent synthesises the collaboration into ' +
     'a two-sentence insight. Click ▶ Run Day to step through each session.',
