@@ -1487,11 +1487,10 @@ tr:hover td{background:var(--surface2);}
     <div class="agp-sc">
       <div class="agp-sc-role"><span>Guardrails</span></div>
       <div style="font-size:10px;color:var(--t3);margin-bottom:6px">Enforced in the Agent Panel simulation</div>
-      <div style="font-size:11px;line-height:1.4;margin-bottom:5px"><strong>Volatility Shield</strong> — Blocks any buy or sell when the day's price range is more than 5% of the open.</div>
-      <div style="font-size:11px;line-height:1.4;margin-bottom:5px"><strong>Concentration Limit</strong> — A buy uses at most 20% of available cash.</div>
-      <div style="font-size:11px;line-height:1.4;margin-bottom:5px"><strong>Probability Gate</strong> — A buy needs a success probability above 70% (a fixed value per market type).</div>
-      <div style="font-size:11px;line-height:1.4;margin-bottom:5px"><strong>Liquidity Floor</strong> — Blocks a buy that would leave less than €100 in cash.</div>
-      <div style="font-size:10px;line-height:1.4;color:var(--t3);border-top:1px solid var(--border);padding-top:6px">Every buy or sell also needs your approval. These rules apply to the Agent Panel only, not to the 7 agents shown here, whose figures include demo values.</div>
+      <div style="font-size:11px;line-height:1.4;margin-bottom:5px"><strong>Volatility Shield</strong> — No trades if day's range > 5%.</div>
+      <div style="font-size:11px;line-height:1.4;margin-bottom:5px"><strong>Concentration Limit</strong> — Buy up to 20% of cash.</div>
+      <div style="font-size:11px;line-height:1.4;margin-bottom:5px"><strong>Probability Gate</strong> — Buy only above 70% (fixed per market).</div>
+      <div style="font-size:11px;line-height:1.4;margin-bottom:5px"><strong>Liquidity Floor</strong> — Buy must leave €100 cash.</div>
     </div>
   </template>
 
