@@ -55,6 +55,8 @@ from rita.api.v1.system.mcp_calls import router as mcp_calls_router
 from rita.api.v1.system.hedge_plan_history import router as hedge_plan_history_router
 from rita.interfaces.mcp_http_app import mcp_endpoint, mcp_http_app
 from rita.api.v1.system.client_errors import router as client_errors_router
+from rita.api.experience.stoploss import router as stoploss_experience_router
+from rita.api.v1.workflow.stoploss import router as stoploss_workflow_router
 from rita.api.experience.ops_diagnostics import router as ops_diagnostics_router
 from rita.api.v1.workflow.train import router as train_router
 from rita.api.v1.workflow.backtest import router as backtest_router
@@ -517,6 +519,8 @@ app.include_router(optimal_allocation_router)
 app.include_router(equity_scenarios_router)
 app.include_router(experiment_backtest_router)
 app.include_router(fx_router)
+app.include_router(stoploss_workflow_router)   # F60 build / update (route-level JWT)
+app.include_router(stoploss_experience_router)  # F60 GET /api/experience/{ds,fno}/stoploss (JWT)
 app.include_router(jarvis_experience_router)  # F44 P4 A4–A6 (read-only; get_current_user)
 app.include_router(algos_system_router)       # F46 Algo system CRUD (internal base layer)
 app.include_router(architecture_router)       # groma C4 architecture map (filesystem read)

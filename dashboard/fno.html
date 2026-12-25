@@ -725,6 +725,9 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
         <span class="nav-icon">⇅</span> BankNifty Gaps
       </div>
     </div>
+    <div class="nav-item p03" data-page="asml-stoploss">
+      <span class="nav-icon">⛨</span> ASML Stop-Loss
+    </div>
     <div class="nav-item p02" data-page="trade-analysis">
       <span class="nav-icon">📈</span> Trade Analysis
     </div>
@@ -1945,6 +1948,42 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
           <tbody id="bngap-table-body"></tbody>
         </table>
       </div>
+    </div>
+  </div>
+
+  <!-- ── ASML Stop-Loss (F60) — one numbered section per step ────────────── -->
+  <div class="section" id="page-asml-stoploss">
+    <div class="page-hdr">
+      <div>
+        <div class="page-title">ASML Stop-Loss</div>
+        <div class="page-sub">ASTA gives buy / sell · a model sets the stop each day · paper trades only</div>
+      </div>
+      <div><span class="kpi-sub" id="sl-msg" style="margin-right:8px"></span>
+      <button id="sl-update" onclick="updateStoploss()" style="padding:6px 16px;border:none;border-radius:6px;background:var(--p03);color:#fff;font-family:var(--fm);font-size:12px;font-weight:600;cursor:pointer">Update</button></div>
+    </div>
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">1. Prices</span></div>
+      <div class="card-body" id="sl-prices">Loading…</div>
+    </div>
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">2. Signal model (ASTA)</span></div>
+      <div class="card-body" id="sl-signal">Loading…</div>
+    </div>
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">3. Stop-loss model</span></div>
+      <div class="card-body" id="sl-stop">Loading…</div>
+    </div>
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">4. Trades</span></div>
+      <div class="card-body" id="sl-trades">Loading…</div>
+    </div>
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">5. Screens and build</span></div>
+      <div class="card-body" id="sl-build">Loading…</div>
+    </div>
+    <div class="card">
+      <div class="card-hdr"><span class="card-title">6. Check</span></div>
+      <div class="card-body" id="sl-check">Loading…</div>
     </div>
   </div>
 

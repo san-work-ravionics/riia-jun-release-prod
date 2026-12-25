@@ -146,15 +146,14 @@ def train(config: TrainingConfig, progress_fn=None) -> TrainingOutcome:
     log.info("ml_dispatch.load_data", instrument=config.instrument, feature_set="asta" if _is_asta else "technical")
     csv_path = find_instrument_csv(config.instrument)
     if _is_asta:
+        from rita.core.stoploss_signals import asta_frame, is_stoploss_instrument
         asta_csv = Path(__file__).parents[3] / "data" / "input" / config.instrument / "asta_labeled_dataset.csv"
-        if asta_csv.exists():
+        _causal = is_stoploss_instrument(config.instrument)
+        if asta_csv.exists() and not _causal:
             df = pd.read_csv(str(asta_csv), index_col="Date", parse_dates=True)
         else:
-            from rita.core.asta_indicators import compute_asta_indicators
-            from rita.core.asta_labeler import label_asta_signals
             raw_df = load_ohlcv_csv(str(csv_path))
-            df = compute_asta_indicators(raw_df)
-            df = label_asta_signals(df)
+            df = asta_frame(config.instrument, raw_df)
             asta_csv.parent.mkdir(parents=True, exist_ok=True)
             df.to_csv(str(asta_csv))
             log.info("ml_dispatch.asta_dataset_generated", rows=len(df), path=str(asta_csv))
@@ -170,7 +169,10 @@ def train(config: TrainingConfig, progress_fn=None) -> TrainingOutcome:
 
     # ── 3. Train / validation (/ test) split ────────────────────────────────────
     test_df = None
-    if _is_v2 or _is_asta:
+    if _is_asta:
+        from rita.core.stoploss_signals import asta_split
+        train_df, val_df, test_df = asta_split(config.instrument, df)
+    elif _is_v2:
         train_df, val_df, test_df = temporal_split(df)
     else:
         split_idx = int(len(df) * 0.8)
@@ -232,6 +234,20 @@ def train(config: TrainingConfig, progress_fn=None) -> TrainingOutcome:
     except Exception:
         pass
     log.info("ml_dispatch.validation_complete", run_id=config.run_id, sharpe=round(sharpe, 3), mdd=round(mdd, 4))
+    if _is_asta and _causal:
+        import hashlib
+        from rita.config import get_settings
+        from rita.repositories.stoploss_artifact import StopLossArtifactRepository
+        sl = get_settings().stoploss
+        StopLossArtifactRepository.from_settings().write_split_sidecar(model_path, {
+            "run_id": config.run_id, "causal": True, "train_end": sl.train_end,
+            "validation_end": sl.validation_end, "test_start": sl.test_start,
+            "data_from": df.index[0].date().isoformat(), "data_to": df.index[-1].date().isoformat(),
+            "data_hash": hashlib.sha256(pd.util.hash_pandas_object(df["Close"]).to_numpy().tobytes()).hexdigest(),
+            "timesteps": config.timesteps, "n_seeds": config.n_seeds,
+            "test_sharpe": sharpe, "test_mdd_pct": mdd * 100, "test_return_pct": total_return * 100,
+            "test_trades": val_trades,
+        })
 
     # ── 5b. Training episode → train-phase metrics ────────────────────────────
     train_sharpe = 0.0

@@ -74,11 +74,12 @@ def parity_ok(perf: dict, record: Any) -> bool:
             and int(perf.get("total_trades", -1)) == int(record.backtest_trades))
 
 
-def derive_window(dataset: pd.DataFrame) -> tuple[date, date]:
-    """The test window of the training split, from the dataset (no typed date)."""
-    from rita.core.trading_env_v2 import temporal_split
+def derive_window(dataset: pd.DataFrame, instrument: str | None = None) -> tuple[date, date]:
+    """The test window of the training split, from the dataset (70/15/15; stop-loss instruments
+    use their pinned dates)."""
+    from rita.core.stoploss_signals import asta_split
 
-    _tr, _va, te = temporal_split(dataset)
+    _tr, _va, te = asta_split(instrument, dataset)
     return te.index[0].date(), te.index[-1].date()
 
 
@@ -213,8 +214,7 @@ class AstaTraceService:
 
     def build(self, instrument: str) -> dict | None:
         """Compute and cache one instrument's trace; returns the payload (None = no model)."""
-        from rita.core.asta_indicators import compute_asta_indicators
-        from rita.core.asta_labeler import label_asta_signals
+        from rita.core.stoploss_signals import asta_frame
         from rita.core.asta_trading_env import _ema_ratio_enabled, _prepare_asta_columns, run_episode_asta
         from rita.core.asta_trading_env import _ASTA_NUMERIC_COLS, _STRUCTURAL_BASE_COLS
         from rita.core.instrument_config import load_instrument_env_config
@@ -258,7 +258,7 @@ class AstaTraceService:
         test_start = test_end = None
         if dataset is not None and rec is not None:
             ds = dataset[0]
-            test_start, test_end = derive_window(ds)
+            test_start, test_end = derive_window(ds, inst)
             perf = run_episode_asta(model, ds[ds.index >= pd.Timestamp(test_start)], env_config=cfg)["performance"]
             if parity_ok(perf, rec):
                 verified, basis = True, (f"temporal_split 70/15/15 of {get_settings().jarvis.asta.dataset} "
@@ -269,7 +269,7 @@ class AstaTraceService:
         elif dataset is None:
             basis = "training dataset missing"
 
-        fresh = label_asta_signals(compute_asta_indicators(raw[0]))
+        fresh = asta_frame(inst, raw[0])
         if verified:
             match, overlap, mism = frame_matches(dataset[0], fresh, test_start)
             if not match:

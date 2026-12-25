@@ -313,3 +313,24 @@ jarvis:
     dataset: "asta_labeled_dataset.csv"
     instruments_from: "models present"
     display_months: 12             # UX: signals-only window when the window is not verified
+
+# Feature 60 — stop-loss model and tracked paper trades (StopLossSettings).
+stoploss:
+  instruments: [ASML]
+  train_end: "2018-12-31"
+  validation_start: "2019-01-01"
+  validation_end: "2022-12-31"
+  test_start: "2023-01-01"
+  lookback: 120
+  hold_horizon: 5
+  high_volume_ratio: 1.2
+  p_min_grid: [0.5, 0.6, 0.7, 0.8]
+  cost_bps: 10
+  min_test_trades: 20
+  refresh_on_build: true
+  refresh_days: 90
+  bar_complete_after: "18:00"
+  # shown beside today's stop for comparison only; not used by the model
+  reference_levels:
+    long: {date: "2026-12-22", field: Low}
+    short: {date: "2026-12-21", field: High}

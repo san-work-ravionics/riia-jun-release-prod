@@ -20,6 +20,7 @@ import { loadModelAudit } from './model-audit.js';
 import { loadConcepts, switchConceptTab } from './concepts.js';
 import { closeChartModal } from './utils.js';
 import { loadAlgoPerformance } from './algo-performance.js';
+import { loadStoplossPanel, buildStoploss } from './stoploss.js';
 import { initI18n, setLanguage, applyTranslations } from '../shared/i18n.js';
 import { ensureDevToken } from '../shared/dev-auth.js';
 
@@ -27,7 +28,7 @@ import { ensureDevToken } from '../shared/dev-auth.js';
 const _sectionLoaders = {
   'understand':           loadUnderstand,
   'dashboard':            loadDashboard,
-  'pipeline':             () => {}, // pipeline nav click does not auto-load; checkStatus polls on interval
+  'pipeline':             loadStoplossPanel, // only the stop-loss panel loads on click
   'performance':          loadPerformance,
   'risk':                 loadRisk,
   'trades':               loadTrades,
@@ -61,6 +62,7 @@ window.closeChartModal        = closeChartModal;
 window.runPortfolioOverview   = runPortfolioOverview;
 window.runBuild               = runBuild;
 window.runReuse               = runReuse;
+window.buildStoploss          = buildStoploss;
 window.resetSession           = resetSession;
 window.saveChangelog          = saveChangelog;
 window.pingAPI                = pingAPI;

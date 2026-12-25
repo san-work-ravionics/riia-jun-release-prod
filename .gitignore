@@ -22,6 +22,9 @@ zerodha-access-token.json*
 # ── Model artifacts (built by pipeline on EC2, never deployed via git) ────────
 models/**/*.zip
 models/**/training_history.csv
+models/**/*.split.json
+models/**/stoploss/
+data/input/ASML/asta_labeled_dataset.csv
 
 # ── Python ────────────────────────────────────────────────────────────────────
 __pycache__/

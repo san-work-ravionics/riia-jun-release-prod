@@ -570,6 +570,16 @@ tr:hover td{background:var(--surface2);}
       </div>
     </div>
   </div><!-- /pipeline-panels -->
+  <div class="pipe-panel build" style="margin-bottom:16px">
+    <div class="pipe-badge build">Stop-Loss Model</div>
+    <div class="pipe-desc">Sets the daily stop for ASTA trades. First build the ASML signal model above with Parameters = ASTA Signals.</div>
+    <div class="cfg-grid">
+      <div class="cfg-group"><label class="cfg-label">Instrument</label><select class="cfg-select" id="sl-instrument"><option>ASML</option></select></div>
+    </div>
+    <button class="btn btn-build btn-full" id="btn-stoploss" onclick="buildStoploss()">Build Stop-Loss Model</button>
+    <div id="sl-status" style="font-size:12px;margin-top:10px"></div>
+    <div id="sl-result" style="font-size:12px;margin-top:8px;overflow-x:auto"></div>
+  </div>
 </div>
 
 <!-- ════════════════════════════════════════════════

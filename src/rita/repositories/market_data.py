@@ -72,6 +72,27 @@ class MarketDataCacheRepository(SqlRepository[MarketDataCache, MarketDataCacheMo
             self._db.commit()
         return len(new)
 
+    def replace_daily_rows(self, underlying: str,
+                           rows: list[tuple[date, float, float, float, float, int | None]]) -> int:
+        """Insert or correct ``(date, open, high, low, close, volume)`` rows; commits."""
+        und = underlying.upper()
+        have = {
+            r.date: r for r in self._db.query(MarketDataCacheModel)
+            .filter(MarketDataCacheModel.underlying == und,
+                    MarketDataCacheModel.date.in_([r[0] for r in rows]))
+        }
+        now = datetime.now(timezone.utc)
+        for d, o, h, lo, c, vol in rows:
+            row = have.get(d)
+            if row is None:
+                row = MarketDataCacheModel(cache_id=str(uuid.uuid4()), date=d, underlying=und,
+                                           turnover_cr=None)
+                self._db.add(row)
+            row.open, row.high, row.low, row.close = o, h, lo, c
+            row.shares_traded, row.recorded_at = vol, now
+        self._db.commit()
+        return len(rows)
+
     def find_recent_closes(self, underlying: str, n: int) -> list[float]:
         """Last ``n`` closes for an underlying, oldest-first."""
         rows = (

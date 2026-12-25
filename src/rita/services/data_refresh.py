@@ -327,6 +327,70 @@ def rebuild_input(instrument_id: str) -> Path:
     return input_path
 
 
+# ── refresh_window (Feature 60) ───────────────────────────────────────────────
+
+def refresh_window(instrument_id: str, db: Session | None, days: int = 90,
+                   complete_after: str = "18:00", downloader: Any = None,
+                   now: datetime | None = None, tz: str = "Europe/Amsterdam") -> dict[str, Any]:
+    """Re-download the last *days* and overwrite those dates (adds missing bars, corrects wrong
+    ones) in the raw CSV, the input CSV and market_data_cache.  Today's bar is dropped before
+    *complete_after* exchange time.  Raises (old files untouched) if nothing usable comes back.
+    """
+    import os
+    from zoneinfo import ZoneInfo
+
+    from rita.repositories.market_data import MarketDataCacheRepository
+
+    instrument_id = instrument_id.upper()
+    ticker = YF_TICKER_MAP[instrument_id]
+    if downloader is None:
+        import yfinance as yf
+        downloader = yf.download
+    local = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo(tz))
+    start = local.date() - timedelta(days=days)
+    df = downloader(ticker, start=start.strftime("%Y-%m-%d"), interval="1d", auto_adjust=True,
+                    progress=False)
+    if df is None or len(df) == 0:
+        raise RuntimeError(f"no price rows returned for {ticker}")
+    if isinstance(df.columns, pd.MultiIndex):
+        df.columns = [col[0] for col in df.columns]
+    df = df[["Open", "High", "Low", "Close", "Volume"]].dropna()
+    if df.index.tz is not None:
+        df.index = df.index.tz_localize(None)
+    if local.strftime("%H:%M") < complete_after:
+        df = df[df.index.date < local.date()]
+    if df.empty:
+        raise RuntimeError(f"no completed price bars returned for {ticker}")
+
+    raw_path = _raw_target_path(instrument_id)
+    old = pd.read_csv(raw_path, index_col=0, parse_dates=True) if raw_path.exists() else df.iloc[0:0]
+    added, corrected = [], []
+    for ts, row in df.iterrows():
+        if ts not in old.index:
+            added.append(ts.date().isoformat())
+            continue
+        was = old.loc[[ts]].iloc[-1]
+        fields = {c: [float(was[c]), float(row[c])] for c in df.columns
+                  if abs(float(was[c]) - float(row[c])) > 1e-4 * max(abs(float(row[c])), 1.0)}
+        if fields:
+            corrected.append({"date": ts.date().isoformat(), "fields": fields})
+    merged = pd.concat([old, df])
+    merged = merged[~merged.index.duplicated(keep="last")].sort_index()
+    merged.index.name = "date"
+    raw_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = raw_path.with_suffix(".tmp")
+    merged.to_csv(tmp)
+    os.replace(tmp, raw_path)
+    rebuild_input(instrument_id)
+    if db is not None:
+        MarketDataCacheRepository(db).replace_daily_rows(instrument_id, [
+            (ts.date(), float(r["Open"]), float(r["High"]), float(r["Low"]), float(r["Close"]),
+             int(r["Volume"])) for ts, r in df.iterrows()])
+    log.info("data_refresh.window_done", instrument=instrument_id, added=len(added),
+             corrected=len(corrected))
+    return {"last_date": df.index.max().date().isoformat(), "added": added, "corrected": corrected}
+
+
 # ── upsert_cache_delta ────────────────────────────────────────────────────────
 
 def upsert_cache_delta(db: Session, instrument_id: str) -> int:

@@ -689,6 +689,37 @@ class FnoScenarioSettings(BaseSettings):
     daily_sl: dict[str, DailyStopLoss] = {}
 
 
+class StopLossReference(BaseSettings):
+    """A bar shown beside today's model stop for comparison only; never a model input."""
+
+    model_config = SettingsConfigDict(extra="forbid")
+
+    date: str
+    field: Literal["Low", "High"]
+
+
+class StopLossSettings(BaseSettings):
+    """Feature 60 stop-loss model (``stoploss:`` in base.yaml)."""
+
+    model_config = SettingsConfigDict(extra="forbid")
+
+    instruments: list[str] = []
+    train_end: str = "2018-12-31"
+    validation_start: str = "2019-01-01"
+    validation_end: str = "2022-12-31"
+    test_start: str = "2023-01-01"
+    lookback: int = Field(default=120, ge=20)
+    hold_horizon: int = Field(default=5, ge=1)
+    high_volume_ratio: float = Field(default=1.2, gt=0)
+    p_min_grid: list[float] = [0.5, 0.6, 0.7, 0.8]
+    cost_bps: float = Field(default=10, ge=0)
+    min_test_trades: int = Field(default=20, ge=1)
+    refresh_on_build: bool = True
+    refresh_days: int = Field(default=90, ge=5)
+    bar_complete_after: str = "18:00"   # Europe/Amsterdam
+    reference_levels: dict[str, StopLossReference] = {}
+
+
 class Settings(BaseSettings):
     """
     Root application settings.
@@ -717,6 +748,7 @@ class Settings(BaseSettings):
     fno_study: FnoStudySettings = FnoStudySettings()
     fno_scenarios: FnoScenarioSettings = FnoScenarioSettings()
     skill_history: SkillHistorySettings = SkillHistorySettings()
+    stoploss: StopLossSettings = StopLossSettings()
 
     # The active environment name (informational — used during construction).
     env: str = "development"

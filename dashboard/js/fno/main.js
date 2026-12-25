@@ -95,6 +95,7 @@ import { initI18n, setLanguage, applyTranslations } from '../shared/i18n.js';
 import { loadPortfolioHedge, phSetCoverage, phSetDuration, phToggleHedge, phPickStrategy, phSetScenarioTab } from './portfolio-hedge.js';
 import { haSkipToVerdict } from './hedge-reasoning.js';
 import { loadStudy } from './study.js';
+import { loadStoplossPage, updateStoploss } from './stoploss-page.js';
 import { loadExperiment, fetchExpData, setExpSource } from './experiment.js';
 import { loadGapExperiment, setGapSource } from './experiment-gaps.js';
 import { loadBnExperiment, setBnExpSource } from './banknifty-experiment.js';
@@ -189,6 +190,10 @@ _sectionLoaders['banknifty-gaps'] = loadBnGapExperiment;
 window.loadBnGapExperiment = loadBnGapExperiment;
 window.setBnGapSource = setBnGapSource;
 window.setExpSource = setExpSource;
+
+// F60 — ASML Stop-Loss page
+_sectionLoaders['asml-stoploss'] = loadStoplossPage;
+window.updateStoploss = updateStoploss;
 
 // Trade Analysis — F42 live Kite orders/trades/positions
 _sectionLoaders['trade-analysis'] = loadTradeAnalysis;
