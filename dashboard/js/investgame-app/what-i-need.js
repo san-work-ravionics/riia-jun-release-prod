@@ -9,6 +9,7 @@
 import { mkChart, C } from '../shared/charts.js';
 import { api, apiFetch, apiBase } from './api.js';
 import { isLocalDev, ensureDevToken } from '../shared/dev-auth.js';
+import { renderOverall, loadSavedPlans, setSavedPlan } from './wn-overall.js?v=2';
 
 const CALC_PATH = '/api/experience/invest-game/retirement-plan/calculate';
 const PLAN_PATH = '/api/experience/invest-game/retirement-plan';
@@ -36,6 +37,8 @@ const fmtK = v => v < 0 ? '−' + fmtK(-v)
   : _loc === 'india' ? L().sym + (v >= 1e7 ? dec2(v / 1e7) + 'Cr' : v >= 1e5 ? dec2(v / 1e5) + 'L' : Math.round(v / 1000) + 'k')
   : L().sym + (v >= 1e6 ? dec2(v / 1e6) + 'M' : Math.round(v / 1000) + 'k');
 const num  = id => parseFloat(document.getElementById(id).value);
+// A cleared amount or percentage box means 0; ages, need and inflation must be filled in
+const num0 = id => (document.getElementById(id).value === '' ? 0 : num(id));
 const set  = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
 const pct  = (v, d = 0) => (v * 100).toFixed(d) + '%';
 const grid = { color: 'rgba(0,0,0,.035)' };
@@ -50,16 +53,19 @@ function readInputs() {
   const p = {
     need: num('wn-need'), infl: num('wn-infl') / 100,
     now: num('wn-age-now'), ret: num('wn-age-ret'), end: num('wn-age-end'),
-    tax: num('wn-i-tax') / 100, partial: num('wn-i-partial') / 100, exit: num('wn-i-exit'),
-    hValue: num('wn-h-value'), hAppr: num('wn-h-appr') / 100, hSell: num('wn-h-sell'), hTax: num('wn-h-tax') / 100,
-    h2Price: num('wn-h2-price'), h2Mode: houseMode(),
-    sv: [1, 2, 3].map(i => ({ age: num(`wn-sv${i}-age`), amt: num(`wn-sv${i}-amt`) })),
-    bx: [1, 2, 3].map(i => ({ age: num(`wn-bx${i}-age`), amt: num(`wn-bx${i}-amt`) })),
+    tax: num0('wn-i-tax') / 100, partial: num0('wn-i-partial') / 100, exit: num('wn-i-exit'),
+    hValue: num0('wn-h-value'), hAppr: num0('wn-h-appr') / 100, hSell: num('wn-h-sell'), hTax: num0('wn-h-tax') / 100,
+    h2Price: num0('wn-h2-price'), h2Mode: houseMode(),
+    sv: [1, 2, 3].map(i => ({ age: num(`wn-sv${i}-age`), amt: num0(`wn-sv${i}-amt`) })),
+    bx: [1, 2, 3].map(i => ({ age: num(`wn-bx${i}-age`), amt: num0(`wn-bx${i}-amt`) })),
   };
   ASSETS.forEach(a => {
-    p[a.key + 'Monthly'] = num(`wn-a-${a.key}-monthly`);
-    p[a.key + 'Rate'] = num(`wn-a-${a.key}-rate`) / 100;
+    p[a.key + 'Monthly'] = num0(`wn-a-${a.key}-monthly`);
+    p[a.key + 'Rate'] = num0(`wn-a-${a.key}-rate`) / 100;
   });
+  // No current house: 0 in "Value until age" must not reject the plan. A new house, if one is
+  // entered, is then bought at the retirement age.
+  if (p.hValue === 0 && !(p.hSell > p.now)) p.hSell = p.ret;
   return p;
 }
 
@@ -366,7 +372,11 @@ async function savePlan() {
     } catch (e) {
       // network error → "Could not save" below
     }
-    if (res && res.saved) { _lastSaved = key; flash('ok', 'Saved'); }
+    if (res && res.saved) {
+      _lastSaved = key;
+      setSavedPlan(_loc, p);
+      flash('ok', 'Saved');
+    }
     else flash('neu', 'Could not save — try again', 2400);
   } finally {
     _saving = false;
@@ -375,6 +385,8 @@ async function savePlan() {
 
 let _flash = null;
 let _seq = 0;
+let _edited = false;   // the form differs from what was loaded for this location
+let _typing = null;    // pending recalculation while the user is still typing
 // Returns true when the result was rendered.
 async function calculate() {
   const p = readInputs();
@@ -388,10 +400,15 @@ async function calculate() {
     clearTimeout(_flash);
     status.className = 'badge neu';      // never red (D7); last good render stays
     status.textContent = ((e && e.message) || 'Could not calculate — try again').replace(/€/g, L().sym);
+    // the badge is at the top of a long page: say it next to the figures that are now out of date
+    const fb = document.getElementById('wn-h-fb');
+    fb.textContent = `Figures not updated: ${status.textContent}`;
+    fb.className = 'wn-fb';
     return false;
   }
   if (seq !== _seq || !r) return false;  // stale response — drop it
   render(p, r);
+  renderOverall({ loc: _loc, inputs: p, result: r, edited: _edited });
   flash('ok', 'Updated', 1200);
   return true;
 }
@@ -402,6 +419,7 @@ async function switchLocation(loc) {
   if (!_restored || loc === _loc || !LOCS[loc]) return;
   const seq = ++_locSeq;
   const prev = _loc;
+  clearTimeout(_typing);
   setLocation(loc);
   try {
     const token = sessionStorage.getItem('auth_token');
@@ -409,6 +427,8 @@ async function switchLocation(loc) {
     if (seq !== _locSeq) return;         // a newer switch is in flight
     if (!plan || !plan.inputs) throw new Error('no plan');
     writeInputs(plan.inputs);
+    _edited = false;
+    if (plan.saved) setSavedPlan(_loc, plan.inputs);
     if (plan.saved) _lastSaved = _loc + ':' + JSON.stringify(readInputs());
   } catch (e) {
     if (seq !== _locSeq) return;
@@ -427,7 +447,13 @@ export async function loadWhatINeed() {
     ['wn-calc', 'wn-i-calc', 'wn-h-calc', 'wn-h2-calc', 'wn-bx-calc'].forEach(id => document.getElementById(id).addEventListener('click', () => calculate()));
     document.getElementById('wn-save').addEventListener('click', () => savePlan());
     // Any edit before the restore finishes wins over the restored plan
-    document.getElementById('sec-what-i-need').addEventListener('input', () => { if (!_restored) _dirty = true; });
+    // and every edit recalculates, so the figures always match the boxes
+    document.getElementById('sec-what-i-need').addEventListener('input', () => {
+      _edited = true;
+      if (!_restored) { _dirty = true; return; }
+      clearTimeout(_typing);
+      _typing = setTimeout(calculate, 600);
+    });
     // Enter in any field recalculates too
     document.getElementById('sec-what-i-need').addEventListener('keydown', e => {
       if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); calculate(); }
@@ -435,6 +461,7 @@ export async function loadWhatINeed() {
     document.querySelectorAll('#wn-loc .pill').forEach(btn => btn.addEventListener('click', () => switchLocation(btn.dataset.loc)));
     document.querySelectorAll('#wn-h2-mode .pill').forEach(btn => btn.addEventListener('click', () => {
       if (!_restored) _dirty = true;
+      _edited = true;
       document.querySelectorAll('#wn-h2-mode .pill').forEach(b => {
         b.classList.toggle('active', b === btn);
         b.setAttribute('aria-pressed', String(b === btn));
@@ -466,6 +493,7 @@ export async function loadWhatINeed() {
     } catch (e) {
       // keep HTML defaults
     } finally {
+      await loadSavedPlans();
       _restored = true;
     }
   }

@@ -318,7 +318,7 @@ def test_c2_save_near_minus_100_inflation_is_422(client, db_session):
 def test_c3_restore_skips_write_when_dirty():
     js = (Path(__file__).parent.parent.parent / "dashboard" / "js" / "investgame-app" / "what-i-need.js").read_text(encoding="utf-8")
     assert "let _dirty = false;" in js
-    assert "addEventListener('input', () => { if (!_restored) _dirty = true; })" in js
+    assert "if (!_restored) { _dirty = true; return; }" in js
     assert "if (plan && plan.inputs && !_dirty) {" in js
     # Phase 1b: saving is explicit (Save button) and still blocked until the restore finished
     assert "if (!_restored || _saving) return;" in js
