@@ -507,6 +507,7 @@ def get_agent_builds(
     _runs_dir = Path(__file__).parents[4] / "data" / "agent-ops"
     _metrics_path = _runs_dir / "metrics.json"
     _metrics_svh_lookup: dict[str, dict] = {}
+    _skill_aliases: dict[str, str] = {}   # name used in a run log → the skill file it means
     if _metrics_path.exists():
         try:
             with _metrics_path.open() as _f:
@@ -520,6 +521,8 @@ def get_agent_builds(
                 _sf_key = _svh.get("skill_file")
                 if _sf_key:
                     _metrics_svh_lookup[_sf_key] = _svh
+                    for _alias in _svh.get("aliases") or []:
+                        _skill_aliases[_alias] = _sf_key
         except Exception:
             pass
 
@@ -547,7 +550,11 @@ def get_agent_builds(
             after_first_pass_rate=svh_data.get("after_first_pass_rate"),
         )
 
-    skill_files = list({r.skill_file for r in all_runs_for_trend if r.skill_file})
+    skill_files = sorted({
+        _skill_aliases.get(r.skill_file, r.skill_file)
+        for r in all_runs_for_trend
+        if r.skill_file and r.skill_file != "n/a"
+    })
     skill_version_history: list[SkillVersion] = [
         _svh_entry(sf, _metrics_svh_lookup.get(sf, {})) for sf in skill_files
     ]

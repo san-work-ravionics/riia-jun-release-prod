@@ -120,14 +120,191 @@
   "alerts": [],
   "skill_version_history": [
     {
-      "skill_file": ".claude/commands/enhance.md",
-      "last_updated": "20260711",
-      "improvement_applied": "TOKEN-FORECAST-RECALIBRATE + TECHWRITER-BRANCH-NOTED",
-      "changes": [
-        "design_reviewer token_estimate: 8000 \u2192 30000 (actual avg ~34k across 3 runs)",
-        "code_reviewer token_estimate: 12000 \u2192 60000 (actual avg ~68k across 3 runs)",
-        "TechWriter prompt: added explicit branch_noted instruction to prevent adherence miss"
+      "skill_file": ".claude/commands/aws-production-deploy.md",
+      "aliases": [
+        "aws-production-deploy"
       ],
+      "last_updated": "20261225",
+      "recent_commits": [
+        {
+          "hash": "a42e708",
+          "message": "feat(deploy): export skill file history from committed git into the release"
+        },
+        {
+          "hash": "ff7e740",
+          "message": "chore(deploy): check the Actions run every 3 minutes; fix and redeploy without asking"
+        },
+        {
+          "hash": "b15f05f",
+          "message": "docs(ops): end of day 2026-12-06 \u2014 v2.0.38 deployed, deploy skill improved"
+        }
+      ],
+      "improvement_applied": null,
+      "before_first_pass_rate": null,
+      "after_first_pass_rate": null
+    },
+    {
+      "skill_file": ".claude/commands/enhance.md",
+      "aliases": [],
+      "last_updated": "20261107",
+      "recent_commits": [
+        {
+          "hash": "4eece1a",
+          "message": "docs(F43): P5 /enhance run \u2014 Jarvis skill, task brief, spec updates; Code Review pending"
+        },
+        {
+          "hash": "99c0bb2",
+          "message": "feat(agent-ops): sync run logs + metrics to aug-release deploy folder"
+        },
+        {
+          "hash": "5a37658",
+          "message": "chore(ops): F35 Phases 2-4 \u2014 token recalibration, stale brief cleanup, failure drift alerts"
+        }
+      ],
+      "improvement_applied": "TOKEN-FORECAST-RECALIBRATE + TECHWRITER-BRANCH-NOTED",
+      "before_first_pass_rate": null,
+      "after_first_pass_rate": null
+    },
+    {
+      "skill_file": "project-office/features/invest-game/Invest_Gamification_Requirements.md",
+      "aliases": [],
+      "last_updated": null,
+      "recent_commits": [],
+      "improvement_applied": null,
+      "before_first_pass_rate": null,
+      "after_first_pass_rate": null
+    },
+    {
+      "skill_file": "project-office/skills/skill-add-core-feature.md",
+      "aliases": [],
+      "last_updated": "20261028",
+      "recent_commits": [
+        {
+          "hash": "093d361",
+          "message": "docs(f44): P3 reviews done \u2014 Code Review CONDITIONAL (0 blocking), QA 52 tests, specs + Confluence"
+        },
+        {
+          "hash": "2b88195",
+          "message": "Initial commit \u2014 RITA project management repo"
+        }
+      ],
+      "improvement_applied": null,
+      "before_first_pass_rate": null,
+      "after_first_pass_rate": null
+    },
+    {
+      "skill_file": "project-office/skills/skill-add-ds-feature.md",
+      "aliases": [],
+      "last_updated": "20260706",
+      "recent_commits": [
+        {
+          "hash": "2b88195",
+          "message": "Initial commit \u2014 RITA project management repo"
+        }
+      ],
+      "improvement_applied": null,
+      "before_first_pass_rate": null,
+      "after_first_pass_rate": null
+    },
+    {
+      "skill_file": "project-office/skills/skill-add-fno-feature.md",
+      "aliases": [],
+      "last_updated": "20261129",
+      "recent_commits": [
+        {
+          "hash": "d57f70d",
+          "message": "docs(f46,f47): F47 P1+P2, F46 P3 built and pushed as v2.0.15; status, specs, briefs, reviews, deploy log"
+        },
+        {
+          "hash": "7da8727",
+          "message": "docs(f46): closed legs per group, Save Snapshot removed; F47 behaviour advice recorded"
+        },
+        {
+          "hash": "d578bf7",
+          "message": "docs(f46): Phase 2 built and user-verified; status, as-built and pending steps"
+        }
+      ],
+      "improvement_applied": null,
+      "before_first_pass_rate": null,
+      "after_first_pass_rate": null
+    },
+    {
+      "skill_file": "project-office/skills/skill-add-ops-feature.md",
+      "aliases": [],
+      "last_updated": "20261026",
+      "recent_commits": [
+        {
+          "hash": "00f91be",
+          "message": "docs(f44): P2 complete \u2014 TechWriter specs + Confluence v75, PLAN_STATUS, run log 20261025-1801"
+        },
+        {
+          "hash": "8661954",
+          "message": "docs(f44): P1 complete \u2014 QA PASS, TechWriter specs + Confluence v73, run log 20261025-1150"
+        },
+        {
+          "hash": "2b88195",
+          "message": "Initial commit \u2014 RITA project management repo"
+        }
+      ],
+      "improvement_applied": null,
+      "before_first_pass_rate": null,
+      "after_first_pass_rate": null
+    },
+    {
+      "skill_file": "project-office/skills/skill-add-rita-feature.md",
+      "aliases": [
+        "project-office/skills/add-rita-feature.md"
+      ],
+      "last_updated": "20261026",
+      "recent_commits": [
+        {
+          "hash": "8e612c7",
+          "message": "docs(f44): P2 multi-currency specs \u2014 user_portfolios currency/location, FX rows + /rita/fx, MCP market.fx_rate, JS currency helpers"
+        },
+        {
+          "hash": "8661954",
+          "message": "docs(f44): P1 complete \u2014 QA PASS, TechWriter specs + Confluence v73, run log 20261025-1150"
+        },
+        {
+          "hash": "2b88195",
+          "message": "Initial commit \u2014 RITA project management repo"
+        }
+      ],
+      "improvement_applied": null,
+      "before_first_pass_rate": null,
+      "after_first_pass_rate": null
+    },
+    {
+      "skill_file": "project-office/skills/skill-fix-js-bug.md",
+      "aliases": [],
+      "last_updated": "20261026",
+      "recent_commits": [
+        {
+          "hash": "00f91be",
+          "message": "docs(f44): P2 complete \u2014 TechWriter specs + Confluence v75, PLAN_STATUS, run log 20261025-1801"
+        },
+        {
+          "hash": "2b88195",
+          "message": "Initial commit \u2014 RITA project management repo"
+        }
+      ],
+      "improvement_applied": null,
+      "before_first_pass_rate": null,
+      "after_first_pass_rate": null
+    },
+    {
+      "skill_file": "project-office/skills/skill-ops-engineer.md",
+      "aliases": [
+        "skill-ops-engineer.md"
+      ],
+      "last_updated": "20260706",
+      "recent_commits": [
+        {
+          "hash": "2b88195",
+          "message": "Initial commit \u2014 RITA project management repo"
+        }
+      ],
+      "improvement_applied": null,
       "before_first_pass_rate": null,
       "after_first_pass_rate": null
     }
