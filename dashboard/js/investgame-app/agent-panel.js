@@ -57,6 +57,7 @@ export async function agentPanelStep() {
     _updateApWidgets(result);
     _appendAuditRow(result);
     _saveToHistory(result);
+    if (result.blocked) _appendHitlAuditNote(`Blocked: ${result.block_reason}`);
 
     // Sync histories from backend
     apState.buyHistory  = result.buy_history  || [];

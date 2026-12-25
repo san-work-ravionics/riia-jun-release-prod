@@ -365,7 +365,7 @@ tr:hover td{background:var(--surface2);}
       <span class="nav-icon">⊞</span> Strategy Compare
     </div>
     <div class="nav-item p00" data-s="agent-performance" onclick="show('agent-performance',this)">
-      <span class="nav-icon">▤</span> Agent Performance
+      <span class="nav-icon">▤</span> Agent Harness
     </div>
     <div class="nav-item p00" data-s="agent-panel" onclick="show('agent-panel',this)">
       <span class="nav-icon">◈</span> Agent Panel
@@ -1275,7 +1275,7 @@ tr:hover td{background:var(--surface2);}
           <button class="btn btn-ghost btn-sm" onclick="resetAgentPanel()">↺ Reset</button>
         </div>
       </div>
-      <!-- HITL — shown only when PM proposes a BUY -->
+      <!-- HITL — shown only when a BUY or SELL awaits approval -->
       <div id="ap-hitl-panel" style="display:none">
         <div class="card" style="border-color:var(--warn-bd);background:var(--warn-bg)">
           <div class="card-hdr">
@@ -1528,8 +1528,8 @@ tr:hover td{background:var(--surface2);}
         <div class="kpi-value ok">4</div>
       </div>
       <div class="kpi">
-        <div class="kpi-label">Strict Mode</div>
-        <div class="kpi-value ok">ENABLED</div>
+        <div class="kpi-label">Human Approval</div>
+        <div class="kpi-value ok">REQUIRED</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Compliance Engine</div>
@@ -1540,16 +1540,16 @@ tr:hover td{background:var(--surface2);}
       <div class="card-hdr"><span class="card-title">Enforced Policies</span></div>
       <div style="display:flex;flex-direction:column;gap:10px;padding:4px 0">
         <div class="alert-row ok" style="border-radius:6px;padding:10px 14px">
-          <strong>Volatility Shield</strong> — Veto any trade if intraday price range exceeds 5% of open.
+          <strong>Volatility Shield</strong> — Blocks any buy or sell when the day's price range is more than 5% of the open.
         </div>
         <div class="alert-row ok" style="border-radius:6px;padding:10px 14px">
-          <strong>Concentration Limit</strong> — Maximum allocation per trade is 20% of available cash (Kelly-sized).
+          <strong>Concentration Limit</strong> — A buy uses at most 20% of available cash.
         </div>
         <div class="alert-row ok" style="border-radius:6px;padding:10px 14px">
-          <strong>Probability Gate</strong> — Portfolio Manager requires &gt; 70% historical success rate to execute a BUY.
+          <strong>Probability Gate</strong> — A buy needs a success probability above 70% (a fixed value per market type).
         </div>
         <div class="alert-row ok" style="border-radius:6px;padding:10px 14px">
-          <strong>Liquidity Floor</strong> — No trades when available cash falls below €100.
+          <strong>Liquidity Floor</strong> — Blocks a buy that would leave less than €100 in cash.
         </div>
       </div>
     </div>
@@ -1814,6 +1814,28 @@ tr:hover td{background:var(--surface2);}
   </div>
 
 
+  <!-- ════════ Agent Harness ════════ -->
+  <div class="card" style="margin-bottom:12px">
+    <div class="card-hdr" style="cursor:pointer" onclick="toggleLearnCard('harness')">
+      <span class="card-title">Agent Harness</span>
+      <span id="learn-chevron-harness">▶</span>
+    </div>
+    <div id="learn-body-harness" class="card-body" style="display:none;font-size:13px;line-height:1.7;color:var(--t2)">
+      <p>An agent harness is the set of controls around AI agents. It decides what they may do, who approves it, and how results are checked.</p>
+      <div class="tbl-wrap" style="max-height:none;margin-top:10px">
+        <table>
+          <thead><tr><th>Layer</th><th>Today</th><th>Planned</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Agents</strong></td><td>Six rule-based steps in the Agent Panel; no AI model or outside tools</td><td>—</td></tr>
+            <tr><td><strong>Rules</strong></td><td>Four guardrails that block trades</td><td>One rulebook in settings</td></tr>
+            <tr><td><strong>Runs and approvals</strong></td><td>You approve or reject each trade; lost on restart</td><td>A saved record and stop controls</td></tr>
+            <tr><td><strong>Results</strong></td><td>Audit trail, compliance view, Agent Harness page; some figures are demo values</td><td>Real figures and scenario tests</td></tr>
+            <tr><td><strong>Improvements</strong></td><td>Not shown in the app</td><td>Show how results lead to changes</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 </section>
 
 <!-- ════════════════ STRATEGY COMPARE ════════════════ -->
@@ -1906,7 +1928,7 @@ tr:hover td{background:var(--surface2);}
 <section class="section" id="sec-agent-performance">
   <div class="page-hdr">
     <div>
-      <div class="page-title">Agent Performance</div>
+      <div class="page-title">Agent Harness</div>
       <div class="page-sub">Per-agent KPIs for the 7 investment-workflow agents — the trading-decision pipeline</div>
     </div>
     <div class="hdr-actions">
@@ -1914,6 +1936,29 @@ tr:hover td{background:var(--surface2);}
       <span style="font-size:11px;color:var(--t3);align-self:center">Updated: <span id="agent-perf-updated">—</span></span>
       <button class="btn btn-ghost btn-sm" onclick="loadAgentPerformance()">↺ Refresh</button>
     </div>
+  </div>
+
+  <!-- Guardrails enforced in code: api/experience/agent_panel.py portfolio_manager_agent, compliance_gate -->
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-hdr">
+      <span class="card-title">Guardrails</span>
+      <span class="card-sub">Enforced in the Agent Panel simulation</span>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;padding:4px 0">
+      <div class="alert-row ok" style="border-radius:6px;padding:10px 14px">
+        <strong>Volatility Shield</strong> — Blocks any buy or sell when the day's price range is more than 5% of the open.
+      </div>
+      <div class="alert-row ok" style="border-radius:6px;padding:10px 14px">
+        <strong>Concentration Limit</strong> — A buy uses at most 20% of available cash.
+      </div>
+      <div class="alert-row ok" style="border-radius:6px;padding:10px 14px">
+        <strong>Probability Gate</strong> — A buy needs a success probability above 70% (a fixed value per market type).
+      </div>
+      <div class="alert-row ok" style="border-radius:6px;padding:10px 14px">
+        <strong>Liquidity Floor</strong> — Blocks a buy that would leave less than €100 in cash.
+      </div>
+    </div>
+    <div style="font-size:11px;color:var(--t3);margin-top:8px">Every buy or sell also needs your approval. These rules apply to the Agent Panel only, not to the 7 agents measured below.</div>
   </div>
 
   <!-- Aggregate KPI cards -->

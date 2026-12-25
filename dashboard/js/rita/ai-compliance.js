@@ -36,7 +36,7 @@ function _renderGovernance() {
 
   // KPIs
   if (history.length > 0) {
-    const vetoes = history.filter(h => (h.compliance_status || '').includes('FLAGGED')).length;
+    const vetoes = history.filter(h => h.blocked === true).length;
     const passRate = ((history.length - vetoes) / history.length * 100).toFixed(1);
     _setEl('ac-pass-rate', `${passRate}%`);
     _setEl('ac-veto-count', vetoes);
@@ -58,7 +58,7 @@ function _renderGovernance() {
   }
 
   history.forEach((step, idx) => {
-    const isVeto = (step.compliance_status || '').includes('FLAGGED');
+    const isVeto = step.blocked === true;
     const node = document.createElement('div');
     node.className = 'ac-node' + (isVeto ? ' ac-node-veto' : ' ac-node-pass');
     node.textContent = idx + 1;

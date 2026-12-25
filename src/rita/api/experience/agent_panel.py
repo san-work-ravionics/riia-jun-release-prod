@@ -32,6 +32,11 @@ def _load_april_data() -> pd.DataFrame:
 _asml = _load_april_data()
 
 STARTING_CAPITAL = 10_000.0
+VOLATILITY_LIMIT = 0.05       # day's (high - low) / open above this blocks BUY and SELL
+LIQUIDITY_FLOOR_EUR = 100.0   # a BUY may not leave less cash than this
+
+VOLATILITY_BLOCK_REASON = "Volatility Shield: intraday range above 5%."
+LIQUIDITY_BLOCK_REASON = "Liquidity Floor: this BUY would leave less than €100 in cash."
 
 # ── Session state ─────────────────────────────────────────────────────────────
 SESSION_DATA: dict[str, dict] = {}
@@ -45,6 +50,8 @@ class AgentState(TypedDict):
     probability: float
     proposal: dict
     compliance_status: str
+    blocked: bool
+    block_reason: str
     logs: List[str]
     hitl_status: str
     cash: float
@@ -113,7 +120,7 @@ def portfolio_manager_agent(state: AgentState) -> AgentState:
             state["proposal"] = {"action": "BUY", "shares": shares, "size": "20%"}
             state["logs"].append(
                 f"Portfolio Manager: Proposed BUY {shares} share{'s' if shares != 1 else ''} "
-                f"at €{price:.2f} (20% of cash, awaiting HITL approval)."
+                f"at €{price:.2f} (20% of cash)."
             )
         else:
             state["proposal"] = {"action": "WAIT", "shares": 0, "size": "0%"}
@@ -135,14 +142,33 @@ def portfolio_manager_agent(state: AgentState) -> AgentState:
     return state
 
 
+def _breaches_liquidity_floor(cash: float, shares: int, price: float) -> bool:
+    return cash - shares * price < LIQUIDITY_FLOOR_EUR
+
+
 def compliance_gate(state: AgentState) -> AgentState:
+    """Applies the trade-blocking rules. A day is blocked only if a BUY or SELL was proposed."""
     pd_ = state["price_data"]
-    price_range = (pd_["high"] - pd_["low"]) / pd_["open"]
-    if price_range > 0.05:
-        state["compliance_status"] = "FLAGGED: Extreme Intraday Volatility"
-    else:
-        state["compliance_status"] = "PASSED"
-    state["logs"].append(f"Compliance Agent: Status - {state['compliance_status']}.")
+    action = state["proposal"].get("action", "WAIT")
+    flags: list[str] = []
+    reasons: list[str] = []
+
+    if (pd_["high"] - pd_["low"]) / pd_["open"] > VOLATILITY_LIMIT:
+        flags.append("FLAGGED: Extreme Intraday Volatility")
+        if action in ("BUY", "SELL"):
+            reasons.append(VOLATILITY_BLOCK_REASON)
+
+    if action == "BUY" and _breaches_liquidity_floor(
+        state["cash"], state["proposal"].get("shares", 0), pd_["close"]
+    ):
+        flags.append("FLAGGED: Liquidity Floor")
+        reasons.append(LIQUIDITY_BLOCK_REASON)
+
+    state["compliance_status"] = "; ".join(flags) if flags else "PASSED"
+    state["blocked"] = bool(reasons)
+    state["block_reason"] = " ".join(reasons)
+    suffix = f" {action} blocked." if state["blocked"] else ""
+    state["logs"].append(f"Compliance Agent: Status - {state['compliance_status']}.{suffix}")
     return state
 
 
@@ -150,9 +176,7 @@ def _build_narrator_insight(state: AgentState) -> str:
     regime = state["regime"]
     prob = state["probability"]
     action = state["proposal"].get("action", "WAIT")
-    compliance = state["compliance_status"]
     price = state["price_data"]["close"]
-    cash = state["cash"]
 
     regime_sentences = {
         "High Volatility": (
@@ -176,11 +200,8 @@ def _build_narrator_insight(state: AgentState) -> str:
         regime, f"Agents detected a {regime} regime with {prob:.0%} historical success probability."
     )
 
-    if compliance.startswith("FLAGGED"):
-        s2 = (
-            f"Despite a {action} signal, the Compliance Gate intervened — "
-            f"intraday volatility breached the 5% guardrail and the trade was blocked."
-        )
+    if state["blocked"]:
+        s2 = f"The Compliance Gate blocked the proposed {action}. {state['block_reason']}"
     elif action == "BUY":
         shares = state["proposal"].get("shares", 0)
         s2 = (
@@ -190,19 +211,11 @@ def _build_narrator_insight(state: AgentState) -> str:
     elif action == "SELL":
         shares = state["proposal"].get("shares", 0)
         s2 = (
-            f"The Portfolio Manager trimmed {shares} share{'s' if shares != 1 else ''} at €{price:.2f} — "
-            f"defensive reduction executed to cut exposure in adverse conditions."
-        )
-    elif cash <= 100:
-        s2 = (
-            f"Cash reserves fell below the minimum threshold — "
-            f"the Portfolio Manager stood aside to preserve liquidity at €{price:.2f}."
+            f"The Portfolio Manager proposed selling {shares} share{'s' if shares != 1 else ''} "
+            f"at €{price:.2f} — awaiting human approval."
         )
     else:
-        s2 = (
-            f"The Portfolio Manager held position — "
-            f"probability below the 70% execution threshold meant no edge worth taking at €{price:.2f}."
-        )
+        s2 = f"The Portfolio Manager held position at €{price:.2f}. No trade was proposed."
     return f"{s1} {s2}"
 
 
@@ -262,6 +275,7 @@ async def run_day(req: StepRequest) -> dict:
             "buy_history": [],
             "sell_history": [],
             "pending": None,
+            "blocked_reason": "",
         }
 
     sess = SESSION_DATA[req.thread_id]
@@ -280,6 +294,8 @@ async def run_day(req: StepRequest) -> dict:
         "probability": 0.0,
         "proposal": {},
         "compliance_status": "",
+        "blocked": False,
+        "block_reason": "",
         "logs": [],
         "hitl_status": "pending",
         "cash": sess["cash"],
@@ -296,8 +312,12 @@ async def run_day(req: StepRequest) -> dict:
     action = final_state["proposal"].get("action", "WAIT")
     price = final_state["price_data"]["close"]
 
-    if action in ("BUY", "SELL"):
-        # Both BUY and SELL are deferred — execution requires human approval via /confirm-day
+    awaiting_approval = action in ("BUY", "SELL") and not final_state["blocked"]
+    sess["blocked_reason"] = final_state["block_reason"]
+
+    if awaiting_approval:
+        # Both BUY and SELL are deferred — execution requires human approval via /confirm-day.
+        # A blocked proposal is never stored, so it cannot be executed.
         sess["pending"] = {
             "action": action,
             "date": final_state["date"],
@@ -314,6 +334,7 @@ async def run_day(req: StepRequest) -> dict:
         date=final_state["date"],
         regime=final_state["regime"],
         action=action,
+        blocked=final_state["blocked"],
         portfolio=round(sess["portfolio_value"], 2),
     )
 
@@ -321,7 +342,7 @@ async def run_day(req: StepRequest) -> dict:
     response["cash"] = sess["cash"]
     response["holdings"] = sess["holdings"]
     response["portfolio_value"] = sess["portfolio_value"]
-    response["pending"] = action in ("BUY", "SELL")
+    response["pending"] = awaiting_approval
     response["buy_history"] = sess["buy_history"]
     response["sell_history"] = sess["sell_history"]
     return response
@@ -333,6 +354,8 @@ async def confirm_day(req: ThreadRequest) -> dict:
     sess = SESSION_DATA.get(req.thread_id)
     if not sess:
         raise HTTPException(status_code=404, detail="Session not found")
+    if sess.get("blocked_reason"):
+        raise HTTPException(status_code=409, detail=f"Trade blocked. {sess['blocked_reason']}")
     pending = sess.get("pending")
     if not pending:
         raise HTTPException(status_code=400, detail="No pending proposal to confirm")
@@ -345,6 +368,10 @@ async def confirm_day(req: ThreadRequest) -> dict:
         investment = shares * price
         if investment > sess["cash"]:
             raise HTTPException(status_code=400, detail="Insufficient cash for this purchase")
+        if _breaches_liquidity_floor(sess["cash"], shares, price):
+            sess["pending"] = None
+            sess["blocked_reason"] = LIQUIDITY_BLOCK_REASON
+            raise HTTPException(status_code=409, detail=f"Trade blocked. {LIQUIDITY_BLOCK_REASON}")
         sess["cash"] -= investment
         sess["holdings"] += shares
         sess["buy_history"].append({"date": pending["date"], "price": price, "shares": shares})
@@ -375,7 +402,7 @@ async def confirm_day(req: ThreadRequest) -> dict:
 
 @router.post("/reject-day")
 async def reject_day(req: ThreadRequest) -> dict:
-    """Clears a pending BUY proposal without executing it."""
+    """Clears a pending BUY or SELL proposal without executing it."""
     sess = SESSION_DATA.get(req.thread_id)
     if not sess:
         raise HTTPException(status_code=404, detail="Session not found")

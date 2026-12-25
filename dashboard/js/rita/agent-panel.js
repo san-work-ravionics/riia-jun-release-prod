@@ -8,6 +8,9 @@ let apState = {
   dayIndex: 0,
   threadId: randomUUID(),
   loaded: false,
+  pendingAction: null,   // 'BUY' | 'SELL' | null — set while the approval panel is open
+  lastResult: null,      // latest run-day result, updated after approve/reject
+  finalDay: false,       // true when the last day is still awaiting a decision
 };
 
 // Cancellation token — incremented each time a new typewriter starts,
@@ -15,6 +18,7 @@ let apState = {
 let _twToken = 0;
 
 const TOTAL_DAYS = 16;
+const STARTING_CAPITAL = 10_000;
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
@@ -27,7 +31,7 @@ export function loadAgentPanel() {
     'RITA AI simulates a 6-agent investment system making decisions on ASML stock across ' +
     '16 trading days in April 2026. A Context Agent reads the market regime, a Strategy Agent ' +
     'adapts the stop-loss and target policy, a Probability Agent filters for statistical edge, ' +
-    'and a Portfolio Manager sizes positions using the Kelly Criterion — all governed by a hard ' +
+    'and a Portfolio Manager sizes each trade at 20% — all governed by a hard ' +
     'Compliance Gate that can veto any trade. A Narrator Agent synthesises the collaboration into ' +
     'a two-sentence insight. Click ▶ Run Day to step through each session.',
     8
@@ -54,6 +58,8 @@ export async function agentPanelStep() {
     _updateApWidgets(result);
     _appendAuditRow(result);
     _saveToHistory(result);
+    apState.lastResult = result;
+    if (result.blocked) _appendHitlAuditNote(`Blocked: ${result.block_reason}`);
 
     if (result.collaboration_insight) {
       _showApNarrator('AGENTIC AI COLLABORATION', result.collaboration_insight, 10);
@@ -61,18 +67,17 @@ export async function agentPanelStep() {
 
     apState.dayIndex++;
 
-    if (apState.dayIndex >= TOTAL_DAYS) {
-      _showFinalSummary(result);
-      btn.textContent = t('agent.sim_complete');
-      if (status) { status.className = 'badge ok'; status.textContent = 'Done'; }
-    } else if (result.proposal && result.proposal.action === 'BUY') {
-      // Pause for human approval before the next day runs
+    const isFinalDay = apState.dayIndex >= TOTAL_DAYS;
+
+    if (result.pending) {
+      // Pause for human approval (BUY or SELL), including on the final day
+      apState.pendingAction = result.proposal.action;
+      apState.finalDay = isFinalDay;
+      if (isFinalDay) btn.textContent = t('agent.sim_complete');
       _showHitl(result);
       if (status) { status.className = 'badge warn'; status.textContent = t('agent.awaiting_decision'); }
     } else {
-      btn.disabled = false;
-      btn.textContent = `${t('agent.run_day_btn')} ${apState.dayIndex + 1}`;
-      if (status) { status.className = 'badge neu'; status.textContent = `${t('agent.day_label')} ${apState.dayIndex} / ${TOTAL_DAYS}`; }
+      _finishDay(isFinalDay);
     }
   } catch (err) {
     console.error('Agent Panel error:', err);
@@ -82,29 +87,26 @@ export async function agentPanelStep() {
   }
 }
 
-export function approveAgentProposal() {
-  _hideHitl();
-  _appendHitlAuditNote('Human approved the BUY proposal. Execution confirmed.');
-  const btn = document.getElementById('ap-run-btn');
-  const status = document.getElementById('agent-panel-status');
-  if (btn) { btn.disabled = false; btn.textContent = `${t('agent.run_day_btn')} ${apState.dayIndex + 1}`; }
-  if (status) { status.className = 'badge neu'; status.textContent = `${t('agent.day_label')} ${apState.dayIndex} / ${TOTAL_DAYS}`; }
+export async function approveAgentProposal() {
+  await _decideProposal(true);
 }
 
-export function rejectAgentProposal() {
-  _hideHitl();
-  _appendHitlAuditNote('Human rejected the BUY proposal. Position not taken.');
-  const btn = document.getElementById('ap-run-btn');
-  const status = document.getElementById('agent-panel-status');
-  if (btn) { btn.disabled = false; btn.textContent = `${t('agent.run_day_btn')} ${apState.dayIndex + 1}`; }
-  if (status) { status.className = 'badge neu'; status.textContent = `${t('agent.day_label')} ${apState.dayIndex} / ${TOTAL_DAYS}`; }
+export async function rejectAgentProposal() {
+  await _decideProposal(false);
 }
 
 export function resetAgentPanel() {
   _twToken++; // cancel any in-flight typewriter
   _hideHitl();
   localStorage.removeItem('riia_agent_history');
-  apState = { dayIndex: 0, threadId: randomUUID(), loaded: true };
+  apState = {
+    dayIndex: 0,
+    threadId: randomUUID(),
+    loaded: true,
+    pendingAction: null,
+    lastResult: null,
+    finalDay: false,
+  };
 
   const status = document.getElementById('agent-panel-status');
   if (status) { status.className = 'badge neu'; status.textContent = t('agent.ready'); }
@@ -131,6 +133,57 @@ export function resetAgentPanel() {
 }
 
 // ── HITL helpers ──────────────────────────────────────────────────────────────
+
+async function _decideProposal(approve) {
+  const action = apState.pendingAction;
+  if (!action) return;
+  const finalDay = apState.finalDay;
+  apState.pendingAction = null;
+  apState.finalDay = false;
+  _hideHitl(); // hide before the request so it cannot be submitted twice
+
+  try {
+    const result = await api(
+      `/api/v1/agent-panel/${approve ? 'confirm' : 'reject'}-day`,
+      'POST',
+      { thread_id: apState.threadId },
+    );
+    _applyPosition(result);
+    _appendHitlAuditNote(approve
+      ? `Human approved the ${action} proposal. Execution confirmed.`
+      : `Human rejected the ${action} proposal. No position change.`);
+  } catch (err) {
+    console.error('Agent Panel decision error:', err);
+    _appendHitlAuditNote(`${approve ? 'Approval' : 'Rejection'} failed — position not changed.`);
+  }
+
+  _finishDay(finalDay);
+}
+
+// Merge the server position after approve/reject into the last result and chart point.
+function _applyPosition(result) {
+  if (!apState.lastResult) return;
+  const { cash, holdings, portfolio_value } = result;
+  Object.assign(apState.lastResult, { cash, holdings, portfolio_value });
+  const chart = Chart.getChart('ap-chart');
+  if (!chart) return;
+  const cashSeries = chart.data.datasets[2].data;
+  if (cashSeries.length > 0) cashSeries[cashSeries.length - 1] = cash;
+  chart.update('none');
+}
+
+function _finishDay(isFinalDay) {
+  const btn = document.getElementById('ap-run-btn');
+  const status = document.getElementById('agent-panel-status');
+  if (isFinalDay) {
+    if (btn) { btn.disabled = true; btn.textContent = t('agent.sim_complete'); }
+    if (status) { status.className = 'badge ok'; status.textContent = 'Done'; }
+    _showFinalSummary(apState.lastResult);
+  } else {
+    if (btn) { btn.disabled = false; btn.textContent = `${t('agent.run_day_btn')} ${apState.dayIndex + 1}`; }
+    if (status) { status.className = 'badge neu'; status.textContent = `${t('agent.day_label')} ${apState.dayIndex} / ${TOTAL_DAYS}`; }
+  }
+}
 
 function _showHitl(result) {
   const panel = document.getElementById('ap-hitl-panel');
@@ -183,7 +236,7 @@ function _initApChart() {
           yAxisID: 'y',
         },
         {
-          label: 'Initial Capital €5,000',
+          label: `Initial Capital €${STARTING_CAPITAL.toLocaleString('en-US')}`,
           data: [],
           borderColor: C.t3,
           borderWidth: 1,
@@ -218,7 +271,7 @@ function _initApChart() {
           position: 'left',
           beginAtZero: false,
           min: 0,
-          max: 10000,
+          max: STARTING_CAPITAL * 2,
           grid: { display: false },
           ticks: { color: C.t3, font: { family: 'IBM Plex Mono' } },
           title: { display: true, text: 'Capital (€)' },
@@ -236,7 +289,7 @@ function _updateApChart(result) {
   const d = chart.data;
   d.labels.push(result.date);
   d.datasets[0].data.push(result.price_data.close);
-  d.datasets[1].data.push(5000);
+  d.datasets[1].data.push(STARTING_CAPITAL);
   d.datasets[2].data.push(result.cash);
   chart.update('none');
 }
@@ -303,8 +356,8 @@ function _showApNarrator(title, text, speed = 10) {
 }
 
 function _showFinalSummary(result) {
-  const profit = result.portfolio_value - 5000;
-  const roi = (profit / 5000) * 100;
+  const profit = result.portfolio_value - STARTING_CAPITAL;
+  const roi = (profit / STARTING_CAPITAL) * 100;
   const sign = profit >= 0 ? '+' : '';
   const outcome = profit >= 0
     ? 'Bull Trending regimes drove high-conviction entries while the Compliance Gate kept the system disciplined on volatile days.'
@@ -312,7 +365,7 @@ function _showFinalSummary(result) {
 
   _showApNarrator(
     'SIMULATION COMPLETE — FINAL REPORT',
-    `RITA AI completed its 16-day ASML simulation. Starting capital of €5,000 closed at ` +
+    `RITA AI completed its 16-day ASML simulation. Starting capital of €${STARTING_CAPITAL.toLocaleString('en-US')} closed at ` +
     `€${result.portfolio_value.toFixed(2)}, a net ${profit >= 0 ? 'gain' : 'loss'} of ` +
     `€${Math.abs(profit).toFixed(2)} (${sign}${roi.toFixed(2)}%) with ${result.holdings.toFixed(2)} shares held. ` +
     outcome,
