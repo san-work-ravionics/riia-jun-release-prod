@@ -76,7 +76,7 @@ function _showTrace(step, nodeEl) {
 
   const badge = document.getElementById('ac-violation-badge');
   if (badge) {
-    const isVeto = (step.compliance_status || '').includes('FLAGGED');
+    const isVeto = step.blocked === true;
     badge.style.display = isVeto ? 'inline-block' : 'none';
     badge.textContent = step.compliance_status;
   }

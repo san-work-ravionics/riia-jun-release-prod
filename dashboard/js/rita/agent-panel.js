@@ -138,6 +138,7 @@ async function _decideProposal(approve) {
   const action = apState.pendingAction;
   if (!action) return;
   const finalDay = apState.finalDay;
+  const { threadId } = apState; // Reset starts a new thread
   apState.pendingAction = null;
   apState.finalDay = false;
   _hideHitl(); // hide before the request so it cannot be submitted twice
@@ -146,14 +147,16 @@ async function _decideProposal(approve) {
     const result = await api(
       `/api/v1/agent-panel/${approve ? 'confirm' : 'reject'}-day`,
       'POST',
-      { thread_id: apState.threadId },
+      { thread_id: threadId },
     );
+    if (threadId !== apState.threadId) return;
     _applyPosition(result);
     _appendHitlAuditNote(approve
       ? `Human approved the ${action} proposal. Execution confirmed.`
       : `Human rejected the ${action} proposal. No position change.`);
   } catch (err) {
     console.error('Agent Panel decision error:', err);
+    if (threadId !== apState.threadId) return;
     _appendHitlAuditNote(`${approve ? 'Approval' : 'Rejection'} failed — position not changed.`);
   }
 
@@ -190,11 +193,22 @@ function _showHitl(result) {
   const summary = document.getElementById('ap-hitl-summary');
   if (!panel) return;
   if (summary) {
+    const { action, shares } = result.proposal;
+    const price = result.price_data.close;
+    const plural = shares !== 1 ? 's' : '';
+    const value = (shares * price).toFixed(2);
+    const detail = action === 'BUY'
+      ? `(total cost €${value}). `
+      : `(proceeds €${value}). `;
+    const position = action === 'BUY'
+      ? `Cash available: €${result.cash.toFixed(2)}.`
+      : `Holdings: ${result.holdings} share${result.holdings !== 1 ? 's' : ''}.`;
     summary.textContent =
-      `PROPOSAL: ${result.proposal.action} — ${result.proposal.size} of available cash ` +
-      `at €${result.price_data.close.toFixed(2)}. ` +
+      `PROPOSAL: ${action} ${shares} share${plural} at €${price.toFixed(2)} ` +
+      detail +
       `Regime: ${result.regime}. Strategy: ${result.policy}. ` +
-      `Probability: ${(result.probability * 100).toFixed(0)}%.`;
+      `Probability: ${(result.probability * 100).toFixed(0)}%. ` +
+      position;
   }
   panel.style.display = 'block';
 }

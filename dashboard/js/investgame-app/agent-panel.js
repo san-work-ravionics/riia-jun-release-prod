@@ -109,12 +109,14 @@ export async function approveAgentProposal() {
   const status = document.getElementById('agent-panel-status');
   const totalDays = apState.selectedDays;
   const pendingAction = apState.pendingAction;
+  const { threadId } = apState; // Reset starts a new thread
   apState.pendingAction = null;
 
   try {
     const result = await api('/api/v1/agent-panel/confirm-day', 'POST', {
-      thread_id: apState.threadId,
+      thread_id: threadId,
     });
+    if (threadId !== apState.threadId) return;
     // Add the correct triangle and update cash line
     if (result.action === 'BUY') {
       _addBuyMarker(result.price);
@@ -128,6 +130,7 @@ export async function approveAgentProposal() {
     _appendHitlAuditNote(`Approved. ${result.action} executed: ${s} share${s !== 1 ? 's' : ''} at €${result.price.toFixed(2)}.`);
   } catch (err) {
     console.error('Agent Panel confirm error:', err);
+    if (threadId !== apState.threadId) return;
     _appendHitlAuditNote('Approval failed — position not changed.');
   }
 
@@ -148,15 +151,18 @@ export async function rejectAgentProposal() {
   const status = document.getElementById('agent-panel-status');
   const totalDays = apState.selectedDays;
   const pendingAction = apState.pendingAction;
+  const { threadId } = apState; // Reset starts a new thread
   apState.pendingAction = null;
 
   try {
     await api('/api/v1/agent-panel/reject-day', 'POST', {
-      thread_id: apState.threadId,
+      thread_id: threadId,
     });
+    if (threadId !== apState.threadId) return;
     _appendHitlAuditNote(`Human rejected the ${pendingAction || 'trade'} proposal. No position change.`);
   } catch (err) {
     console.error('Agent Panel reject error:', err);
+    if (threadId !== apState.threadId) return;
     _appendHitlAuditNote('Rejection failed — position not changed.');
   }
 
