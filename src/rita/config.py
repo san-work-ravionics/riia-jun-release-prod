@@ -678,6 +678,17 @@ class SkillHistorySettings(BaseSettings):
 # Root Settings
 # ---------------------------------------------------------------------------
 
+class DailyStopLoss(BaseSettings):
+    bull: float
+    bear: float
+
+
+class FnoScenarioSettings(BaseSettings):
+    """Hand-entered daily stop-losses shown beside the calculated one on FnO Scenarios."""
+
+    daily_sl: dict[str, DailyStopLoss] = {}
+
+
 class Settings(BaseSettings):
     """
     Root application settings.
@@ -704,6 +715,7 @@ class Settings(BaseSettings):
     goal_selection: GoalSelectionSettings = GoalSelectionSettings()
     jarvis: JarvisSettings = JarvisSettings()
     fno_study: FnoStudySettings = FnoStudySettings()
+    fno_scenarios: FnoScenarioSettings = FnoScenarioSettings()
     skill_history: SkillHistorySettings = SkillHistorySettings()
 
     # The active environment name (informational — used during construction).

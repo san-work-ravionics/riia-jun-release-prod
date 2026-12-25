@@ -32,6 +32,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from scipy.stats import norm
 from sqlalchemy.orm import Session
 
+from rita.config import get_settings
 from rita.auth import get_optional_user
 from rita.database import get_db
 from rita.models.user import UserModel
@@ -515,9 +516,10 @@ def _build_scenarios(
             bear_tgt = round(spot * (1.0 - monthly_vol), 2)
             bear_sl = round(spot * (1.0 + monthly_vol), 2)
 
+        daily = get_settings().fno_scenarios.daily_sl.get(inst)
         result[inst] = ScenarioLevelSchema(
-            bull=ScenarioModeLevels(sl=bull_sl, target=bull_tgt),
-            bear=ScenarioModeLevels(sl=bear_sl, target=bear_tgt),
+            bull=ScenarioModeLevels(sl=bull_sl, target=bull_tgt, sl_daily=daily.bull if daily else None),
+            bear=ScenarioModeLevels(sl=bear_sl, target=bear_tgt, sl_daily=daily.bear if daily else None),
         )
     return result
 

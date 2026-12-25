@@ -72,6 +72,7 @@ class NetGreeksSchema(BaseModel):
 class ScenarioModeLevels(BaseModel):
     target: float
     sl: float
+    sl_daily: float | None = None  # hand-entered daily stop-loss (config fno_scenarios)
 
 
 class ScenarioLevelSchema(BaseModel):

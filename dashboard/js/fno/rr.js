@@ -313,7 +313,7 @@ export function renderScenarios() {
     const color    = isBull ? 'var(--p01)' : 'var(--neg)';
     const title    = isBull ? `▲ ${t('rr.bull_rr_summary')}` : `▼ ${t('rr.bear_rr_summary')}`;
     const rows = activeInsts.map(und => {
-      const { sl, target } = state.scenarioLevels[und][mode];
+      const { sl, target, sl_daily: slDaily } = state.scenarioLevels[und][mode];
       const cur      = state.marketData[und].close;
       const sc       = computeScen(sl, target, cur, state.portDelta[und]);
       const dir      = getProgressDir(und, mode);
@@ -323,7 +323,7 @@ export function renderScenarios() {
       const groupPnl = state.positions.filter(p => p.und === und && getBullBear(p) === mode).reduce((s, p) => s + p.pnl, 0);
       return `<tr>
         <td><span style="font-family:var(--fm);font-size:10px;font-weight:600;padding:2px 7px;border-radius:3px;background:var(--surface2);color:var(--t2)">${und}</span></td>
-        <td class="val">${sl.toLocaleString('en-IN')}</td>
+        <td class="val" style="white-space:nowrap"${slDaily != null ? ' title="Calculated (monthly) / daily"' : ''}>${sl.toLocaleString('en-IN')}${slDaily != null ? ` / ${slDaily.toLocaleString('en-IN')}` : ''}</td>
         <td class="val" style="font-weight:600">${cur.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
         <td class="val">${target.toLocaleString('en-IN')}</td>
         <td class="val" style="white-space:nowrap">${dirIcon} ${_dots(sc.pct, dotColor)} ${sc.pct.toFixed(1)}%</td>

@@ -125,6 +125,11 @@ trade_analysis:
   roll_min_chains: 3
 
 # FnO Study page: third-month future + 1-sigma put, rolled monthly.
+# FnO Scenarios: daily stop-losses entered by hand. They do not update with price.
+fno_scenarios:
+  daily_sl:
+    ASML: {bull: 1244, bear: 1293}   # entered 2026-12-25
+
 fno_study:
   sigma_lookback: 504   # rolling 63-day returns before the buy date (about 2 years)
 
