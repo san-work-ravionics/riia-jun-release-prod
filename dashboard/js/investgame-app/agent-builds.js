@@ -277,7 +277,7 @@ function renderSkillVersions(m) {
       rateDelta = `${Math.round(s.before_first_pass_rate * 100)}% → ${Math.round(s.after_first_pass_rate * 100)}%`;
     }
     return `<tr>
-      <td style="font-family:var(--fm);font-size:10px;color:var(--accelerate)">${esc(s.skill_file)}</td>
+      <td style="font-family:var(--fm);font-size:10px;color:var(--accelerate)" title="${esc(s.skill_file)}">${esc(s.skill_file.split('/').pop().replace(/\.md$/, ''))}</td>
       <td style="font-family:var(--fm);font-size:11px">${fmtDate(s.last_updated)}</td>
       <td style="font-size:11px">${improvement}</td>
       <td style="font-family:var(--fm);font-size:11px">${rateDelta}</td>
