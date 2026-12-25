@@ -971,8 +971,8 @@ body{background:var(--bg);color:var(--text);font-family:var(--fd);font-size:13px
     </div>
     <div id="arch-wrap"><div class="loading">Loading…</div></div>
     <div class="card" style="margin-top:14px">
-      <div style="font-weight:700;font-size:14px">Agent Harness</div>
-      <div style="font-size:12px;color:var(--t2);line-height:1.6;margin-top:8px">
+      <div style="font-weight:700;font-size:14px;cursor:pointer;display:flex;justify-content:space-between;align-items:center" onclick="const b=document.getElementById('arch-harness-body'),o=b.style.display==='none';b.style.display=o?'block':'none';document.getElementById('arch-harness-chevron').textContent=o?'▼':'▶'"><span>Agent Harness</span><span id="arch-harness-chevron">▶</span></div>
+      <div id="arch-harness-body" style="display:none;font-size:12px;color:var(--t2);line-height:1.6;margin-top:8px">
       <div style="font-weight:700">What is an Agent Harness?</div>
       <p>An AI agent can suggest or take actions. An Agent Harness is everything built around it to keep that safe and measurable: rules on what it may do, a person who approves, a record of what happened, a check on whether it was right, and a way to improve it.</p>
       <div style="font-weight:700;margin-top:10px">How RITA applies it</div>
