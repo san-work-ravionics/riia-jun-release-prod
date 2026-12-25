@@ -332,7 +332,8 @@ function _renderScorecards(agents) {
       </div>
     </div>`;
   }).join('');
-  setEl('agent-perf-scorecards', cards || '<div class="empty">No agents.</div>');
+  const guardrails = document.getElementById('agp-guardrail-tile')?.innerHTML || '';
+  setEl('agent-perf-scorecards', (cards || '<div class="empty">No agents.</div>') + guardrails);
 }
 
 function _renderChart(agents) {

@@ -2,7 +2,7 @@
 import { show, registerLoader, toggleSidebar } from './nav.js';
 import { loadConcepts, switchAgentTab } from './concepts.js';
 import { loadCrispDm, switchCrispTab } from './crisp-dm.js';
-import { loadAgentPerformance, setAgentPerfPeriod, loadAgentPerfTimeline } from './agent-performance.js';
+import { loadAgentPerformance, setAgentPerfPeriod, loadAgentPerfTimeline } from './agent-performance.js?v=2';
 import { loadAgentBuilds, submitTokenEstimate, toggleEstimateWidget, closeChartModal } from './agent-builds.js';
 import { loadAgentPanel, agentPanelStep, resetAgentPanel, approveAgentProposal, rejectAgentProposal, setApDays } from './agent-panel.js?v=6';
 import { loadWhatINeed, hasPendingSave } from './what-i-need.js?v=69';
