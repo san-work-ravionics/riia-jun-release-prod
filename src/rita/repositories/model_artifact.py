@@ -97,6 +97,12 @@ class ModelArtifactRepository:
     def split_for(self, lineage: ModelLineage, instrument: str, model_path: Path, index) -> LineageSplit:
         """The windows this model was trained / reported on: the lineage's fixed dates, or the pipeline's
         fractional split reproduced on the bars that existed when the model was trained."""
+        side = model_path.with_suffix(".split.json")
+        if side.is_file():          # built with the fixed data split: use the dates recorded with it
+            d = {k: date.fromisoformat(v) for k, v in json.loads(side.read_text()).items()
+                 if k in ("train_end", "test_start", "test_end", "validation_start")}
+            return LineageSplit(train_end=d["train_end"], val_start=d["test_start"],
+                                val_end=d["test_end"], backtest_start=d["validation_start"])
         if lineage.split_rule == "dates":
             return self.lineage_split(lineage)
         return fraction_split(index, self.trained_on(instrument, model_path), lineage.train_frac,

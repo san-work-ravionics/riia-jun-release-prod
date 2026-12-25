@@ -11,15 +11,28 @@ function render(v) {
   if (sel) sel.innerHTML = v.instruments.map(i => `<option${i === v.instrument ? ' selected' : ''}>${esc(i)}</option>`).join('');
   const s = v.status;
   set('sl-status', `Status: <b>${esc(s.state)}</b>${s.stage ? ` — ${esc(s.stage)}` : ''}${s.message ? ` — ${esc(s.message)}` : ''}`);
-  const c = v.check;
-  if (!c) return set('sl-result', 'No test result yet.');
-  const rows = Object.values(c.arms).map(a => `<tr><td>${esc(a.label)}</td><td>${a.return_pct}%</td><td>${a.sharpe}</td>`
-    + `<td>${a.max_drawdown_pct}%</td><td>${a.trades}</td><td>${a.win_rate_pct}%</td></tr>`).join('');
-  set('sl-result', `<div style="margin-bottom:6px"><b>${esc(c.verdict.text)}</b></div>`
-    + `<div style="margin-bottom:6px">Test ${esc(c.test_from)} to ${esc(c.test_to)}, signal model ${esc(c.signal_model)}.</div>`
-    + '<table style="text-align:left"><thead><tr><th>Stop</th><th>Return</th><th>Sharpe</th><th>Max drawdown</th>'
-    + `<th>Trades</th><th>Win rate</th></tr></thead><tbody>${rows}</tbody></table>`);
+  const t = v.own_test;
+  if (!t) return set('sl-result', 'Not built yet.');
+  let html = table(`Own test ${t.test_from} to ${t.test_to} (round ${t.round})`, t.verdict.text,
+    ['Stop', 'Hit rate', 'Average result', 'Average loss', 'Stop distance'],
+    Object.values(t.arms).map(a => [a.label, `${a.hit_rate_pct}%`, `${a.avg_result_pct}%`, `${a.avg_loss_pct}%`, `${a.avg_stop_distance_pct}%`]));
+  const ap = v.applied;
+  html += ap ? table(`On ASTA signals ${ap.test_from} to ${ap.test_to}`, ap.verdict.text,
+    ['Stop', 'Return', 'Sharpe', 'Max drawdown', 'Trades'],
+    Object.values(ap.arms).map(a => [a.label, `${a.return_pct}%`, a.sharpe, `${a.max_drawdown_pct}%`, a.trades]))
+    : '<div>Not applied to ASTA signals yet.</div>';
+  html += `<div>${v.validation ? `Validation run ${esc(v.validation.run_at.slice(0, 10))}, see the FnO page.` : 'Validation: locked.'}</div>`;
+  set('sl-result', html);
 }
+
+function table(title, verdict, heads, rows) {
+  return `<div style="margin:8px 0 4px">${esc(title)}: <b>${esc(verdict)}</b></div><table style="text-align:left"><thead><tr>`
+    + heads.map(h => `<th>${esc(h)}</th>`).join('') + '</tr></thead><tbody>'
+    + rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('') + '</tbody></table>';
+}
+
+const BUTTONS = ['btn-stoploss', 'btn-stoploss-apply', 'btn-stoploss-validate'];
+const disable = on => BUTTONS.forEach(id => { const b = document.getElementById(id); if (b) b.disabled = on; });
 
 export async function loadStoplossPanel() {
   clearTimeout(timer);
@@ -27,23 +40,27 @@ export async function loadStoplossPanel() {
     const v = await api(`/api/experience/ds/stoploss?instrument=${encodeURIComponent(instrument())}`);
     render(v);
     const running = v.status.state === 'running';
-    const btn = document.getElementById('btn-stoploss');
-    if (btn) btn.disabled = running;
+    disable(running);
     if (running) timer = setTimeout(loadStoplossPanel, 3000);
   } catch (e) {
     set('sl-status', esc(e.message));
   }
 }
 
-export async function buildStoploss() {
-  const btn = document.getElementById('btn-stoploss');
-  if (btn) btn.disabled = true;
+async function start(action, body) {
+  disable(true);
   set('sl-status', 'Starting…');
   try {
-    await api(`/api/v1/workflow/stoploss/${encodeURIComponent(instrument())}/build`, 'POST');
+    await api(`/api/v1/workflow/stoploss/${encodeURIComponent(instrument())}/${action}`, 'POST', body);
     await loadStoplossPanel();
   } catch (e) {
     set('sl-status', esc(e.message));
-    if (btn) btn.disabled = false;
+    disable(false);
   }
+}
+
+export const buildStoploss = () => start('build', { note: document.getElementById('sl-note')?.value || '' });
+export const applyStoploss = () => start('apply');
+export function validateStoploss() {
+  if (window.confirm('Run validation on 2025 onwards? It is recorded. Do this only when the test results are good.')) start('validate');
 }

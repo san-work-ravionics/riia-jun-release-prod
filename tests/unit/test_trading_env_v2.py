@@ -178,15 +178,17 @@ def test_action_map_shapes():
     assert _ACTION_MAP == {0: (0.0, False), 1: (0.5, False), 2: (1.0, False), 3: (1.0, True)}
 
 
-def test_temporal_split_is_chronological_and_non_overlapping():
+def test_temporal_split_uses_the_fixed_dates():
+    import pandas as pd
+    from rita.core.data_split import validation_frame
     from rita.core.trading_env_v2 import temporal_split
-    df = _make_df(n=1000)
-    tr, va, te = temporal_split(df, train_frac=0.70, val_frac=0.15)
-    # sizes ~ 70/15/15, cover the whole frame with no gaps or overlap
-    assert len(tr) + len(va) + len(te) == len(df)
-    assert (len(tr), len(va), len(te)) == (700, 150, 150)
-    # strictly increasing in time: train precedes val precedes test
-    assert tr.index.max() < va.index.min() < va.index.max() < te.index.min()
+
+    df = pd.DataFrame({"x": 0}, index=pd.date_range("2001-01-01", "2026-12-31", freq="B"))
+    tr, va, te = temporal_split(df)
+    assert tr.index.max() == pd.Timestamp("2022-12-30")
+    assert va.equals(tr)                                  # seeds are chosen on the training period
+    assert (te.index.min(), te.index.max()) == (pd.Timestamp("2023-01-02"), pd.Timestamp("2024-12-31"))
+    assert validation_frame(df).index.min() == pd.Timestamp("2025-01-01")
 
 
 def test_static_baseline_matches_run_episode_result_shape():

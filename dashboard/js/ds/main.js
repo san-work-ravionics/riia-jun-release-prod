@@ -20,7 +20,7 @@ import { loadModelAudit } from './model-audit.js';
 import { loadConcepts, switchConceptTab } from './concepts.js';
 import { closeChartModal } from './utils.js';
 import { loadAlgoPerformance } from './algo-performance.js';
-import { loadStoplossPanel, buildStoploss } from './stoploss.js';
+import { loadStoplossPanel, buildStoploss, applyStoploss, validateStoploss } from './stoploss.js';
 import { initI18n, setLanguage, applyTranslations } from '../shared/i18n.js';
 import { ensureDevToken } from '../shared/dev-auth.js';
 
@@ -63,6 +63,8 @@ window.runPortfolioOverview   = runPortfolioOverview;
 window.runBuild               = runBuild;
 window.runReuse               = runReuse;
 window.buildStoploss          = buildStoploss;
+window.applyStoploss          = applyStoploss;
+window.validateStoploss       = validateStoploss;
 window.resetSession           = resetSession;
 window.saveChangelog          = saveChangelog;
 window.pingAPI                = pingAPI;

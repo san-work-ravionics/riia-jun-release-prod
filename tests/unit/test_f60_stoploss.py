@@ -16,7 +16,7 @@ from rita.core.stoploss_signals import asta_split, causal_asta_frame, replay_sig
 from rita.core.instrument_config import load_instrument_env_config
 from rita.repositories.stoploss_artifact import StopLossArtifactRepository
 from rita.services import data_refresh
-from rita.services.stoploss_service import NO_SIGNAL_MODEL, StopLossService, verdict
+from rita.services.stoploss_service import NO_SIGNAL_MODEL, StopLossService, ValidationRefused, verdict
 
 
 def _ohlcv(n: int = 700, start: str = "2021-01-01", seed: int = 1) -> pd.DataFrame:
@@ -69,12 +69,22 @@ def test_model_stops_use_only_past_bars_and_training_is_purged():
     np.testing.assert_array_equal(y, y2)
 
 
-def test_split_is_pinned_for_stoploss_instruments_only():
+def test_split_is_the_same_for_every_instrument():
     df = _ohlcv(3000, start="2015-01-01")
-    train, val, test = asta_split("ASML", df)
-    assert train.index.max() <= pd.Timestamp("2018-12-31") < val.index.min()
-    assert val.index.max() <= pd.Timestamp("2022-12-31") < test.index.min()
-    assert len(asta_split("NIFTY", df)[0]) == int(len(df) * 0.7)
+    for inst in ("ASML", "NIFTY"):
+        fit, select, test = asta_split(inst, df)
+        assert fit.index.min() == df.index.min() and select.index.equals(fit.index)
+        assert fit.index.max() == df.index[df.index <= "2022-12-31"].max() < test.index.min()
+        assert test.index.max() <= pd.Timestamp("2024-12-31")
+
+
+def test_entry_test_scores_every_stop_on_the_same_bars():
+    f = _bars([(100, 101, 99, 100), (100, 106, 99, 105), (105, 106, 90, 92), (92, 93, 91, 92)])
+    none = sim.entry_test(f, lambda s, t: None, 0.0, 1, 4, 2)
+    stop = sim.entry_test(f, lambda s, t: 98.0 if s > 0 else 120.0, 0.0, 1, 4, 2)
+    assert none["entries"] == stop["entries"] == 4
+    assert none["hit_rate_pct"] == 0 and stop["hit_rate_pct"] > 0
+    assert stop["not_taken_pct"] == 25.0   # the long at 92 is already below its stop
 
 
 def _bars(rows):
@@ -128,43 +138,70 @@ def _service(tmp_path, raw):
                            model_loader=lambda p: _Flip())
 
 
-def test_build_without_signal_model_says_so(tmp_path, monkeypatch):
-    svc = _service(tmp_path, _ohlcv())
-    monkeypatch.setattr(svc, "_refresh", lambda *a: {"ok": True, "skipped": True})
-    assert svc.claim("ASML") and not svc.claim("ASML")
-    svc.run_claimed("ASML", None, build=True)
-    view = svc.view("ASML")
-    assert view.status.state == "failed" and view.status.message == NO_SIGNAL_MODEL
+def _run(svc, action, note=""):
+    assert svc.claim("ASML")
+    svc.run_claimed("ASML", None, action, note)
+    return svc.view("ASML")
 
 
-def test_build_then_update_keeps_recorded_stops(tmp_path, monkeypatch):
-    raw = _ohlcv(1800, start="2018-01-01")
-    (tmp_path / "ASML").mkdir()
+def _signal_model(tmp_path, **over):
+    (tmp_path / "ASML").mkdir(exist_ok=True)
     zip_path = tmp_path / "ASML" / "rita_ddqn_asta_asml_abcd1234.zip"
     zip_path.write_bytes(b"model")
-    StopLossArtifactRepository(tmp_path).write_split_sidecar(
-        str(zip_path), {"causal": True, "train_end": "2018-12-31", "validation_end": "2022-12-31",
-                        "test_start": "2023-01-01"})
-    data = {"raw": raw.iloc[:-20]}
-    svc = _service(tmp_path, data["raw"])
-    svc._load_data = lambda i: data["raw"]
+    StopLossArtifactRepository(tmp_path).write_split_sidecar(str(zip_path), {
+        "causal": True, "train_end": "2022-12-31",
+        "test_start": "2023-01-01", "test_end": "2024-12-31", **over})
+
+
+def test_stop_model_builds_alone_then_applies_and_keeps_the_locked_years_out(tmp_path, monkeypatch):
+    raw = _ohlcv(2100, start="2018-01-01")   # runs into 2026
+    svc = _service(tmp_path, raw)
     monkeypatch.setattr(svc, "_refresh", lambda *a: {"ok": True, "skipped": True})
-    svc.claim("ASML")
-    svc.run_claimed("ASML", None, build=True)
-    view = svc.view("ASML")
+    assert svc.claim("ASML") and not svc.claim("ASML")
+    svc.release("ASML")
+
+    view = _run(svc, "build", "first try")          # no signal model exists
     assert view.status.state == "complete", view.status.message
-    assert set(view.check["arms"]) == {"model", "simple", "monthly", "none"}
-    assert view.check["test_from"] >= "2023-01-01" and view.check["importance"]
-    assert view.snapshot["stop"]["long"]["used_stop"] < view.snapshot["close"]
-    assert view.snapshot["stop"]["short"]["used_stop"] > view.snapshot["close"]
-    before = svc._repo.read("ASML", "journal")
-    data["raw"] = raw
-    svc.claim("ASML")
-    svc.run_claimed("ASML", None, build=False)
-    after = svc._repo.read("ASML", "journal")
-    assert after["start"] == before["start"]
-    assert after["days"][: len(before["days"])] == before["days"]
-    assert after["closed"][: len(before["closed"])] == before["closed"]
+    assert view.applied is None and view.validation is None
+    assert view.own_test["test_from"] >= "2023-01-01" and view.own_test["test_to"] <= "2024-12-31"
+    assert set(view.own_test["arms"]) == {"model", "simple", "monthly", "none"}
+    assert view.rounds[0]["note"] == "first try" and view.rounds[0]["applied"] is None
+    assert view.snapshot["stop"]["long"]["used_stop"] <= view.snapshot["close"]
+    assert view.snapshot["trade"] is None
+
+    assert _run(svc, "apply").status.message == NO_SIGNAL_MODEL
+    _signal_model(tmp_path, train_end="2018-12-31")     # an old split is not accepted
+    assert _run(svc, "apply").status.message == NO_SIGNAL_MODEL
+    _signal_model(tmp_path)
+    view = _run(svc, "apply")
+    assert view.applied["test_to"] <= "2024-12-31"
+    assert all(e["date"] <= "2024-12-31" for e in view.applied["recent_signals"])
+    assert view.rounds[0]["applied"]["model"]["trades"] == view.applied["arms"]["model"]["trades"]
+    assert view.snapshot["trade"]["closed"] is None and view.validation is None
+
+
+def test_validation_only_after_a_passing_test_and_is_recorded(tmp_path, monkeypatch):
+    svc = _service(tmp_path, _ohlcv(2100, start="2018-01-01"))
+    monkeypatch.setattr(svc, "_refresh", lambda *a: {"ok": True, "skipped": True})
+    _signal_model(tmp_path)
+    _run(svc, "build")
+    with pytest.raises(ValidationRefused):
+        svc.check_validation_allowed("ASML")
+    _run(svc, "apply")
+    applied = svc._repo.read("ASML", "applied")
+    applied["verdict"]["passed"] = False
+    svc._repo.write("ASML", "applied", applied)
+    assert _run(svc, "validate").status.state == "failed" and svc.view("ASML").validation is None
+    applied["verdict"]["passed"] = True
+    svc._repo.write("ASML", "applied", applied)
+    view = _run(svc, "validate")
+    assert view.validation["from"] >= "2025-01-01" and len(view.validation["runs"]) == 1
+    assert len(_run(svc, "validate").validation["runs"]) == 2
+    # a rebuild needs a new apply before validation can run again
+    _run(svc, "build", "second")
+    with pytest.raises(ValidationRefused):
+        svc.check_validation_allowed("ASML")
+    assert [r["round"] for r in svc.view("ASML").rounds] == [1, 2]
 
 
 def test_refresh_window_adds_corrects_and_drops_today(tmp_path, monkeypatch):
@@ -185,12 +222,18 @@ def test_refresh_window_adds_corrects_and_drops_today(tmp_path, monkeypatch):
 
 
 def test_endpoints(tmp_path, monkeypatch):
-    from rita.api.v1.workflow import stoploss as route
-    from rita.main import app
+    from fastapi import FastAPI
 
+    from rita.api.experience import stoploss as views
+    from rita.api.v1.workflow import stoploss as route
+
+    # only these two routers: the full app must not be started against the real database
+    app = FastAPI()
+    app.include_router(route.router)
+    app.include_router(views.router)
     svc = _service(tmp_path, _ohlcv())
     started = []
-    monkeypatch.setattr(route, "run_in_background", lambda s, i: started.append(i))
+    monkeypatch.setattr(route, "run_in_background", lambda s, i, a, n="": started.append((a, n)))
     app.dependency_overrides[route.get_service] = lambda: svc
     client = TestClient(app)
     try:
@@ -198,14 +241,15 @@ def test_endpoints(tmp_path, monkeypatch):
         app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id="t")
         for path in ("fno", "ds"):
             body = client.get(f"/api/experience/{path}/stoploss?instrument=ASML").json()
-            assert body["status"]["state"] == "never built" and body["instruments"] == ["ASML"]
+            assert body["status"]["state"] == "never built" and body["validation"] is None
         assert client.get("/api/experience/ds/stoploss?instrument=NIFTY").status_code == 404
-        assert client.post("/api/v1/workflow/stoploss/ASML/build").status_code == 202
-        assert client.post("/api/v1/workflow/stoploss/ASML/build").status_code == 409
+        assert client.post("/api/v1/workflow/stoploss/ASML/validate").status_code == 409
+        assert client.post("/api/v1/workflow/stoploss/ASML/build", json={"note": "n"}).status_code == 202
+        assert client.post("/api/v1/workflow/stoploss/ASML/apply").status_code == 409
         assert client.get("/api/v1/workflow/stoploss/ASML/build-status").json()["state"] == "running"
     finally:
         svc.release("ASML")
-        app.dependency_overrides.clear()
+    assert started == [("build", "n")]
 
 
 def test_models_can_still_be_saved_after_the_numpy_shim():

@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from rita.auth import get_current_user
+from rita.config import get_settings
 from rita.core.ml_dispatch import load_instrument_defaults
 from rita.database import get_db, SessionLocal
 from rita.repositories.instrument import InstrumentRepository
@@ -203,6 +204,9 @@ def _run_pipeline_job(
             start_date = date.fromisoformat(req.sim_start)
         else:
             start_date = end_date - timedelta(days=req.time_horizon_days)
+        if req.force_retrain:      # a newly built model is backtested on the test set only
+            ds = get_settings().data_splits
+            start_date, end_date = date.fromisoformat(ds.test_start), date.fromisoformat(ds.test_end)
 
         bt_run = BacktestRun(
             **BacktestRunCreate(

@@ -40,6 +40,9 @@ class StopLossArtifactRepository:
     def write(self, instrument: str, name: str, payload: dict) -> None:
         self._atomic(self._dir(instrument) / f"{name}.json", json.dumps(payload, default=str, indent=1))
 
+    def remove(self, instrument: str, name: str) -> None:
+        (self._dir(instrument) / f"{name}.json").unlink(missing_ok=True)
+
     def save_model(self, instrument: str, bundle: dict) -> None:
         path = self._dir(instrument) / "model.joblib"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -58,8 +61,8 @@ class StopLossArtifactRepository:
         meta = {**meta, "model_sha": hashlib.sha256(path.read_bytes()).hexdigest()}
         self._atomic(path.with_suffix(".split.json"), json.dumps(meta, default=str, indent=1))
 
-    def signal_model(self, instrument: str, train_end: str) -> tuple[Path, dict] | None:
-        """Newest ASTA zip with a sidecar saying causal labels and training up to ``train_end``."""
+    def signal_model(self, instrument: str, split: dict[str, str]) -> tuple[Path, dict] | None:
+        """Newest ASTA zip whose sidecar says causal labels and exactly this data split."""
         folder = self._model_dir / instrument.upper()
         pattern = f"rita_ddqn_asta_{instrument.lower()}_*.split.json"
         for side in sorted(folder.glob(pattern), key=lambda p: p.stat().st_mtime, reverse=True):
@@ -67,7 +70,7 @@ class StopLossArtifactRepository:
             if not model.is_file():
                 continue
             meta = json.loads(side.read_text())
-            if (meta.get("causal") and str(meta.get("train_end")) <= train_end
+            if (meta.get("causal") and all(str(meta.get(k)) == v for k, v in split.items())
                     and meta.get("model_sha") == hashlib.sha256(model.read_bytes()).hexdigest()):
                 return model, meta
         return None

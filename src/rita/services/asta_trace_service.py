@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import threading
+from pathlib import Path
 from datetime import date, timedelta
 from typing import Any
 
@@ -74,12 +75,19 @@ def parity_ok(perf: dict, record: Any) -> bool:
             and int(perf.get("total_trades", -1)) == int(record.backtest_trades))
 
 
-def derive_window(dataset: pd.DataFrame, instrument: str | None = None) -> tuple[date, date]:
-    """The test window of the training split, from the dataset (70/15/15; stop-loss instruments
-    use their pinned dates)."""
-    from rita.core.stoploss_signals import asta_split
+def derive_window(dataset: pd.DataFrame, fixed_dates: bool = False) -> tuple[date, date]:
+    """The test window the model was trained with, from the dataset (no typed date).
 
-    _tr, _va, te = asta_split(instrument, dataset)
+    Models with a split sidecar use the fixed ``data_splits`` dates; models built before that were
+    split 70 / 15 / 15 by rows and keep that window until they are rebuilt.
+    """
+    if fixed_dates:
+        from rita.core.trading_env_v2 import temporal_split
+
+        te = temporal_split(dataset)[2]
+    else:
+        n = len(dataset)
+        te = dataset.iloc[int(n * 0.85):]
     return te.index[0].date(), te.index[-1].date()
 
 
@@ -214,7 +222,8 @@ class AstaTraceService:
 
     def build(self, instrument: str) -> dict | None:
         """Compute and cache one instrument's trace; returns the payload (None = no model)."""
-        from rita.core.stoploss_signals import asta_frame
+        from rita.core.asta_indicators import compute_asta_indicators
+        from rita.core.asta_labeler import label_asta_signals
         from rita.core.asta_trading_env import _ema_ratio_enabled, _prepare_asta_columns, run_episode_asta
         from rita.core.asta_trading_env import _ASTA_NUMERIC_COLS, _STRUCTURAL_BASE_COLS
         from rita.core.instrument_config import load_instrument_env_config
@@ -258,10 +267,12 @@ class AstaTraceService:
         test_start = test_end = None
         if dataset is not None and rec is not None:
             ds = dataset[0]
-            test_start, test_end = derive_window(ds, inst)
-            perf = run_episode_asta(model, ds[ds.index >= pd.Timestamp(test_start)], env_config=cfg)["performance"]
+            fixed = Path(path).with_suffix(".split.json").is_file()
+            test_start, test_end = derive_window(ds, fixed)
+            test = ds[(ds.index >= pd.Timestamp(test_start)) & (ds.index <= pd.Timestamp(test_end))]
+            perf = run_episode_asta(model, test, env_config=cfg)["performance"]
             if parity_ok(perf, rec):
-                verified, basis = True, (f"temporal_split 70/15/15 of {get_settings().jarvis.asta.dataset} "
+                verified, basis = True, (f"{'date split' if fixed else 'temporal_split 70/15/15'} of {get_settings().jarvis.asta.dataset} "
                                          f"(sha256 {dataset[1][:12]}); replay matches training run "
                                          f"{rec.run_id[:8]}")
             else:
@@ -269,7 +280,7 @@ class AstaTraceService:
         elif dataset is None:
             basis = "training dataset missing"
 
-        fresh = asta_frame(inst, raw[0])
+        fresh = label_asta_signals(compute_asta_indicators(raw[0]))
         if verified:
             match, overlap, mism = frame_matches(dataset[0], fresh, test_start)
             if not match:

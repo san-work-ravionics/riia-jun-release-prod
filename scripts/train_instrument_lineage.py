@@ -47,10 +47,10 @@ def _require(name: str) -> str:
 
 INSTRUMENT     = _require("INSTRUMENT").upper()
 LINEAGE_NAME   = _require("LINEAGE_NAME")
-TRAIN_END      = _require("TRAIN_END")
-VAL_START      = _require("VAL_START")
-VAL_END        = _require("VAL_END")
-BACKTEST_START = _require("BACKTEST_START")
+TRAIN_END      = settings.data_splits.train_end
+VAL_START      = settings.data_splits.test_start
+VAL_END        = settings.data_splits.test_end
+BACKTEST_START = settings.data_splits.validation_start
 TIMESTEPS      = int(os.environ.get("TIMESTEPS", "50000"))
 SEED           = int(os.environ.get("SEED", "42"))
 RECORD         = os.environ.get("RECORD", "1") != "0"
@@ -98,6 +98,9 @@ model, _ = train_agent_v2(
 )
 model_path = out_dir / f"{model_name}.zip"
 print(f"[train] saved → {model_path}")
+model_path.with_suffix(".split.json").write_text(json.dumps({
+    "train_end": TRAIN_END, "test_start": VAL_START, "test_end": VAL_END,
+    "validation_start": BACKTEST_START}))
 
 
 # ── 4. Evaluate ───────────────────────────────────────────────────────────────

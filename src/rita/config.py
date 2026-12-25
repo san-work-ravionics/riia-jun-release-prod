@@ -698,16 +698,44 @@ class StopLossReference(BaseSettings):
     field: Literal["Low", "High"]
 
 
+class DataSplitSettings(BaseSettings):
+    """The one train / test / validation split every model uses (``data_splits:`` in base.yaml)."""
+
+    model_config = SettingsConfigDict(extra="forbid")
+
+    train_end: str = "2022-12-31"
+    test_start: str = "2023-01-01"
+    test_end: str = "2024-12-31"
+    validation_start: str = "2025-01-01"
+    validation_end: str = "2026-12-31"
+
+
 class StopLossSettings(BaseSettings):
     """Feature 60 stop-loss model (``stoploss:`` in base.yaml)."""
 
     model_config = SettingsConfigDict(extra="forbid")
 
     instruments: list[str] = []
-    train_end: str = "2018-12-31"
-    validation_start: str = "2019-01-01"
-    validation_end: str = "2022-12-31"
-    test_start: str = "2023-01-01"
+    # the stop model picks its threshold on select_start..data_splits.train_end; all other dates
+    # come from data_splits
+    select_start: str = "2021-01-01"
+
+    @property
+    def train_end(self) -> str:
+        return get_settings().data_splits.train_end
+
+    @property
+    def test_start(self) -> str:
+        return get_settings().data_splits.test_start
+
+    @property
+    def test_end(self) -> str:
+        return get_settings().data_splits.test_end
+
+    @property
+    def validation_start(self) -> str:
+        return get_settings().data_splits.validation_start
+
     lookback: int = Field(default=120, ge=20)
     hold_horizon: int = Field(default=5, ge=1)
     high_volume_ratio: float = Field(default=1.2, gt=0)
@@ -747,6 +775,7 @@ class Settings(BaseSettings):
     jarvis: JarvisSettings = JarvisSettings()
     fno_study: FnoStudySettings = FnoStudySettings()
     fno_scenarios: FnoScenarioSettings = FnoScenarioSettings()
+    data_splits: DataSplitSettings = DataSplitSettings()
     skill_history: SkillHistorySettings = SkillHistorySettings()
     stoploss: StopLossSettings = StopLossSettings()
 

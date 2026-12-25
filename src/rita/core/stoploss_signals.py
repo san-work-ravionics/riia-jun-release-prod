@@ -2,7 +2,8 @@
 
 ``compute_asta_indicators`` marks swing points with a centred window, so a bar "knows" the next
 5 bars.  For instruments listed in ``stoploss.instruments`` the swing-derived columns are shifted
-to the bar where they become known.  Other instruments are unchanged.
+to the bar where they become known.  Only the stop-loss model uses that causal frame; the ASTA
+signal model build and backtest use the original labelling.
 """
 from __future__ import annotations
 
@@ -42,21 +43,9 @@ def causal_asta_frame(raw: pd.DataFrame) -> pd.DataFrame:
     return label_asta_signals(out)
 
 
-def asta_frame(instrument: str | None, raw: pd.DataFrame) -> pd.DataFrame:
-    if is_stoploss_instrument(instrument):
-        return causal_asta_frame(raw)
-    return label_asta_signals(compute_asta_indicators(raw))
-
-
 def asta_split(instrument: str | None, df: pd.DataFrame):
-    """(train, validation, test): pinned dates for stop-loss instruments, else 70/15/15 by rows."""
-    if not is_stoploss_instrument(instrument):
-        return temporal_split(df)
-    s = get_settings().stoploss
-    train = df[df.index <= pd.Timestamp(s.train_end)]
-    val = df[(df.index > pd.Timestamp(s.train_end)) & (df.index <= pd.Timestamp(s.validation_end))]
-    test = df[df.index >= pd.Timestamp(s.test_start)]
-    return train, val, test
+    """Same split as every other model."""
+    return temporal_split(df)
 
 
 def replay_signals(model: Any, frame: pd.DataFrame, cfg: InstrumentEnvConfig, start,

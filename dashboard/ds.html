@@ -572,11 +572,14 @@ tr:hover td{background:var(--surface2);}
   </div><!-- /pipeline-panels -->
   <div class="pipe-panel build" style="margin-bottom:16px">
     <div class="pipe-badge build">Stop-Loss Model</div>
-    <div class="pipe-desc">Sets the daily stop for ASTA trades. First build the ASML signal model above with Parameters = ASTA Signals.</div>
+    <div class="pipe-desc">Sets the daily stop. 1) Build: trains on data to 2022, tests on 2023-2024, no signal model needed. 2) Apply: runs it on the ASTA signals for 2023-2024. 3) Validation (2025 onwards) stays locked until the test is better than the simple rule.</div>
     <div class="cfg-grid">
       <div class="cfg-group"><label class="cfg-label">Instrument</label><select class="cfg-select" id="sl-instrument"><option>ASML</option></select></div>
+      <div class="cfg-group"><label class="cfg-label">What changed in this round</label><input class="cfg-input" id="sl-note" type="text" maxlength="300"></div>
     </div>
-    <button class="btn btn-build btn-full" id="btn-stoploss" onclick="buildStoploss()">Build Stop-Loss Model</button>
+    <button class="btn btn-build btn-full" id="btn-stoploss" onclick="buildStoploss()">1. Build Stop-Loss Model</button>
+    <button class="btn btn-run btn-full" id="btn-stoploss-apply" onclick="applyStoploss()">2. Apply to ASTA signals</button>
+    <button class="btn btn-ghost btn-full" id="btn-stoploss-validate" onclick="validateStoploss()">3. Run validation</button>
     <div id="sl-status" style="font-size:12px;margin-top:10px"></div>
     <div id="sl-result" style="font-size:12px;margin-top:8px;overflow-x:auto"></div>
   </div>

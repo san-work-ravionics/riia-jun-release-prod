@@ -99,7 +99,9 @@ def training_split(
         csv_path = find_instrument_csv(instrument)
         df = load_ohlcv_csv(str(csv_path))
         df = calculate_indicators(df)
-        train_df, val_df, test_df = temporal_split(df)
+        from rita.core.data_split import validation_frame
+        train_df, _, test_df = temporal_split(df)
+        val_df = validation_frame(df)
         result["train_start"] = str(train_df.index[0].date())
         result["train_end"]   = str(train_df.index[-1].date())
         result["val_start"]   = str(val_df.index[0].date())

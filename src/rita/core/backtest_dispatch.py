@@ -108,12 +108,13 @@ def run_backtest(config: BacktestConfig) -> BacktestOutcome:
     if _is_asta:
         import pandas as pd
         asta_csv = Path(__file__).parents[3] / "data" / "input" / instrument / "asta_labeled_dataset.csv"
-        from rita.core.stoploss_signals import asta_frame, is_stoploss_instrument
-        if asta_csv.exists() and not is_stoploss_instrument(instrument):
+        if asta_csv.exists():
             df = pd.read_csv(asta_csv, parse_dates=["Date"], index_col="Date")
         else:
             df_raw = load_instrument_data(instrument)
-            df = asta_frame(instrument, df_raw)
+            from rita.core.asta_indicators import compute_asta_indicators
+            from rita.core.asta_labeler import label_asta_signals
+            df = label_asta_signals(compute_asta_indicators(df_raw))
             asta_csv.parent.mkdir(parents=True, exist_ok=True)
             df.to_csv(str(asta_csv))
         df.sort_index(inplace=True)

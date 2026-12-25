@@ -104,6 +104,51 @@ def simulate(frame: pd.DataFrame, signals: pd.Series, targets: dict, stop_fn: St
             "next_stop": next_stop, "pending": _side_name(want) if want else None}
 
 
+def entry_test(frame: pd.DataFrame, stop_fn: StopFn, cost: float, start: int, end: int,
+               horizon: int) -> dict:
+    """The stop's own test, no signals: every bar in ``[start, end)`` as a long and as a short
+    entry at its open, held ``horizon`` bars with the stop tightening daily.  An entry whose open
+    is already beyond the stop is not taken (result 0), so every stop is scored on the same bars."""
+    o, h, lo, c = (frame[k].to_numpy(dtype=float) for k in ("Open", "High", "Low", "Close"))
+    results, losses, distance = [], [], []
+    taken = stopped = 0
+    for side in (1, -1):
+        for d in range(max(start, 1), end - horizon + 1):
+            stop = stop_fn(side, d - 1)
+            if stop is not None and side * (o[d] - stop) <= 0:
+                results.append(0.0)
+                continue
+            taken += 1
+            if stop is not None:
+                distance.append(100 * side * (o[d] - stop) / o[d])
+            exit_price = None
+            for k in range(d, d + horizon):
+                if k > d:
+                    stop = tighten(side, stop, stop_fn(side, k - 1))
+                    if stop is not None and side * (o[k] - stop) <= 0:
+                        exit_price = o[k]
+                        break
+                if stop is not None and side * ((lo[k] if side > 0 else h[k]) - stop) <= 0:
+                    exit_price = stop
+                    break
+            stopped += exit_price is not None
+            pnl = 100 * (side * ((c[d + horizon - 1] if exit_price is None else exit_price) / o[d] - 1)
+                         - 2 * cost)
+            results.append(pnl)
+            if pnl <= 0:
+                losses.append(pnl)
+    n = len(results)
+    return {
+        "entries": n,
+        "not_taken_pct": round(100 * (n - taken) / n, 1) if n else 0.0,
+        "hit_rate_pct": round(100 * stopped / taken, 1) if taken else 0.0,
+        "avg_result_pct": round(float(np.mean(results)), 3) if n else 0.0,
+        "avg_loss_pct": round(float(np.mean(losses)), 2) if losses else 0.0,
+        "worst_pct": round(min(losses), 2) if losses else 0.0,
+        "avg_stop_distance_pct": round(float(np.mean(distance)), 2) if distance else 0.0,
+    }
+
+
 def metrics(result: dict, risk_free: float) -> dict:
     rets, trades = result["returns"], result["trades"]
     equity = np.cumprod(1 + rets) if len(rets) else np.ones(1)

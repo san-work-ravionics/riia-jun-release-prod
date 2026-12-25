@@ -58,12 +58,13 @@ def _frame(n: int, start: str = "2015-01-01") -> pd.DataFrame:
 
 
 @pytest.mark.parametrize("n", [100, 997, 1000, 4107])
-def test_fraction_split_is_exactly_the_pipelines_temporal_split(n):
+def test_fraction_split_is_exactly_the_old_pipelines_split(n):
+    """Models built before the fixed dates were split 70 / 15 / 15 by rows."""
     df = _frame(n)
-    train, val, test = temporal_split(df)
+    i_tr, i_va = int(n * 0.70), int(n * (0.70 + 0.15))
     s = fraction_split(df.index, df.index[-1].date())
     assert (s.train_end, s.val_start, s.val_end, s.backtest_start) == (
-        train.index[-1].date(), val.index[0].date(), val.index[-1].date(), test.index[0].date())
+        df.index[i_tr - 1].date(), df.index[i_tr].date(), df.index[i_va - 1].date(), df.index[i_va].date())
 
 
 def test_bars_after_the_training_day_are_not_part_of_the_models_split():

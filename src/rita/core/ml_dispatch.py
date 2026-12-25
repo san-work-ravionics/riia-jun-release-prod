@@ -122,7 +122,6 @@ def train(config: TrainingConfig, progress_fn=None) -> TrainingOutcome:
     _is_asta = config.model_version.startswith("rita_ddqn_asta")
     env_config = None
     if _is_v2 or _is_asta:
-        from rita.core.trading_env_v2 import temporal_split
         from rita.core.instrument_config import load_instrument_env_config
         from rita.core.rl_scorecard import compute_scorecard, save_scorecard
         env_config = load_instrument_env_config(config.instrument)
@@ -146,14 +145,14 @@ def train(config: TrainingConfig, progress_fn=None) -> TrainingOutcome:
     log.info("ml_dispatch.load_data", instrument=config.instrument, feature_set="asta" if _is_asta else "technical")
     csv_path = find_instrument_csv(config.instrument)
     if _is_asta:
-        from rita.core.stoploss_signals import asta_frame, is_stoploss_instrument
         asta_csv = Path(__file__).parents[3] / "data" / "input" / config.instrument / "asta_labeled_dataset.csv"
-        _causal = is_stoploss_instrument(config.instrument)
-        if asta_csv.exists() and not _causal:
+        if asta_csv.exists():
             df = pd.read_csv(str(asta_csv), index_col="Date", parse_dates=True)
         else:
             raw_df = load_ohlcv_csv(str(csv_path))
-            df = asta_frame(config.instrument, raw_df)
+            from rita.core.asta_indicators import compute_asta_indicators
+            from rita.core.asta_labeler import label_asta_signals
+            df = label_asta_signals(compute_asta_indicators(raw_df))
             asta_csv.parent.mkdir(parents=True, exist_ok=True)
             df.to_csv(str(asta_csv))
             log.info("ml_dispatch.asta_dataset_generated", rows=len(df), path=str(asta_csv))
@@ -168,16 +167,8 @@ def train(config: TrainingConfig, progress_fn=None) -> TrainingOutcome:
         log.info("ml_dispatch.indicators_computed", rows=len(df))
 
     # ── 3. Train / validation (/ test) split ────────────────────────────────────
-    test_df = None
-    if _is_asta:
-        from rita.core.stoploss_signals import asta_split
-        train_df, val_df, test_df = asta_split(config.instrument, df)
-    elif _is_v2:
-        train_df, val_df, test_df = temporal_split(df)
-    else:
-        split_idx = int(len(df) * 0.8)
-        train_df = df.iloc[:split_idx]
-        val_df   = df.iloc[split_idx:]
+    from rita.core.data_split import date_split
+    train_df, val_df, test_df = date_split(df)     # one split for every model; val_df picks seeds
 
     # ── 4. Train ──────────────────────────────────────────────────────────────
     model_name = f"{config.model_version}_{config.run_id[:8]}"
@@ -222,7 +213,7 @@ def train(config: TrainingConfig, progress_fn=None) -> TrainingOutcome:
     mdd = 0.0
     total_return = 0.0
     val_trades = 0
-    eval_df = test_df if (_is_v2 or _is_asta) else val_df
+    eval_df = test_df
     eval_kwargs = {"env_config": env_config} if (_is_v2 or _is_asta) else {}
     try:
         val_result = run_episode(model, eval_df, **eval_kwargs)
@@ -234,14 +225,15 @@ def train(config: TrainingConfig, progress_fn=None) -> TrainingOutcome:
     except Exception:
         pass
     log.info("ml_dispatch.validation_complete", run_id=config.run_id, sharpe=round(sharpe, 3), mdd=round(mdd, 4))
-    if _is_asta and _causal:
+    if Path(model_path).is_file():
         import hashlib
         from rita.config import get_settings
-        from rita.repositories.stoploss_artifact import StopLossArtifactRepository
-        sl = get_settings().stoploss
-        StopLossArtifactRepository.from_settings().write_split_sidecar(model_path, {
-            "run_id": config.run_id, "causal": True, "train_end": sl.train_end,
-            "validation_end": sl.validation_end, "test_start": sl.test_start,
+        from rita.repositories.split_sidecar import write_split_sidecar
+        ds = get_settings().data_splits
+        write_split_sidecar(model_path, {
+            "run_id": config.run_id, "train_end": ds.train_end,
+            "test_start": ds.test_start, "test_end": ds.test_end,
+            "validation_start": ds.validation_start,
             "data_from": df.index[0].date().isoformat(), "data_to": df.index[-1].date().isoformat(),
             "data_hash": hashlib.sha256(pd.util.hash_pandas_object(df["Close"]).to_numpy().tobytes()).hexdigest(),
             "timesteps": config.timesteps, "n_seeds": config.n_seeds,

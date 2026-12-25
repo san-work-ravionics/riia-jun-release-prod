@@ -106,18 +106,11 @@ RF_DAILY = 0.07 / 252  # daily risk-free rate (annualised 7%)
 def _tol_norm(mdd_tol: float) -> float:
     return float(np.clip(abs(mdd_tol) / 0.25, 0.0, 1.0))
 
-def temporal_split(df, train_frac: float = 0.70, val_frac: float = 0.15):
-    """Chronological train / val / test split — no shuffle (time series).
+def temporal_split(df):
+    """(train, seed selection, test) by the fixed dates in ``data_splits`` — see core/data_split.py."""
+    from rita.core.data_split import date_split
 
-    ``val`` is used to SELECT the best-of-N policy; ``test`` is an untouched
-    window for final, unbiased reporting. Reporting on test rather than val
-    removes the selection-on-validation optimism that inflates best-of-N metrics.
-    Returns (train_df, val_df, test_df).
-    """
-    n = len(df)
-    i_tr = int(n * train_frac)
-    i_va = int(n * (train_frac + val_frac))
-    return df.iloc[:i_tr], df.iloc[i_tr:i_va], df.iloc[i_va:]
+    return date_split(df)
 
 
 # Action → (allocation, hedged?)
