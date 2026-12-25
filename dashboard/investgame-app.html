@@ -1092,6 +1092,7 @@ tr:hover td{background:var(--surface2);}
     <span id="aw-status" style="font-size:11px;color:var(--t3)"></span>
   </div>
 
+  <p style="font-size:12px;color:var(--t3);margin-bottom:8px">The four trade guardrails apply to the Agent Panel only, not to these eight agents.</p>
   <div class="concept-tab-bar">
     <button class="concept-tab active" onclick="switchAgentTab('a1',this)">Initiation / Financial Goal</button>
     <button class="concept-tab" onclick="switchAgentTab('a2',this)">Research Analyst</button>
@@ -1110,6 +1111,7 @@ tr:hover td{background:var(--surface2);}
       <div class="chart-wrap"><div class="chart-col-label">Agent</div><div class="chart-title">Achieved vs Target KPIs</div><div class="chart-box" style="height:240px"><canvas id="aw-a1-c1"></canvas></div></div>
       <div class="chart-wrap"><div class="chart-col-label">Linked Analytics</div><div class="chart-title">Daily Return Distribution</div><div class="chart-box" style="height:240px"><canvas id="aw-a1-c2"></canvas></div></div>
     </div>
+    <p style="font-size:12px;color:var(--t2);margin-top:8px"><strong>Harness applied:</strong> Return questions are counted and later checked against actual prices.</p>
   </div>
 
   <!-- a2 — Research Analyst -->
@@ -1119,6 +1121,7 @@ tr:hover td{background:var(--surface2);}
       <div class="chart-wrap"><div class="chart-col-label">Agent</div><div class="chart-title">Close — Price Trend</div><div class="chart-box" style="height:240px"><canvas id="aw-a2-c1"></canvas></div></div>
       <div class="chart-wrap"><div class="chart-col-label">Linked Analytics</div><div class="chart-title">Trading Volume</div><div class="chart-box" style="height:240px"><canvas id="aw-a2-c2"></canvas></div></div>
     </div>
+    <p style="font-size:12px;color:var(--t2);margin-top:8px"><strong>Harness applied:</strong> None yet: not counted or checked.</p>
   </div>
 
   <!-- a3 — Sentiment Analyst -->
@@ -1128,6 +1131,7 @@ tr:hover td{background:var(--surface2);}
       <div class="chart-wrap"><div class="chart-col-label">Agent</div><div class="chart-title">Market Regime — Trend Score</div><div class="chart-box" style="height:240px"><canvas id="aw-a3-c1"></canvas></div></div>
       <div class="chart-wrap"><div class="chart-col-label">Linked Analytics</div><div class="chart-title">Bollinger Band %B</div><div class="chart-box" style="height:240px"><canvas id="aw-a3-c2"></canvas></div></div>
     </div>
+    <p style="font-size:12px;color:var(--t2);margin-top:8px"><strong>Harness applied:</strong> Mood questions are counted. No price test for them.</p>
   </div>
 
   <!-- a4 — Technical Analyst -->
@@ -1137,6 +1141,7 @@ tr:hover td{background:var(--surface2);}
       <div class="chart-wrap"><div class="chart-col-label">Agent</div><div class="chart-title">RSI (14) with 60 / 30 bands</div><div class="chart-box" style="height:240px"><canvas id="aw-a4-c1"></canvas></div></div>
       <div class="chart-wrap"><div class="chart-col-label">Linked Analytics</div><div class="chart-title">MACD (12 / 26)</div><div class="chart-box" style="height:240px"><canvas id="aw-a4-c2"></canvas></div></div>
     </div>
+    <p style="font-size:12px;color:var(--t2);margin-top:8px"><strong>Harness applied:</strong> Questions are counted. Trend and strong RSI readings are checked after 5 trading days; volatility readings aren't.</p>
   </div>
 
   <!-- a5 — Strategy Analyst -->
@@ -1146,6 +1151,7 @@ tr:hover td{background:var(--surface2);}
       <div class="chart-wrap"><div class="chart-col-label">Agent</div><div class="chart-title">EMA Crossover (5 / 13 / 26 / 50)</div><div class="chart-box" style="height:240px"><canvas id="aw-a5-c1"></canvas></div></div>
       <div class="chart-wrap"><div class="chart-col-label">Linked Analytics</div><div class="chart-title">ATR% — Volatility</div><div class="chart-box" style="height:240px"><canvas id="aw-a5-c2"></canvas></div></div>
     </div>
+    <p style="font-size:12px;color:var(--t2);margin-top:8px"><strong>Harness applied:</strong> Questions are counted. No price test for them.</p>
   </div>
 
   <!-- a6 — Scenario Analyst -->
@@ -1155,6 +1161,7 @@ tr:hover td{background:var(--surface2);}
       <div class="chart-wrap"><div class="chart-col-label">Agent</div><div class="chart-title">DDQN Strategy vs Buy &amp; Hold</div><div class="chart-box" style="height:240px"><canvas id="aw-a6-c1"></canvas></div></div>
       <div class="chart-wrap"><div class="chart-col-label">Linked Analytics</div><div class="chart-title">Drawdown %</div><div class="chart-box" style="height:240px"><canvas id="aw-a6-c2"></canvas></div></div>
     </div>
+    <p style="font-size:12px;color:var(--t2);margin-top:8px"><strong>Harness applied:</strong> Questions are counted. What-if scenarios can't be checked.</p>
   </div>
 
   <!-- a7 — Execution Analyst -->
@@ -1164,6 +1171,7 @@ tr:hover td{background:var(--surface2);}
       <div class="chart-wrap"><div class="chart-col-label">Agent</div><div class="chart-title">Feature Importance — SHAP |Overall|</div><div class="chart-box" style="height:240px"><canvas id="aw-a7-c1"></canvas></div></div>
       <div class="chart-wrap"><div class="chart-col-label">Linked Analytics</div><div class="chart-title">Allocation Timeline</div><div class="chart-box" style="height:240px"><canvas id="aw-a7-c2"></canvas></div></div>
     </div>
+    <p style="font-size:12px;color:var(--t2);margin-top:8px"><strong>Harness applied:</strong> Questions are counted, checked after 21 trading days, and used to flag retraining.</p>
   </div>
 
   <!-- a8 — Outcome Analyst -->
@@ -1173,6 +1181,7 @@ tr:hover td{background:var(--surface2);}
       <div class="chart-wrap"><div class="chart-col-label">Agent</div><div class="chart-title">Backtest Return &amp; Sharpe by Round</div><div class="chart-box" style="height:240px"><canvas id="aw-a8-c1"></canvas></div></div>
       <div class="chart-wrap"><div class="chart-col-label">Linked Analytics</div><div class="chart-title">Win Rate by Round</div><div class="chart-box" style="height:240px"><canvas id="aw-a8-c2"></canvas></div></div>
     </div>
+    <p style="font-size:12px;color:var(--t2);margin-top:8px"><strong>Harness applied:</strong> Backtest questions are counted. They report the past, so there's nothing to check.</p>
   </div>
 </section>
 
