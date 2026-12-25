@@ -663,6 +663,17 @@ class FnoStudySettings(BaseSettings):
     sigma_lookback: int = Field(default=504, ge=63)
 
 
+class SkillHistorySettings(BaseSettings):
+    """Agent Builds skill file history, read from GitHub. Off while ``token`` is empty."""
+
+    model_config = SettingsConfigDict(extra="forbid")
+
+    repo: str = "san-work-ravionics/riia-agentic-firm"
+    branch: str = "main"
+    token: SecretStr = SecretStr("")  # RITA_SKILL_HISTORY_TOKEN: read-only, that repo only
+    cache_seconds: int = Field(default=3600, ge=60)
+
+
 # ---------------------------------------------------------------------------
 # Root Settings
 # ---------------------------------------------------------------------------
@@ -693,6 +704,7 @@ class Settings(BaseSettings):
     goal_selection: GoalSelectionSettings = GoalSelectionSettings()
     jarvis: JarvisSettings = JarvisSettings()
     fno_study: FnoStudySettings = FnoStudySettings()
+    skill_history: SkillHistorySettings = SkillHistorySettings()
 
     # The active environment name (informational — used during construction).
     env: str = "development"
@@ -736,6 +748,9 @@ class Settings(BaseSettings):
         if (v := os.environ.get("RITA_GOAL_WARM_ON_STARTUP")) is not None:
             merged.setdefault("goal_selection", {})["warm_on_startup"] = v.strip().lower() in (
                 "1", "true", "yes", "on")
+
+        if (v := os.environ.get("RITA_SKILL_HISTORY_TOKEN")):
+            merged.setdefault("skill_history", {})["token"] = v
 
         merged["env"] = rita_env
         return merged

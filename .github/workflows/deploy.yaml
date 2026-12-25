@@ -245,6 +245,7 @@ jobs:
               -e KITE_API_SECRET='${{ secrets.KITE_API_SECRET }}' \
               -e KITE_REDIRECT_URL='https://riia.ravionics.nl/kite/auth/callback' \
               -e KITE_GATEWAY_KEY='${{ secrets.KITE_GATEWAY_KEY }}' \
+              -e RITA_SKILL_HISTORY_TOKEN='${{ secrets.SKILL_HISTORY_TOKEN }}' \
               -v /opt/rita_input:/app/data \
               -v /opt/rita_output:/app/rita_output \
               --memory 900m \

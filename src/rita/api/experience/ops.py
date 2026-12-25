@@ -8,7 +8,6 @@ Also provides Ops monitoring summaries (metrics/summary, step-log).
 import csv
 import json
 import os
-import subprocess
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -28,6 +27,7 @@ from rita.repositories.audit import AuditLogRepository
 from rita.repositories.training import TrainingRunsRepository
 from rita.repositories.backtest import BacktestRunsRepository
 from rita.repositories.api_call_log import ApiCallLogRepository
+from rita.services.skill_history_service import skill_histories
 from rita.schemas.api_metrics import ApiMetricsResponse, ApiMetricsRow
 from rita.schemas.functional_kpis import FunctionalKPIsResponse, FunctionalKPIsSeries
 from rita.schemas.agent_builds import (
@@ -410,35 +410,6 @@ def _normalize_actual_tokens(agent_json: dict[str, Any]) -> Optional[dict]:
     return None
 
 
-def _git_sf_mtime(sf: str, firm_dir: Path) -> Optional[str]:
-    """Return last commit date (YYYYMMDD) for a skill file via git log; None on failure."""
-    try:
-        r = subprocess.run(
-            ["git", "log", "--format=%ad", "--date=format:%Y%m%d", "-n", "1", "--", sf],
-            capture_output=True, text=True, cwd=str(firm_dir), timeout=5,
-        )
-        return r.stdout.strip() or None
-    except Exception:
-        return None
-
-
-def _git_sf_commits(sf: str, firm_dir: Path) -> list[dict]:
-    """Return recent commits [{hash, message}] for a skill file via git log."""
-    try:
-        r = subprocess.run(
-            ["git", "log", "--format=%h|%s", "-n", "3", "--", sf],
-            capture_output=True, text=True, cwd=str(firm_dir), timeout=5,
-        )
-        result = []
-        for line in r.stdout.strip().splitlines():
-            parts = line.split("|", 1)
-            if len(parts) == 2:
-                result.append({"hash": parts[0], "message": parts[1]})
-        return result
-    except Exception:
-        return []
-
-
 # ── GET /api/experience/ops/agent-builds ─────────────────────────────────────
 
 @router.get("/agent-builds", response_model=AgentBuildsResponse)
@@ -526,42 +497,34 @@ def get_agent_builds(
         except Exception:
             pass
 
-    # Skill version history — join DB skill files with metrics.json data
-    # Git fallback: resolve riia-agentic-firm sibling repo for file dates/commits
-    _firm_dir = Path(__file__).parents[5] / "riia-agentic-firm"
-    _firm_ok = _firm_dir.exists()
+    # Skill version history: dates and commits from GitHub (cached), else what metrics.json holds;
+    # the hand-recorded improvement fields always come from metrics.json
+    names = {r.skill_file for r in all_runs_for_trend if r.skill_file} | set(_metrics_svh_lookup)
+    names.discard("n/a")
+    github = skill_histories(names | set(_skill_aliases))
+    rows: dict[str, set[str]] = {}
+    for name in names:
+        path = github[name].path if name in github else _skill_aliases.get(name, name)
+        rows.setdefault(path, set()).add(name)
 
-    def _svh_entry(sf: str, svh_data: dict) -> "SkillVersion":
+    def _svh_entry(path: str, used: set[str]) -> "SkillVersion":
+        used = used | {a for a, target in _skill_aliases.items() if target in used}
+        stored = next((_metrics_svh_lookup[n] for n in (path, *sorted(used)) if n in _metrics_svh_lookup), {})
+        live = next((github[n] for n in (path, *sorted(used)) if n in github), None)
         # Support legacy "changes" key (list[str]) as fallback for "recent_commits" (list[dict])
-        recent = svh_data.get("recent_commits") or [
-            {"hash": "—", "message": c} for c in (svh_data.get("changes") or [])
+        recent = stored.get("recent_commits") or [
+            {"hash": "—", "message": c} for c in (stored.get("changes") or [])
         ]
-        last_upd = svh_data.get("last_updated")
-        if not last_upd and sf not in ("n/a", "") and _firm_ok:
-            last_upd = _git_sf_mtime(sf, _firm_dir)
-        if not recent and sf not in ("n/a", "") and _firm_ok:
-            recent = _git_sf_commits(sf, _firm_dir)
         return SkillVersion(
-            skill_file=sf,
-            last_updated=last_upd,
-            recent_commits=recent,
-            improvement_applied=svh_data.get("improvement_applied"),
-            before_first_pass_rate=svh_data.get("before_first_pass_rate"),
-            after_first_pass_rate=svh_data.get("after_first_pass_rate"),
+            skill_file=path,
+            last_updated=(live and live.last_updated) or stored.get("last_updated"),
+            recent_commits=(live and live.recent_commits) or recent,
+            improvement_applied=stored.get("improvement_applied"),
+            before_first_pass_rate=stored.get("before_first_pass_rate"),
+            after_first_pass_rate=stored.get("after_first_pass_rate"),
         )
 
-    skill_files = sorted({
-        _skill_aliases.get(r.skill_file, r.skill_file)
-        for r in all_runs_for_trend
-        if r.skill_file and r.skill_file != "n/a"
-    })
-    skill_version_history: list[SkillVersion] = [
-        _svh_entry(sf, _metrics_svh_lookup.get(sf, {})) for sf in skill_files
-    ]
-    # Also include entries from metrics.json not yet in DB (e.g. enhance.md)
-    for _sf_key, _svh_data in _metrics_svh_lookup.items():
-        if _sf_key not in skill_files:
-            skill_version_history.append(_svh_entry(_sf_key, _svh_data))
+    skill_version_history: list[SkillVersion] = [_svh_entry(p, rows[p]) for p in sorted(rows)]
 
     runs_out: list[AgentBuildRunOut] = []
     for run in runs:
