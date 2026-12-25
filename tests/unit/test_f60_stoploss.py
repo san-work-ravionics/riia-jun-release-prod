@@ -206,3 +206,13 @@ def test_endpoints(tmp_path, monkeypatch):
     finally:
         svc.release("ASML")
         app.dependency_overrides.clear()
+
+
+def test_models_can_still_be_saved_after_the_numpy_shim():
+    import pickle
+
+    from rita.core.model_compat import ensure_numpy2_pickle_compat
+
+    ensure_numpy2_pickle_compat()
+    rng = np.random.default_rng(3)
+    assert pickle.loads(pickle.dumps(rng)).random() == rng.random()

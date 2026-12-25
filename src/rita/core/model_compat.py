@@ -49,6 +49,14 @@ _NUMPY_CORE_ALIASES = (
 )
 
 _shims_installed = False
+_original_bit_generator_ctor = None
+
+
+def _compat_bit_generator_ctor(bit_generator="MT19937"):
+    """Module level so that anything pickled after the shim is installed can find it."""
+    if isinstance(bit_generator, type):
+        bit_generator = bit_generator.__name__
+    return _original_bit_generator_ctor(bit_generator)
 
 
 def ensure_numpy2_pickle_compat() -> None:
@@ -73,14 +81,9 @@ def ensure_numpy2_pickle_compat() -> None:
             except ImportError:
                 continue
 
+    global _original_bit_generator_ctor
     nrp = importlib.import_module("numpy.random._pickle")
-    original_ctor = nrp.__bit_generator_ctor
-
-    def _compat_bit_generator_ctor(bit_generator="MT19937"):
-        if isinstance(bit_generator, type):
-            bit_generator = bit_generator.__name__
-        return original_ctor(bit_generator)
-
+    _original_bit_generator_ctor = nrp.__bit_generator_ctor
     nrp.__bit_generator_ctor = _compat_bit_generator_ctor
     _shims_installed = True
 
