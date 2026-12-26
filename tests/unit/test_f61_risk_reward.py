@@ -448,15 +448,15 @@ def _js():
 def test_html_ids_handlers_and_loaders():
     html = (ROOT / "dashboard/fno.html").read_text(encoding="utf-8")
     main = (ROOT / "dashboard/js/fno/main.js").read_text(encoding="utf-8")
-    ids = ["rrs-open", "rrs-close", "rrs-asof", "rrs-upnl", "rrs-sl", "rrs-tgt", "rrs-period-sub",
-           "rrs-trades", "rrs-trades-wrap", "rrs-trade-sel", "rrs-date", "rrs-side", "rrs-level",
-           "rrs-qty", "rrs-save", "rrs-delete", "rrs-msg", "rrs-prog-table", "page-rr-setup"]
+    ids = ["rrs-days", "rrs-count", "rrs-points", "rrs-total-pnl", "rrs-sub-bull", "rrs-sub-bear",
+           "rrs-chart-bull", "rrs-chart-bear", "rrs-ledger-bull", "rrs-ledger-bear", "rrs-text",
+           "rrs-save", "rrs-delete", "rrs-msg", "rrs-prog-table", "page-rr-setup"]
     ids += [f"rrs-{k}-{p}" for p in ("day", "week", "month") for k in ("tab", "prog-tab")]
     assert not [i for i in re.findall(r'id="(rrs-[\w-]+)"', html)
                 if html.count(f'id="{i}"') > 1]
     for element_id in ids:
         assert html.count(f'id="{element_id}"') == 1, element_id
-    for name in re.findall(r'on(?:click|change)="(rrs\w+)\(', html):
+    for name in re.findall(r'on(?:click|change|keydown)="(rrs\w+)\(', html):
         assert f"window.{name} = {name};" in main, name
     assert "_sectionLoaders['rr-setup'] = loadRrSetup;" in main
     assert "_sectionLoaders['scenarios'] = loadRrProgress;" in main

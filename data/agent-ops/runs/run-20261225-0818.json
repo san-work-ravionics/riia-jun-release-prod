@@ -1,0 +1,114 @@
+{
+  "run_id": "20261225-0818",
+  "app": "rita",
+  "request": "Agent Harness phase 1: working Agent Panel guardrails, Harness page, Concepts and Ops Architecture write-ups",
+  "skill_file": "project-office/skills/skill-add-rita-feature.md",
+  "agents": [
+    {
+      "role": "pm",
+      "status": "pass",
+      "steps_required": 4,
+      "steps_completed": 4,
+      "adherence_score": 1.0,
+      "token_estimate": 35000,
+      "actual_tokens": {
+        "total_tokens": 60316
+      },
+      "grounding_checks": {
+        "approved": true
+      },
+      "failure_modes": []
+    },
+    {
+      "role": "architect",
+      "status": "pass",
+      "steps_required": 4,
+      "steps_completed": 4,
+      "adherence_score": 1.0,
+      "token_estimate": 30000,
+      "actual_tokens": {
+        "total_tokens": 86824
+      },
+      "grounding_checks": {},
+      "failure_modes": []
+    },
+    {
+      "role": "design_reviewer",
+      "status": "pass",
+      "steps_required": 5,
+      "steps_completed": 5,
+      "adherence_score": 1.0,
+      "token_estimate": 30000,
+      "actual_tokens": {
+        "total_tokens": 48132
+      },
+      "grounding_checks": {},
+      "failure_modes": []
+    },
+    {
+      "role": "engineer",
+      "status": "pass_with_warnings",
+      "steps_required": 5,
+      "steps_completed": 5,
+      "adherence_score": 1.0,
+      "token_estimate": 90000,
+      "actual_tokens": {
+        "total_tokens": 183648
+      },
+      "grounding_checks": {},
+      "failure_modes": []
+    },
+    {
+      "role": "code_reviewer",
+      "status": "fail",
+      "steps_required": 4,
+      "steps_completed": 2,
+      "adherence_score": 0.5,
+      "token_estimate": 70000,
+      "actual_tokens": {
+        "total_tokens": 136165
+      },
+      "grounding_checks": {},
+      "failure_modes": [
+        "CR-001",
+        "CR-003"
+      ]
+    },
+    {
+      "role": "qa",
+      "status": "pass",
+      "steps_required": 4,
+      "steps_completed": 3,
+      "adherence_score": 0.75,
+      "token_estimate": 75000,
+      "actual_tokens": null,
+      "grounding_checks": {
+        "tests_passed": true,
+        "coverage_delta_recorded": false,
+        "contract_check_done": true
+      },
+      "failure_modes": []
+    },
+    {
+      "role": "techwriter",
+      "status": "pass",
+      "steps_required": 3,
+      "steps_completed": 3,
+      "adherence_score": 1.0,
+      "token_estimate": 55000,
+      "actual_tokens": null,
+      "grounding_checks": {
+        "confluence_updated": true,
+        "spec_file_confirmed": true
+      },
+      "failure_modes": []
+    }
+  ],
+  "overall_status": "pass_with_warnings",
+  "total_tokens_estimated": 385000,
+  "total_actual_tokens": 515085,
+  "duration_minutes": null,
+  "branch": "master",
+  "merge_status": "committed_directly_to_master",
+  "merge_commit": null
+}

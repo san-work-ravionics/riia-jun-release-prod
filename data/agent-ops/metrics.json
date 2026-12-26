@@ -1,41 +1,41 @@
 {
-  "generated_at": "2026-12-24T21:18:12",
-  "total_runs": 137,
+  "generated_at": "2026-12-26T10:34:17",
+  "total_runs": 139,
   "status_counts": {
     "pass": 96,
-    "pass_with_warnings": 38,
+    "pass_with_warnings": 40,
     "fail": 1,
     "unknown": 2
   },
   "app_counts": {
-    "rita": 30,
+    "rita": 31,
     "invest-game": 40,
     "ops": 23,
     "ds": 5,
     "backend + ops + rita": 1,
-    "fno": 32,
+    "fno": 33,
     "ds+investor-flow": 1,
     "rl": 2,
     "core": 3
   },
-  "total_estimated_tokens": 17414093,
-  "total_actual_tokens": 19031941,
-  "total_duration_minutes": 8397.2,
-  "avg_duration_minutes": 61.3,
+  "total_estimated_tokens": 18039093,
+  "total_actual_tokens": 19547026,
+  "total_duration_minutes": 8487.2,
+  "avg_duration_minutes": 61.1,
   "per_agent": {
     "pm": {
-      "runs": 104,
+      "runs": 106,
       "avg_adherence": 1.0,
-      "total_estimated_tokens": 1518946,
-      "total_actual_tokens": 1205119,
-      "token_overrun_ratio": 0.79,
+      "total_estimated_tokens": 1613946,
+      "total_actual_tokens": 1265435,
+      "token_overrun_ratio": 0.78,
       "top_failure_modes": {}
     },
     "architect": {
-      "runs": 105,
+      "runs": 107,
       "avg_adherence": 0.996,
-      "total_estimated_tokens": 1437400,
-      "total_actual_tokens": 1511247,
+      "total_estimated_tokens": 1527400,
+      "total_actual_tokens": 1598071,
       "token_overrun_ratio": 1.05,
       "top_failure_modes": {
         "FC-MISSING-DELIVERABLE": 1,
@@ -46,11 +46,11 @@
       }
     },
     "engineer": {
-      "runs": 132,
-      "avg_adherence": 0.971,
-      "total_estimated_tokens": 5566320,
-      "total_actual_tokens": 4650271,
-      "token_overrun_ratio": 0.84,
+      "runs": 134,
+      "avg_adherence": 0.972,
+      "total_estimated_tokens": 5716320,
+      "total_actual_tokens": 5192454,
+      "token_overrun_ratio": 0.91,
       "top_failure_modes": {
         "FC-001": 6,
         "FC-PARTIAL-IMPL": 2,
@@ -60,22 +60,22 @@
       }
     },
     "qa": {
-      "runs": 103,
-      "avg_adherence": 0.988,
-      "total_estimated_tokens": 3382112,
+      "runs": 104,
+      "avg_adherence": 0.986,
+      "total_estimated_tokens": 3457112,
       "total_actual_tokens": 3393762,
-      "token_overrun_ratio": 1.0,
+      "token_overrun_ratio": 0.98,
       "top_failure_modes": {
         "FC-004": 3,
         "No unit tests \u2014 no RITA backend code to test (external middleware)": 1
       }
     },
     "techwriter": {
-      "runs": 102,
+      "runs": 103,
       "avg_adherence": 0.955,
-      "total_estimated_tokens": 2257515,
+      "total_estimated_tokens": 2312515,
       "total_actual_tokens": 2201333,
-      "token_overrun_ratio": 0.98,
+      "token_overrun_ratio": 0.95,
       "top_failure_modes": {
         "FC-001": 2,
         "FC-005": 2,
@@ -84,28 +84,28 @@
       }
     },
     "design_reviewer": {
-      "runs": 38,
+      "runs": 40,
       "avg_adherence": 1.0,
-      "total_estimated_tokens": 977000,
-      "total_actual_tokens": 1039874,
-      "token_overrun_ratio": 1.06,
+      "total_estimated_tokens": 1067000,
+      "total_actual_tokens": 1088006,
+      "token_overrun_ratio": 1.02,
       "top_failure_modes": {
         "DR-001": 1,
         "DR-004-frozen-repo-paths-pass1": 1
       }
     },
     "code_reviewer": {
-      "runs": 36,
-      "avg_adherence": 0.99,
-      "total_estimated_tokens": 2073000,
-      "total_actual_tokens": 2406842,
-      "token_overrun_ratio": 1.16,
+      "runs": 37,
+      "avg_adherence": 0.977,
+      "total_estimated_tokens": 2143000,
+      "total_actual_tokens": 2543007,
+      "token_overrun_ratio": 1.19,
       "top_failure_modes": {
+        "CR-001": 2,
         "n_shares field missing from response schema (advisory, non-blocking)": 1,
         "3 advisory: hardcoded fallback list, data_source unused, ha-indicative-label missing": 1,
         "CR-WORKTREE-FALSE-POSITIVE: spec blocking findings overridden \u2014 specs confirmed present in worktree branch": 1,
-        "CR-004": 1,
-        "CR-001": 1
+        "CR-004": 1
       }
     },
     "ops": {
@@ -117,7 +117,9 @@
       "top_failure_modes": {}
     }
   },
-  "alerts": [],
+  "alerts": [
+    "[ALERT] code_reviewer adherence 0.50 < 0.7 in run 20261225-0818"
+  ],
   "skill_version_history": [
     {
       "skill_file": ".claude/commands/aws-production-deploy.md",

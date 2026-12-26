@@ -99,6 +99,10 @@ class RRSummary(BaseModel):
     unrealised_pnl: Optional[float] = None
     sl_hit: Optional[int] = None         # trades exited at the stop-loss
     target_hit: Optional[int] = None     # trades exited at the target
+    trades: int = 0                      # open and closed
+    days: int = 0                        # distinct priced days with a trade on
+    points: Optional[float] = None       # closed: to the exit; open: to the last close
+    pnl: Optional[float] = None          # closed and open
 
 
 class RROverview(BaseModel):

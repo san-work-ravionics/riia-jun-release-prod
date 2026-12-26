@@ -142,7 +142,7 @@ class RiskRewardService:
             instruments=cfg.instruments, instrument=name, period=period,
             start_date=cfg.start_date, today=today, as_of=as_of,
             last_close=bars[as_of].close if as_of else None,
-            total=self._summary([v for _, v in views], as_of),
+            total=self._totals([v for _, v in views], bars, as_of),
             summary=self._summary(mine, as_of),
             trades=mine,
         )
@@ -304,6 +304,18 @@ class RiskRewardService:
         if as_of is not None:
             summary.sl_hit = sum(v.exit_reason == "sl" for v in views)
             summary.target_hit = sum(v.exit_reason == "target" for v in views)
+        return summary
+
+    def _totals(self, views: list[RRTradeView], bars: dict[date, Bar],
+                as_of: Optional[date]) -> RRSummary:
+        """``_summary`` plus trade count, days, points and P&L over open and closed trades."""
+        summary = self._summary(views, as_of)
+        summary.trades = len(views)
+        summary.days = len({d for v in views for d in bars
+                            if v.entry_date <= d <= (v.exit_date or as_of)})
+        if views and all(v.pnl is not None for v in views):
+            summary.pnl = round(sum(v.pnl for v in views), 2)
+            summary.points = round(sum(v.pnl / v.quantity for v in views), 2)
         return summary
 
     def _trade_rows(self, trade: RRTradeRecord, revisions: list[RRLevelRecord],

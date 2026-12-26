@@ -1,0 +1,63 @@
+{
+  "run_id": "20261226-0937",
+  "app": "fno",
+  "request": "Risk-Reward Setup: paper trades with stop-loss and target, daily progress",
+  "skill_file": "project-office/skills/skill-add-fno-feature.md",
+  "agents": [
+    {
+      "role": "pm",
+      "status": "pass",
+      "steps_required": 4,
+      "steps_completed": 4,
+      "adherence_score": 1.0,
+      "token_estimate": 60000,
+      "grounding_checks": {},
+      "failure_modes": [],
+      "notes": "approved"
+    },
+    {
+      "role": "architect",
+      "status": "pass",
+      "steps_required": 4,
+      "steps_completed": 4,
+      "adherence_score": 1.0,
+      "token_estimate": 60000,
+      "grounding_checks": {},
+      "failure_modes": [],
+      "notes": "one patch after design review"
+    },
+    {
+      "role": "design_reviewer",
+      "status": "pass",
+      "steps_required": 4,
+      "steps_completed": 4,
+      "adherence_score": 1.0,
+      "token_estimate": 60000,
+      "grounding_checks": {},
+      "failure_modes": [],
+      "notes": "fail then pass"
+    },
+    {
+      "role": "engineer",
+      "status": "pass",
+      "steps_required": 4,
+      "steps_completed": 4,
+      "adherence_score": 1.0,
+      "token_estimate": 60000,
+      "grounding_checks": {},
+      "failure_modes": [],
+      "notes": "29448f9, 95f20db; rules changed repeatedly by the user during the build",
+      "actual_tokens": {
+        "total_tokens": 358535,
+        "tool_uses": 62
+      }
+    }
+  ],
+  "overall_status": "pass_with_warnings",
+  "total_tokens_estimated": 240000,
+  "duration_minutes": 90,
+  "branch": "master",
+  "merge_status": "merged",
+  "merge_commit": "95f20db",
+  "notes": "code review and QA agents not run"
+}

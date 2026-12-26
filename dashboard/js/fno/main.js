@@ -97,7 +97,7 @@ import { haSkipToVerdict } from './hedge-reasoning.js';
 import { loadStudy } from './study.js';
 import { loadStoplossPage, updateStoploss } from './stoploss-page.js';
 import { loadRrSetup, loadRrProgress, rrsSetPeriod, rrsSetProgPeriod, rrsSelectTrade,
-  rrsDateChanged, rrsActionChanged, rrsSave, rrsDeleteTrade } from './risk-reward.js';
+  rrsSave, rrsDeleteTrade } from './risk-reward.js';
 import { loadExperiment, fetchExpData, setExpSource } from './experiment.js';
 import { loadGapExperiment, setGapSource } from './experiment-gaps.js';
 import { loadBnExperiment, setBnExpSource } from './banknifty-experiment.js';
@@ -201,8 +201,6 @@ window.updateStoploss = updateStoploss;
 _sectionLoaders['rr-setup'] = loadRrSetup;
 _sectionLoaders['scenarios'] = loadRrProgress;
 window.rrsSelectTrade = rrsSelectTrade;
-window.rrsDateChanged = rrsDateChanged;
-window.rrsActionChanged = rrsActionChanged;
 window.rrsSetPeriod = rrsSetPeriod;
 window.rrsSetProgPeriod = rrsSetProgPeriod;
 window.rrsSave = rrsSave;
