@@ -695,6 +695,9 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       <span class="nav-icon">🛡</span> Hedge Workflow
       <span style="margin-left:auto;background:var(--p03-bg);color:var(--p03);font-family:var(--fm);font-size:9px;font-weight:600;padding:1px 6px;border-radius:100px;">F39</span>
     </div>
+    <div class="nav-item p01" data-page="rr-setup">
+      <span class="nav-icon">◇</span> <span data-i18n="rrs.nav">Risk-Reward Setup</span>
+    </div>
     <div class="nav-item p01" data-page="scenarios">
       <span class="nav-icon">↔</span> <span data-i18n="nav.scenarios">Risk-Reward</span>
     </div>
@@ -999,6 +1002,52 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
   </div>
 
   <!-- ═══════════════════════════════════════════════
+       RISK-REWARD SETUP (F61 paper trades)
+  ════════════════════════════════════════════════ -->
+  <div class="section" id="page-rr-setup">
+    <div class="page-hdr">
+      <div>
+        <div class="page-title" data-i18n="rrs.title">Risk-Reward Setup</div>
+      </div>
+      <span class="phase-tag p01" data-i18n="rrs.paper">Paper trades</span>
+    </div>
+
+    <div class="kpi-row c5">
+      <div class="kpi"><div class="kpi-label" data-i18n="rrs.open_trades">Open trades</div><div class="kpi-value" id="rrs-open">—</div></div>
+      <div class="kpi"><div class="kpi-label" data-i18n="rrs.last_close">Last close</div><div class="kpi-value" id="rrs-close">—</div><div class="kpi-sub" id="rrs-asof">—</div></div>
+      <div class="kpi"><div class="kpi-label" data-i18n="rrs.upnl">Unrealised P&amp;L</div><div class="kpi-value" id="rrs-upnl">—</div></div>
+      <div class="kpi"><div class="kpi-label" data-i18n="rrs.sl_hit">SL hit</div><div class="kpi-value" id="rrs-sl-hit">—</div></div>
+      <div class="kpi"><div class="kpi-label" data-i18n="rrs.target_hit">Target hit</div><div class="kpi-value" id="rrs-tgt-hit">—</div></div>
+    </div>
+
+    <div style="display:flex;gap:4px;margin-bottom:12px"><button class="ta-tab-btn active" id="rrs-tab-day" onclick="rrsSetPeriod('day')" data-i18n="rrs.day">Day</button><button class="ta-tab-btn" id="rrs-tab-week" onclick="rrsSetPeriod('week')" data-i18n="rrs.week">Week</button><button class="ta-tab-btn" id="rrs-tab-month" onclick="rrsSetPeriod('month')" data-i18n="rrs.month">Month</button></div>
+
+    <div class="card">
+      <div class="card-hdr"><span class="card-title" data-i18n="rrs.ongoing">Ongoing paper trades</span><span class="card-sub" id="rrs-period-sub"></span></div>
+      <div class="tbl-wrap" id="rrs-trades-wrap">
+        <table>
+          <thead><tr><th data-i18n="rrs.trade_no">Trade no.</th><th data-i18n="rrs.entry_date">Entry date</th><th data-i18n="rrs.side">Side</th><th data-i18n="rrs.entry_price">Entry price</th><th data-i18n="rrs.qty">Quantity</th><th data-i18n="rrs.pnl">P&amp;L</th><th data-i18n="rrs.risk_reward">Risk / Reward</th><th data-i18n="rrs.stop_loss">Stop-loss</th><th data-i18n="rrs.target">Target</th></tr></thead>
+          <tbody id="rrs-trades"></tbody>
+        </table>
+      </div>
+      <div class="tbl-footer" id="rrs-entry" style="gap:12px">
+        <div style="display:flex;align-items:center;gap:6px"><label style="font-size:12px;color:var(--t3);font-family:var(--fm)" data-i18n="rrs.trade_no">Trade no.</label><select id="rrs-trade-sel" onchange="rrsSelectTrade(this.value)" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)"></select></div>
+        <div style="display:flex;align-items:center;gap:6px"><label style="font-size:12px;color:var(--t3);font-family:var(--fm)" data-i18n="rrs.date">Date</label><input id="rrs-date" type="date" onchange="rrsDateChanged()" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)"></div>
+        <div style="display:flex;align-items:center;gap:6px"><label style="font-size:12px;color:var(--t3);font-family:var(--fm)" data-i18n="rrs.action">Action</label><select id="rrs-side" onchange="rrsActionChanged()" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)"><option value="buy" data-i18n="rrs.buy">Buy</option><option value="sell" data-i18n="rrs.sell">Sell</option></select></div>
+        <div style="display:flex;align-items:center;gap:6px"><label style="font-size:12px;color:var(--t3);font-family:var(--fm)" data-i18n="rrs.level">Level</label><input id="rrs-level" type="number" step="any" min="0" style="width:100px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)"></div>
+        <div style="display:flex;align-items:center;gap:6px"><label style="font-size:12px;color:var(--t3);font-family:var(--fm)" data-i18n="rrs.qty">Quantity</label><input id="rrs-qty" type="number" step="any" min="0" style="width:70px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)"></div>
+        <div style="display:flex;align-items:center;gap:6px"><label style="font-size:12px;color:var(--t3);font-family:var(--fm)" data-i18n="rrs.stop_loss">Stop-loss</label><input id="rrs-sl" type="number" step="any" min="0" style="width:100px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)"></div>
+        <div style="display:flex;align-items:center;gap:6px"><label style="font-size:12px;color:var(--t3);font-family:var(--fm)" data-i18n="rrs.target">Target</label><input id="rrs-tgt" type="number" step="any" min="0" style="width:100px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)"></div>
+        <button id="rrs-save" onclick="rrsSave()" data-i18n="rrs.save" style="padding:6px 16px;border:none;border-radius:6px;background:var(--p02);color:#fff;font-family:var(--fm);font-size:12px;font-weight:600;cursor:pointer">Save</button>
+        <button id="rrs-delete" onclick="rrsDeleteTrade()" data-i18n="rrs.delete" style="padding:6px 14px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;cursor:pointer;display:none">Delete</button>
+        <span class="card-sub" id="rrs-eff-note"></span>
+        <span class="card-sub" id="rrs-msg" role="status"></span>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ═══════════════════════════════════════════════
        RISK-REWARD
   ════════════════════════════════════════════════ -->
   <div class="section" id="page-scenarios">
@@ -1020,6 +1069,18 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
 
     <!-- Daily history -->
     <div id="rr-history"></div>
+
+    <!-- F61 paper trade progress ledger (read-only) -->
+    <div class="card">
+      <div class="card-hdr"><span class="card-title" data-i18n="rrs.prog_title">Paper trade daily progress</span>
+        <div style="display:flex;gap:4px;margin-left:auto"><button class="ta-tab-btn active" id="rrs-prog-tab-day" onclick="rrsSetProgPeriod('day')" data-i18n="rrs.day">Day</button><button class="ta-tab-btn" id="rrs-prog-tab-week" onclick="rrsSetProgPeriod('week')" data-i18n="rrs.week">Week</button><button class="ta-tab-btn" id="rrs-prog-tab-month" onclick="rrsSetProgPeriod('month')" data-i18n="rrs.month">Month</button></div></div>
+      <div class="tbl-wrap" style="max-height:420px">
+        <table>
+          <thead><tr><th data-i18n="rrs.date">Date</th><th data-i18n="rrs.trade_no">Trade no.</th><th data-i18n="rrs.action">Action</th><th data-i18n="rrs.level">Level</th><th data-i18n="rrs.stop_loss">Stop-loss</th><th data-i18n="rrs.target">Target</th><th data-i18n="rrs.open">Open</th><th data-i18n="rrs.risk_reward">Risk / Reward</th><th data-i18n="rrs.high">High</th><th data-i18n="rrs.low">Low</th><th data-i18n="rrs.close">Close</th><th data-i18n="rrs.points">Points from entry</th></tr></thead>
+          <tbody id="rrs-prog-table"></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 
 

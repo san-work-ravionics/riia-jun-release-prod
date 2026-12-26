@@ -110,6 +110,8 @@ from rita.api.experience.fno_manoeuvre_live import router as fno_manoeuvre_live_
 from rita.api.experience.fno_manoeuvre_events import router as fno_manoeuvre_events_router
 from rita.api.experience.fno_manoeuvre_behaviour import router as fno_manoeuvre_behaviour_router
 from rita.api.experience.fno_hedge_signal import router as fno_hedge_signal_router
+from rita.api.experience.fno_risk_reward import router as fno_risk_reward_router
+from rita.api.v1.workflow.fno_risk_reward import router as fno_risk_reward_workflow_router
 from rita.api.v1.workflow.aws_ops import router as aws_ops_workflow_router  # F54 AWS Ops Monitor
 from rita.api.experience.ops_aws import router as ops_aws_router  # F54 AWS Ops Monitor
 
@@ -513,6 +515,8 @@ app.include_router(fno_trade_upload_router)        # F58 POST/DELETE /api/v1/wor
 app.include_router(fno_trade_upload_list_router)   # F58 GET /api/experience/fno/trade-analysis/uploads (JWT)
 app.include_router(fno_position_value_router)
 app.include_router(fno_study_router)
+app.include_router(fno_risk_reward_router)           # F61 GET /api/v1/experience/fno/risk-reward (JWT)
+app.include_router(fno_risk_reward_workflow_router)  # F61 /api/v1/workflow/fno/risk-reward (JWT)
 app.include_router(portfolio_analytics_router)
 app.include_router(hedge_reasoning_router)
 app.include_router(optimal_allocation_router)

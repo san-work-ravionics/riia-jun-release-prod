@@ -44,6 +44,7 @@ from .man_event import ManEventModel
 from .kite_daily_candle import KiteDailyCandleModel
 from .app_error_event import AppErrorEventModel
 from .aws_ops import AwsInstanceSnapshotModel, AwsCostDailyModel
+from .risk_reward import RRTradeLevelModel, RRTradeModel
 
 __all__ = [
     "FnoUploadSetModel",
@@ -100,4 +101,6 @@ __all__ = [
     "AppErrorEventModel",
     "AwsInstanceSnapshotModel",
     "AwsCostDailyModel",
+    "RRTradeModel",
+    "RRTradeLevelModel",
 ]

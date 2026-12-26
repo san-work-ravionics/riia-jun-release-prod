@@ -96,6 +96,8 @@ import { loadPortfolioHedge, phSetCoverage, phSetDuration, phToggleHedge, phPick
 import { haSkipToVerdict } from './hedge-reasoning.js';
 import { loadStudy } from './study.js';
 import { loadStoplossPage, updateStoploss } from './stoploss-page.js';
+import { loadRrSetup, loadRrProgress, rrsSetPeriod, rrsSetProgPeriod, rrsSelectTrade,
+  rrsDateChanged, rrsActionChanged, rrsSave, rrsDeleteTrade } from './risk-reward.js';
 import { loadExperiment, fetchExpData, setExpSource } from './experiment.js';
 import { loadGapExperiment, setGapSource } from './experiment-gaps.js';
 import { loadBnExperiment, setBnExpSource } from './banknifty-experiment.js';
@@ -194,6 +196,17 @@ window.setExpSource = setExpSource;
 // F60 — ASML Stop-Loss page
 _sectionLoaders['asml-stoploss'] = loadStoplossPage;
 window.updateStoploss = updateStoploss;
+
+// F61 — Risk-Reward Setup page + read-only progress ledger on the Scenarios page
+_sectionLoaders['rr-setup'] = loadRrSetup;
+_sectionLoaders['scenarios'] = loadRrProgress;
+window.rrsSelectTrade = rrsSelectTrade;
+window.rrsDateChanged = rrsDateChanged;
+window.rrsActionChanged = rrsActionChanged;
+window.rrsSetPeriod = rrsSetPeriod;
+window.rrsSetProgPeriod = rrsSetProgPeriod;
+window.rrsSave = rrsSave;
+window.rrsDeleteTrade = rrsDeleteTrade;
 
 // Trade Analysis — F42 live Kite orders/trades/positions
 _sectionLoaders['trade-analysis'] = loadTradeAnalysis;

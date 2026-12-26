@@ -663,6 +663,15 @@ class FnoStudySettings(BaseSettings):
     sigma_lookback: int = Field(default=504, ge=63)
 
 
+class RiskRewardSettings(BaseSettings):
+    """FnO Risk-Reward Setup (Feature 61): hand-entered paper trades."""
+
+    model_config = SettingsConfigDict(extra="forbid")
+
+    instruments: list[str] = ["NIFTY"]
+    start_date: date = date(2024, 12, 31)
+
+
 class SkillHistorySettings(BaseSettings):
     """Agent Builds skill file history, read from GitHub. Off while ``token`` is empty."""
 
@@ -775,6 +784,7 @@ class Settings(BaseSettings):
     jarvis: JarvisSettings = JarvisSettings()
     fno_study: FnoStudySettings = FnoStudySettings()
     fno_scenarios: FnoScenarioSettings = FnoScenarioSettings()
+    risk_reward: RiskRewardSettings = RiskRewardSettings()
     data_splits: DataSplitSettings = DataSplitSettings()
     skill_history: SkillHistorySettings = SkillHistorySettings()
     stoploss: StopLossSettings = StopLossSettings()
