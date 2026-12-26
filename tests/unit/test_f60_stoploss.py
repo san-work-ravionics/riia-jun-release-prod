@@ -80,8 +80,8 @@ def test_split_is_the_same_for_every_instrument():
 
 def test_entry_test_scores_every_stop_on_the_same_bars():
     f = _bars([(100, 101, 99, 100), (100, 106, 99, 105), (105, 106, 90, 92), (92, 93, 91, 92)])
-    none = sim.entry_test(f, lambda s, t: None, 0.0, 1, 4, 2)
-    stop = sim.entry_test(f, lambda s, t: 98.0 if s > 0 else 120.0, 0.0, 1, 4, 2)
+    none = sim.entry_test(f, lambda s, t: None, 0.0, 2, 4, 1)
+    stop = sim.entry_test(f, lambda s, t: 98.0 if s > 0 else 120.0, 0.0, 2, 4, 1)
     assert none["entries"] == stop["entries"] == 4
     assert none["hit_rate_pct"] == 0 and stop["hit_rate_pct"] > 0
     assert stop["not_taken_pct"] == 25.0   # the long at 92 is already below its stop

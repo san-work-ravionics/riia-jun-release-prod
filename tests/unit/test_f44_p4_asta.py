@@ -45,8 +45,11 @@ def test_asta_window_derived_from_dataset():
     assert a.model_pattern == "rita_ddqn_asta_{inst}_*.zip" and a.dataset == "asta_labeled_dataset.csv"
     assert not hasattr(a, "window_start") and not hasattr(a, "lineage")
     df = _asta_frame()
+    df.index = pd.bdate_range("2021-01-01", periods=len(df))   # needs training data before 2023
     _tr, _va, te = temporal_split(df)
-    assert derive_window(df) == (te.index[0].date(), te.index[-1].date())
+    assert derive_window(df, fixed_dates=True) == (te.index[0].date(), te.index[-1].date())
+    old = df.iloc[int(len(df) * 0.85):]           # models built before the fixed dates
+    assert derive_window(df) == (old.index[0].date(), old.index[-1].date())
 
 
 class FakeAsta:
