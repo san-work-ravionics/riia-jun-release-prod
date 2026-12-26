@@ -188,12 +188,15 @@ export async function loadRrSetup(effDate) {
   const seq = ++_setupSeq;
   _markTabs('rrs-tab-', _period);
   let data = null;
+  let ledger = null;
   try {
-    data = await api(`${READ}?period=${_period}`);
+    [data, ledger] = await Promise.all(
+      [api(`${READ}?period=${_period}`), api(`${READ}/progress?period=${_period}`)]);
   } catch (e) {
     data = null;
   }
   if (seq !== _setupSeq) return;
+  _renderLedger('rrs-ledger', ledger ? ledger.rows : null);
   _data = data || null;
   _renderSummary();
   _renderPeriodSummary();
@@ -301,17 +304,21 @@ export async function loadRrProgress() {
     rows = null;
   }
   if (seq !== _progSeq) return;
+  _renderLedger('rrs-prog-table', rows);
+}
+
+// Shared by the Setup page tab and the Scenarios card.
+function _renderLedger(id, rows) {
   if (!rows || !rows.length) {
-    setEl('rrs-prog-table', `<tr><td colspan="12">${rows ? t('rrs.no_trades_any') : DASH}</td></tr>`);
+    setEl(id, `<tr><td colspan="9">${rows ? t('rrs.no_trades_any') : DASH}</td></tr>`);
     return;
   }
-  setEl('rrs-prog-table', rows.map(r => `<tr>
+  setEl(id, rows.map(r => `<tr>
     <td>${r.date}</td><td>${r.trade_no}</td><td>${t(_ACTION[r.action])}</td>
     <td>${r.level == null ? '' : fmt(r.level)}</td>
     <td>${_levelCell('sl', r.sl, r.sl_hit, r.date)}</td>
     <td>${_levelCell('target', r.target, r.target_hit, r.date)}</td>
-    <td>${_num(r.open)}</td><td>${_riskReward(r)}</td>
-    <td>${_num(r.high)}</td><td>${_num(r.low)}</td><td>${_num(r.close)}</td>
+    <td>${r.level != null && r.points == null ? '' : _num(r.open)}</td><td>${_riskReward(r)}</td>
     <td>${_points(r.points)}</td>
   </tr>`).join(''));
 }

@@ -1044,6 +1044,15 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
         <span class="card-sub" id="rrs-msg" role="status"></span>
       </div>
     </div>
+    <div class="card">
+      <div class="card-hdr"><span class="card-title" data-i18n="rrs.prog_title">Paper trade daily progress</span></div>
+      <div class="tbl-wrap" style="max-height:420px">
+        <table>
+          <thead><tr><th data-i18n="rrs.date">Date</th><th data-i18n="rrs.trade_no">Trade no.</th><th data-i18n="rrs.action">Action</th><th data-i18n="rrs.level">Level</th><th data-i18n="rrs.stop_loss">Stop-loss</th><th data-i18n="rrs.target">Target</th><th data-i18n="rrs.open">Open</th><th data-i18n="rrs.risk_reward">Risk / Reward</th><th data-i18n="rrs.points">Points from entry</th></tr></thead>
+          <tbody id="rrs-ledger"></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 
 
@@ -1076,7 +1085,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
         <div style="display:flex;gap:4px;margin-left:auto"><button class="ta-tab-btn active" id="rrs-prog-tab-day" onclick="rrsSetProgPeriod('day')" data-i18n="rrs.day">Day</button><button class="ta-tab-btn" id="rrs-prog-tab-week" onclick="rrsSetProgPeriod('week')" data-i18n="rrs.week">Week</button><button class="ta-tab-btn" id="rrs-prog-tab-month" onclick="rrsSetProgPeriod('month')" data-i18n="rrs.month">Month</button></div></div>
       <div class="tbl-wrap" style="max-height:420px">
         <table>
-          <thead><tr><th data-i18n="rrs.date">Date</th><th data-i18n="rrs.trade_no">Trade no.</th><th data-i18n="rrs.action">Action</th><th data-i18n="rrs.level">Level</th><th data-i18n="rrs.stop_loss">Stop-loss</th><th data-i18n="rrs.target">Target</th><th data-i18n="rrs.open">Open</th><th data-i18n="rrs.risk_reward">Risk / Reward</th><th data-i18n="rrs.high">High</th><th data-i18n="rrs.low">Low</th><th data-i18n="rrs.close">Close</th><th data-i18n="rrs.points">Points from entry</th></tr></thead>
+          <thead><tr><th data-i18n="rrs.date">Date</th><th data-i18n="rrs.trade_no">Trade no.</th><th data-i18n="rrs.action">Action</th><th data-i18n="rrs.level">Level</th><th data-i18n="rrs.stop_loss">Stop-loss</th><th data-i18n="rrs.target">Target</th><th data-i18n="rrs.open">Open</th><th data-i18n="rrs.risk_reward">Risk / Reward</th><th data-i18n="rrs.points">Points from entry</th></tr></thead>
           <tbody id="rrs-prog-table"></tbody>
         </table>
       </div>
