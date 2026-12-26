@@ -1012,12 +1012,10 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       <span class="phase-tag p01" data-i18n="rrs.paper">Paper trades</span>
     </div>
 
-    <div class="kpi-row c5">
+    <div class="kpi-row c3">
       <div class="kpi"><div class="kpi-label" data-i18n="rrs.open_trades">Open trades</div><div class="kpi-value" id="rrs-open">—</div></div>
       <div class="kpi"><div class="kpi-label" data-i18n="rrs.last_close">Last close</div><div class="kpi-value" id="rrs-close">—</div><div class="kpi-sub" id="rrs-asof">—</div></div>
       <div class="kpi"><div class="kpi-label" data-i18n="rrs.upnl">Unrealised P&amp;L</div><div class="kpi-value" id="rrs-upnl">—</div></div>
-      <div class="kpi"><div class="kpi-label" data-i18n="rrs.sl_hit">SL hit</div><div class="kpi-value" id="rrs-sl-hit">—</div></div>
-      <div class="kpi"><div class="kpi-label" data-i18n="rrs.target_hit">Target hit</div><div class="kpi-value" id="rrs-tgt-hit">—</div></div>
     </div>
 
     <div style="display:flex;gap:4px;margin-bottom:12px"><button class="ta-tab-btn active" id="rrs-tab-day" onclick="rrsSetPeriod('day')" data-i18n="rrs.day">Day</button><button class="ta-tab-btn" id="rrs-tab-week" onclick="rrsSetPeriod('week')" data-i18n="rrs.week">Week</button><button class="ta-tab-btn" id="rrs-tab-month" onclick="rrsSetPeriod('month')" data-i18n="rrs.month">Month</button></div>
@@ -1031,7 +1029,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
         </table>
       </div>
       <div class="tbl-footer" id="rrs-entry" style="gap:12px">
-        <div style="display:flex;align-items:center;gap:6px"><label style="font-size:12px;color:var(--t3);font-family:var(--fm)" data-i18n="rrs.trade_no">Trade no.</label><select id="rrs-trade-sel" onchange="rrsSelectTrade(this.value)" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)"></select></div>
+        <div style="display:none;align-items:center;gap:6px"><label style="font-size:12px;color:var(--t3);font-family:var(--fm)" data-i18n="rrs.trade_no">Trade no.</label><select id="rrs-trade-sel" onchange="rrsSelectTrade(this.value)" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)"></select></div>
         <div style="display:flex;align-items:center;gap:6px"><label style="font-size:12px;color:var(--t3);font-family:var(--fm)" data-i18n="rrs.date">Date</label><input id="rrs-date" type="date" onchange="rrsDateChanged()" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)"></div>
         <div style="display:flex;align-items:center;gap:6px"><label style="font-size:12px;color:var(--t3);font-family:var(--fm)" data-i18n="rrs.action">Action</label><select id="rrs-side" onchange="rrsActionChanged()" style="padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)"><option value="buy" data-i18n="rrs.buy">Buy</option><option value="sell" data-i18n="rrs.sell">Sell</option></select></div>
         <div style="display:flex;align-items:center;gap:6px"><label style="font-size:12px;color:var(--t3);font-family:var(--fm)" data-i18n="rrs.level">Level</label><input id="rrs-level" type="number" step="any" min="0" style="width:100px;padding:5px 8px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)"></div>

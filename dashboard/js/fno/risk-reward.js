@@ -56,8 +56,6 @@ function _message(text, isError = false) {
 
 // ── Summary + ongoing grid ───────────────────────────────────────────────────
 
-const _count = v => (v == null ? DASH : String(v));
-
 // KPI tiles = all periods.
 function _renderSummary() {
   const s = _data ? _data.total : null;
@@ -68,8 +66,6 @@ function _renderSummary() {
   const tile = $('rrs-upnl');
   if (tile) tile.className = `kpi-value${pnl == null ? '' : ` ${pnlClass(pnl)}`}`;
   setEl('rrs-upnl', pnl == null ? DASH : fmtPnl(pnl));
-  setEl('rrs-sl-hit', s ? _count(s.sl_hit) : DASH);
-  setEl('rrs-tgt-hit', s ? _count(s.target_hit) : DASH);
 }
 
 // The chosen period's numbers, in the grid card header.
@@ -78,20 +74,11 @@ function _renderPeriodSummary() {
   setEl('rrs-period-sub', s ? [
     `${t('rrs.open_trades')} ${s.open_trades}`,
     `${t('rrs.upnl')} ${_pnl(s.unrealised_pnl)}`,
-    `${t('rrs.sl_hit')} ${_count(s.sl_hit)}`,
-    `${t('rrs.target_hit')} ${_count(s.target_hit)}`,
   ].join(' · ') : DASH);
 }
 
 function _markTabs(prefix, period) {
   for (const p of PERIODS) $(`${prefix}${p}`)?.classList.toggle('active', p === period);
-}
-
-function _hitText(kind, level, on) {
-  const color = kind === 'sl' ? 'var(--neg)' : 'var(--pos)';
-  const label = t(kind === 'sl' ? 'rrs.sl' : 'rrs.target');
-  const lvl = level == null ? '' : ` ${_num(level)}`;
-  return `<div style="color:${color};white-space:nowrap">${label}${lvl} ${t('rrs.hit_word')} ${on}</div>`;
 }
 
 function _renderGrid() {
@@ -101,7 +88,7 @@ function _renderGrid() {
     _limitGrid();
     return;
   }
-  setEl('rrs-trades', open.map(x => `<tr>
+  setEl('rrs-trades', open.map(x => `<tr onclick="rrsSelectTrade('${x.trade_id}')" style="cursor:pointer${x.trade_id === _selected ? ';background:var(--surface2)' : ''}">
     <td>${x.trade_no}</td><td>${x.entry_date}</td><td>${_side(x.side)}</td><td>${_num(x.entry_price)}</td>
     <td>${_num(x.quantity)}</td><td>${_pnl(x.pnl)}</td><td>${_riskReward(x)}</td>
     <td>${_num(x.sl)}</td><td>${_num(x.target)}</td>
@@ -213,10 +200,13 @@ export function rrsSetPeriod(period) {
   return loadRrSetup();
 }
 
+// Click a trade row to work on it; click it again to go back to a new trade.
 export function rrsSelectTrade(tradeId) {
-  _selected = tradeId;
-  _message('');
+  _selected = tradeId === _selected ? '' : tradeId;
+  const trade = _trade();
+  _message(trade ? `${t('rrs.trade_no')} ${trade.trade_no}` : '');
   _fillForm('');
+  _renderGrid();
 }
 
 // A new trade keeps what was typed; an existing one shows the levels in force on that date.
@@ -288,11 +278,6 @@ export function rrsDeleteTrade() {
 
 const _ACTION = { Buy: 'rrs.buy', Sell: 'rrs.sell', Hold: 'rrs.hold' };
 
-// Level, marked on the day it is hit.
-function _levelCell(kind, level, hit, day) {
-  return `${_num(level)}${hit ? _hitText(kind, null, day) : ''}`;
-}
-
 export async function loadRrProgress() {
   const seq = ++_progSeq;
   _markTabs('rrs-prog-tab-', _progPeriod);
@@ -313,11 +298,12 @@ function _renderLedger(id, rows) {
     setEl(id, `<tr><td colspan="9">${rows ? t('rrs.no_trades_any') : DASH}</td></tr>`);
     return;
   }
-  setEl(id, rows.map(r => `<tr>
+  const pick = id === 'rrs-ledger';
+  setEl(id, rows.map(r => `<tr${pick ? ` onclick="rrsSelectTrade('${r.trade_id}')" style="cursor:pointer"` : ''}>
     <td>${r.date}</td><td>${r.trade_no}</td><td>${t(_ACTION[r.action])}</td>
     <td>${r.level == null ? '' : fmt(r.level)}</td>
-    <td>${_levelCell('sl', r.sl, r.sl_hit, r.date)}</td>
-    <td>${_levelCell('target', r.target, r.target_hit, r.date)}</td>
+    <td>${_num(r.sl)}</td>
+    <td>${_num(r.target)}</td>
     <td>${r.level != null && r.points == null ? '' : _num(r.open)}</td><td>${_riskReward(r)}</td>
     <td>${_points(r.points)}</td>
   </tr>`).join(''));

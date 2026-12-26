@@ -448,7 +448,7 @@ def _js():
 def test_html_ids_handlers_and_loaders():
     html = (ROOT / "dashboard/fno.html").read_text(encoding="utf-8")
     main = (ROOT / "dashboard/js/fno/main.js").read_text(encoding="utf-8")
-    ids = ["rrs-open", "rrs-close", "rrs-asof", "rrs-upnl", "rrs-sl-hit", "rrs-tgt-hit", "rrs-sl", "rrs-tgt", "rrs-period-sub",
+    ids = ["rrs-open", "rrs-close", "rrs-asof", "rrs-upnl", "rrs-sl", "rrs-tgt", "rrs-period-sub",
            "rrs-trades", "rrs-trades-wrap", "rrs-trade-sel", "rrs-date", "rrs-side", "rrs-level",
            "rrs-qty", "rrs-save", "rrs-delete", "rrs-msg", "rrs-prog-table", "page-rr-setup"]
     ids += [f"rrs-{k}-{p}" for p in ("day", "week", "month") for k in ("tab", "prog-tab")]
