@@ -14,6 +14,7 @@ const DASH = '—';
 let _data = null;        // last overview for the setup page
 let _selected = '';      // '' = new trade
 let _period = 'day';      // Setup page tab (each period has its own trades)
+let _instrument = 'NIFTY';
 let _progPeriod = 'day';  // Scenarios card tab
 let _setupSeq = 0;
 let _progSeq = 0;
@@ -175,83 +176,14 @@ function _setButtons() {
   $('rrs-delete').style.display = trade ? '' : 'none';
 }
 
-// ── Game: the page shows prices up to the game day; Next reveals one more ───
-
-const _dayKey = () => `rrs_game_day_${_period}`;
-const _dowKey = () => `rrs_dow_day_${_period}`;
-let _auto = false;   // generated trades: the whole period shows unless a replay is running
-const _storeKey = () => (_auto ? _dowKey() : _dayKey());
-
-// The saved day, else where the latest trade stands; with no trades, the start date.
-async function _gameDay() {
-  const full = await api(`${READ}?period=${_period}`);
-  _auto = full.auto;
-  if (_auto) return localStorage.getItem(_dowKey()) || full.as_of || full.start_date;
-  if (!full.trades.length) return full.start_date;
-  const latest = full.trades.reduce((a, b) => (b.trade_no > a.trade_no ? b : a));
-  const saved = localStorage.getItem(_dayKey());
-  if (saved && saved >= latest.entry_date) return saved;
-  return latest.exit_date || latest.entry_date;
-}
-
-function _renderDay() {
-  const bar = _data ? _data.bars[_data.bars.length - 1] : null;
-  setEl('rrs-day', bar
-    ? `<strong>${bar.date}</strong> · ${t('rrs.open')} ${_num(bar.open)} · ${t('rrs.high')} ${_num(bar.high)} · ${t('rrs.low')} ${_num(bar.low)} · ${t('rrs.close')} ${_num(bar.close)}`
-    : DASH);
-  const entry = $('rrs-entry');
-  if (entry) entry.style.display = _auto ? 'none' : '';
-  for (const id of ['rrs-restart', 'rrs-all']) if ($(id)) $(id).style.display = _auto ? '' : 'none';
-  const next = $('rrs-next');
-  if (next) next.disabled = _busy || !(_data && _data.next_date);
-}
-
-// Replay from the first day, or go back to the whole period.
-export function rrsRestart() {
-  if (_busy || !_data) return undefined;
-  localStorage.setItem(_dowKey(), _data.start_date);
-  _message('');
-  return loadRrSetup();
-}
-
-export function rrsShowAll() {
-  if (_busy) return undefined;
-  localStorage.removeItem(_dowKey());
-  _message('');
-  return loadRrSetup();
-}
-
-export async function rrsNext() {
-  if (_busy || !_data || !_data.next_date) return;
-  _busy = true;
-  _setButtons();
-  _renderDay();
-  const open = _data.trades.filter(x => x.is_open).map(x => x.trade_id);
-  localStorage.setItem(_storeKey(), _data.next_date);
-  try {
-    await loadRrSetup();
-    const closed = (_data ? _data.trades : []).filter(x => !x.is_open && open.includes(x.trade_id));
-    _message(closed.map(x => {
-      const points = (x.exit_price - x.entry_price) * (x.side === 'buy' ? 1 : -1);
-      return `${t('rrs.trade_no')} ${x.trade_no} ${t('rrs.closed')}: ${points > 0 ? '+' : ''}${fmt(points)}. ${_auto ? '' : t('rrs.take_next')}`;
-    }).join(' '));
-  } finally {
-    _busy = false;
-    _setButtons();
-    _renderDay();
-  }
-}
-
 export async function loadRrSetup() {
   const seq = ++_setupSeq;
   _markTabs('rrs-tab-', _period);
   let data = null;
   let ledger = null;
   try {
-    const day = await _gameDay();
-    if (!_auto) localStorage.setItem(_dayKey(), day);
-    [data, ledger] = await Promise.all([api(`${READ}?period=${_period}&as_of=${day}`),
-      api(`${READ}/progress?period=${_period}&as_of=${day}`)]);
+    [data, ledger] = await Promise.all(
+      [api(`${READ}?instrument=${_instrument}&period=${_period}`), api(`${READ}/progress?instrument=${_instrument}&period=${_period}`)]);
   } catch (e) {
     data = null;
   }
@@ -261,7 +193,15 @@ export async function loadRrSetup() {
   _renderSummary();
   if (!_trade()) _selected = '';
   _setButtons();
-  _renderDay();
+  $('rrs-entry-card').style.display = _data && _data.auto ? 'none' : '';
+}
+
+export function rrsSetInstrument(name) {
+  if (name === _instrument) return;
+  _instrument = name;
+  _selected = '';
+  _data = null;
+  _message('');
 }
 
 export function rrsSetPeriod(period) {

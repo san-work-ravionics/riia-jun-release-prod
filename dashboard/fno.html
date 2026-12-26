@@ -695,9 +695,6 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       <span class="nav-icon">🛡</span> Hedge Workflow
       <span style="margin-left:auto;background:var(--p03-bg);color:var(--p03);font-family:var(--fm);font-size:9px;font-weight:600;padding:1px 6px;border-radius:100px;">F39</span>
     </div>
-    <div class="nav-item p01" data-page="rr-setup">
-      <span class="nav-icon">◇</span> <span data-i18n="rrs.nav">Risk-Reward Setup</span>
-    </div>
     <div class="nav-item p01" data-page="scenarios">
       <span class="nav-icon">↔</span> <span data-i18n="nav.scenarios">Risk-Reward</span>
     </div>
@@ -715,17 +712,11 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       <span style="margin-left:auto;background:var(--p02-bg);color:var(--p02);font-family:var(--fm);font-size:9px;font-weight:600;padding:1px 6px;border-radius:100px;">F38</span>
     </div>
     <div class="nav-sub">
-      <div class="nav-item nav-sub-item p02" data-page="experiment-intraday">
-        <span class="nav-icon">◷</span> Nifty Intraday
+      <div class="nav-item nav-sub-item p02" data-exp="nifty">
+        <span class="nav-icon">◇</span> Nifty
       </div>
-      <div class="nav-item nav-sub-item p02" data-page="experiment-gaps">
-        <span class="nav-icon">⇅</span> Nifty Gaps
-      </div>
-      <div class="nav-item nav-sub-item p04" data-page="banknifty-intraday">
-        <span class="nav-icon">◷</span> BankNifty Intraday
-      </div>
-      <div class="nav-item nav-sub-item p04" data-page="banknifty-gaps">
-        <span class="nav-icon">⇅</span> BankNifty Gaps
+      <div class="nav-item nav-sub-item p04" data-exp="banknifty">
+        <span class="nav-icon">◇</span> BankNifty
       </div>
     </div>
     <div class="nav-item p03" data-page="asml-stoploss">
@@ -1007,11 +998,16 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
   <div class="section" id="page-rr-setup">
     <div class="page-hdr">
       <div>
-        <div class="page-title" data-i18n="rrs.title">Risk-Reward Setup</div>
+        <div class="page-title" data-i18n="rrs.title">Dow Theory</div>
       </div>
+      <span class="phase-tag p01" id="rrs-inst">Nifty</span>
       <span class="phase-tag p01" data-i18n="rrs.paper">Paper trades</span>
     </div>
+    <div class="exp-tabs" data-und="nifty" style="display:flex;gap:4px;margin-bottom:14px"><button class="ta-tab-btn active" onclick="openExpTab('nifty','dow')">Dow Theory</button><button class="ta-tab-btn" onclick="openExpTab('nifty','intraday')">Intraday</button><button class="ta-tab-btn" onclick="openExpTab('nifty','gaps')">Gaps</button></div>
+    <div class="exp-tabs" data-und="banknifty" style="display:flex;gap:4px;margin-bottom:14px;display:none"><button class="ta-tab-btn active" onclick="openExpTab('banknifty','dow')">Dow Theory</button><button class="ta-tab-btn" onclick="openExpTab('banknifty','intraday')">Intraday</button><button class="ta-tab-btn" onclick="openExpTab('banknifty','gaps')">Gaps</button></div>
 
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start">
+      <div style="min-width:0">
     <div class="rr-view-hdr"><span class="rr-view-tag bull" data-i18n="rrs.bull">Bull</span></div>
     <div class="kpi-row c4">
       <div class="kpi"><div class="kpi-label" data-i18n="rrs.days">Number of days</div><div class="kpi-value" id="rrs-days-bull">—</div></div>
@@ -1019,6 +1015,8 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       <div class="kpi"><div class="kpi-label" data-i18n="rrs.total_points">Total points</div><div class="kpi-value" id="rrs-points-bull">—</div></div>
       <div class="kpi"><div class="kpi-label" data-i18n="rrs.pnl">P&amp;L</div><div class="kpi-value" id="rrs-pnl-bull">—</div></div>
     </div>
+      </div>
+      <div style="min-width:0">
     <div class="rr-view-hdr"><span class="rr-view-tag bear" data-i18n="rrs.bear">Bear</span></div>
     <div class="kpi-row c4">
       <div class="kpi"><div class="kpi-label" data-i18n="rrs.days">Number of days</div><div class="kpi-value" id="rrs-days-bear">—</div></div>
@@ -1026,11 +1024,12 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       <div class="kpi"><div class="kpi-label" data-i18n="rrs.total_points">Total points</div><div class="kpi-value" id="rrs-points-bear">—</div></div>
       <div class="kpi"><div class="kpi-label" data-i18n="rrs.pnl">P&amp;L</div><div class="kpi-value" id="rrs-pnl-bear">—</div></div>
     </div>
+      </div>
+    </div>
 
     <div style="display:flex;gap:4px;margin-bottom:12px"><button class="ta-tab-btn active" id="rrs-tab-day" onclick="rrsSetPeriod('day')" data-i18n="rrs.day">Day</button><button class="ta-tab-btn" id="rrs-tab-week" onclick="rrsSetPeriod('week')" data-i18n="rrs.week">Week</button><button class="ta-tab-btn" id="rrs-tab-month" onclick="rrsSetPeriod('month')" data-i18n="rrs.month">Month</button></div>
 
-    <div class="card">
-      <div class="card-hdr"><span class="card-sub" id="rrs-day">—</span><span style="display:flex;gap:8px"><button id="rrs-restart" onclick="rrsRestart()" data-i18n="rrs.restart" style="padding:6px 14px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;cursor:pointer;display:none">Restart</button><button id="rrs-all" onclick="rrsShowAll()" data-i18n="rrs.show_all" style="padding:6px 14px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-family:var(--fm);font-size:11px;cursor:pointer;display:none">Show all</button><button id="rrs-next" onclick="rrsNext()" data-i18n="rrs.next" style="padding:6px 18px;border:none;border-radius:6px;background:var(--p02);color:#fff;font-family:var(--fm);font-size:12px;font-weight:600;cursor:pointer">Next ▶</button></span></div>
+    <div class="card" id="rrs-entry-card">
       <div class="tbl-footer" id="rrs-entry" style="gap:12px">
         <input id="rrs-text" type="text" autocomplete="off" onkeydown="if(event.key==='Enter')rrsSave()" placeholder="buy 23664 31-Dec-2024 sl 23460" style="flex:1;min-width:280px;padding:6px 10px;border:1px solid var(--border);border-radius:6px;font-family:var(--fm);font-size:13px;background:var(--surface);color:var(--text)">
         <button id="rrs-save" onclick="rrsSave()" data-i18n="rrs.save" style="padding:6px 16px;border:none;border-radius:6px;background:var(--p02);color:#fff;font-family:var(--fm);font-size:12px;font-weight:600;cursor:pointer">Save</button>
@@ -1040,7 +1039,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
     </div>
     <div class="card">
       <div class="card-hdr"><span class="card-title" data-i18n="rrs.chart_title">Entry, exit and stop-loss</span><span class="rr-view-tag bull" data-i18n="rrs.bull">Bull</span></div>
-      <div class="card-body"><div class="chart-wrap tall"><canvas id="rrs-chart-bull"></canvas></div></div>
+      <div class="card-body"><div class="chart-wrap tall"><div class="chart-title" style="display:none">Bull</div><canvas id="rrs-chart-bull"></canvas></div></div>
     </div>
     <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start">
       <div class="card" style="min-width:0">
@@ -1064,7 +1063,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
     </div>
     <div class="card">
       <div class="card-hdr"><span class="card-title" data-i18n="rrs.chart_title">Entry, exit and stop-loss</span><span class="rr-view-tag bear" data-i18n="rrs.bear">Bear</span></div>
-      <div class="card-body"><div class="chart-wrap tall"><canvas id="rrs-chart-bear"></canvas></div></div>
+      <div class="card-body"><div class="chart-wrap tall"><div class="chart-title" style="display:none">Bear</div><canvas id="rrs-chart-bear"></canvas></div></div>
     </div>
   </div>
 
@@ -1715,6 +1714,16 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
         <div class="kpi-sub">Buy at 3 PM · hold overnight for the gap up / gap down · exit at target / stop-loss (or expiry) · all BSM</div>
         <div id="exs-bn-gaps-body"></div>
       </div>
+      <div class="card exs-panel" role="button" tabindex="0" onclick="openExpTab('nifty','dow')" onkeydown="if(event.key==='Enter')openExpTab('nifty','dow')">
+        <div class="card-hdr"><span class="card-title">◇ Nifty Dow Theory</span><span class="kpi-sub" style="margin-left:auto">open →</span></div>
+        <div class="kpi-sub">Stop-loss and target from swing lows / highs · one trade at a time on each side</div>
+        <div id="exs-dow-nifty-body"></div>
+      </div>
+      <div class="card exs-panel" role="button" tabindex="0" onclick="openExpTab('banknifty','dow')" onkeydown="if(event.key==='Enter')openExpTab('banknifty','dow')">
+        <div class="card-hdr"><span class="card-title">◇ BankNifty Dow Theory</span><span class="kpi-sub" style="margin-left:auto">open →</span></div>
+        <div class="kpi-sub">Stop-loss and target from swing lows / highs · one trade at a time on each side</div>
+        <div id="exs-dow-banknifty-body"></div>
+      </div>
     </div>
   </div>
 
@@ -1727,6 +1736,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       </div>
       <span class="phase-tag p02">Backtest</span>
     </div>
+    <div class="exp-tabs" data-und="nifty" style="display:flex;gap:4px;margin-bottom:14px"><button class="ta-tab-btn" onclick="openExpTab('nifty','dow')">Dow Theory</button><button class="ta-tab-btn active" onclick="openExpTab('nifty','intraday')">Intraday</button><button class="ta-tab-btn" onclick="openExpTab('nifty','gaps')">Gaps</button></div>
 
     <div id="exp-loading" style="color:var(--t3);font-size:13px;padding:12px 0;font-family:var(--fm)"></div>
     <div id="exp-error" style="display:none;font-size:13px;padding:10px 14px;border-radius:6px;background:rgba(220,38,38,.08);color:#dc2626;margin-bottom:16px"></div>
@@ -1812,6 +1822,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       </div>
       <span class="phase-tag p02">Backtest</span>
     </div>
+    <div class="exp-tabs" data-und="nifty" style="display:flex;gap:4px;margin-bottom:14px"><button class="ta-tab-btn" onclick="openExpTab('nifty','dow')">Dow Theory</button><button class="ta-tab-btn" onclick="openExpTab('nifty','intraday')">Intraday</button><button class="ta-tab-btn active" onclick="openExpTab('nifty','gaps')">Gaps</button></div>
 
     <div id="gap-loading" style="color:var(--t3);font-size:13px;padding:12px 0;font-family:var(--fm)"></div>
     <div id="gap-error" style="display:none;font-size:13px;padding:10px 14px;border-radius:6px;background:rgba(220,38,38,.08);color:#dc2626;margin-bottom:16px"></div>
@@ -1891,6 +1902,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       </div>
       <span class="phase-tag p04">Backtest</span>
     </div>
+    <div class="exp-tabs" data-und="banknifty" style="display:flex;gap:4px;margin-bottom:14px"><button class="ta-tab-btn" onclick="openExpTab('banknifty','dow')">Dow Theory</button><button class="ta-tab-btn active" onclick="openExpTab('banknifty','intraday')">Intraday</button><button class="ta-tab-btn" onclick="openExpTab('banknifty','gaps')">Gaps</button></div>
 
     <div id="bnexp-loading" style="color:var(--t3);font-size:13px;padding:12px 0;font-family:var(--fm)"></div>
     <div id="bnexp-error" style="display:none;font-size:13px;padding:10px 14px;border-radius:6px;background:rgba(220,38,38,.08);color:#dc2626;margin-bottom:16px"></div>
@@ -1966,6 +1978,7 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
       </div>
       <span class="phase-tag p04">Backtest</span>
     </div>
+    <div class="exp-tabs" data-und="banknifty" style="display:flex;gap:4px;margin-bottom:14px"><button class="ta-tab-btn" onclick="openExpTab('banknifty','dow')">Dow Theory</button><button class="ta-tab-btn" onclick="openExpTab('banknifty','intraday')">Intraday</button><button class="ta-tab-btn active" onclick="openExpTab('banknifty','gaps')">Gaps</button></div>
 
     <div id="bngap-loading" style="color:var(--t3);font-size:13px;padding:12px 0;font-family:var(--fm)"></div>
     <div id="bngap-error" style="display:none;font-size:13px;padding:10px 14px;border-radius:6px;background:rgba(220,38,38,.08);color:#dc2626;margin-bottom:16px"></div>
@@ -2423,6 +2436,23 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
   } catch (_) {}
 })();
 </script>
+<!-- ── Chart expand modal ───────────────────────────────── -->
+<div id="chart-modal" onclick="closeChartModal()" style="
+  display:none;position:fixed;inset:0;z-index:9999;
+  background:rgba(0,0,0,0.72);
+  align-items:center;justify-content:center;cursor:zoom-out;">
+  <div onclick="event.stopPropagation()" style="
+    background:var(--surface);border-radius:var(--r);
+    padding:24px;width:94vw;max-width:94vw;max-height:96vh;
+    box-shadow:0 8px 40px rgba(0,0,0,0.4);position:relative;overflow:auto;">
+    <button onclick="closeChartModal()" style="
+      position:absolute;top:10px;right:14px;
+      background:none;border:none;font-size:22px;
+      cursor:pointer;color:var(--t2);line-height:1;">✕</button>
+    <div id="chart-modal-title" style="font-family:var(--fs);font-size:16px;font-weight:600;margin-bottom:16px;padding-right:28px;color:var(--t1)"></div>
+    <img id="chart-modal-img" style="width:100%;max-height:88vh;display:block;border-radius:4px;object-fit:contain;" />
+  </div>
+</div>
 <script>fetch('/health').then(r=>r.json()).then(d=>{document.querySelectorAll('.app-ver').forEach(e=>e.textContent='v'+d.version)}).catch(()=>{})</script>
 </body>
 </html>

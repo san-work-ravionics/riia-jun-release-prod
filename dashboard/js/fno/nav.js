@@ -30,7 +30,7 @@ const HEDGE_WORKFLOW_ALIASES = {
 };
 
 export function initNav() {
-  document.querySelectorAll('.nav-item').forEach(item => {
+  document.querySelectorAll('.nav-item[data-page]').forEach(item => {
     item.addEventListener('click', () => {
       const page = item.dataset.page;
       document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));

@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-26T10:34:17",
-  "total_runs": 139,
+  "generated_at": "2026-12-26T17:03:22",
+  "total_runs": 140,
   "status_counts": {
-    "pass": 96,
+    "pass": 97,
     "pass_with_warnings": 40,
     "fail": 1,
     "unknown": 2
@@ -13,15 +13,15 @@
     "ops": 23,
     "ds": 5,
     "backend + ops + rita": 1,
-    "fno": 33,
+    "fno": 34,
     "ds+investor-flow": 1,
     "rl": 2,
     "core": 3
   },
-  "total_estimated_tokens": 18039093,
+  "total_estimated_tokens": 18289093,
   "total_actual_tokens": 19547026,
-  "total_duration_minutes": 8487.2,
-  "avg_duration_minutes": 61.1,
+  "total_duration_minutes": 8727.2,
+  "avg_duration_minutes": 62.3,
   "per_agent": {
     "pm": {
       "runs": 106,
@@ -46,11 +46,11 @@
       }
     },
     "engineer": {
-      "runs": 134,
+      "runs": 135,
       "avg_adherence": 0.972,
-      "total_estimated_tokens": 5716320,
+      "total_estimated_tokens": 5966320,
       "total_actual_tokens": 5192454,
-      "token_overrun_ratio": 0.91,
+      "token_overrun_ratio": 0.87,
       "top_failure_modes": {
         "FC-001": 6,
         "FC-PARTIAL-IMPL": 2,

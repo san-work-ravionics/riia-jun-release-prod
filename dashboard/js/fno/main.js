@@ -97,7 +97,9 @@ import { haSkipToVerdict } from './hedge-reasoning.js';
 import { loadStudy } from './study.js';
 import { loadStoplossPage, updateStoploss } from './stoploss-page.js';
 import { loadRrSetup, loadRrProgress, rrsSetPeriod, rrsSetProgPeriod, rrsSelectTrade,
-  rrsSave, rrsDeleteTrade, rrsNext, rrsRestart, rrsShowAll } from './risk-reward.js';
+  rrsSave, rrsDeleteTrade } from './risk-reward.js';
+import { openExpTab, initExpTabs } from './experiment-tabs.js';
+import { closeChartModal } from '../rita/chart-modal.js';
 import { loadExperiment, fetchExpData, setExpSource } from './experiment.js';
 import { loadGapExperiment, setGapSource } from './experiment-gaps.js';
 import { loadBnExperiment, setBnExpSource } from './banknifty-experiment.js';
@@ -200,13 +202,12 @@ window.updateStoploss = updateStoploss;
 // F61 — Risk-Reward Setup page + read-only progress ledger on the Scenarios page
 _sectionLoaders['rr-setup'] = loadRrSetup;
 _sectionLoaders['scenarios'] = loadRrProgress;
+window.closeChartModal = closeChartModal;
+window.openExpTab = openExpTab;
 window.rrsSelectTrade = rrsSelectTrade;
 window.rrsSetPeriod = rrsSetPeriod;
 window.rrsSetProgPeriod = rrsSetProgPeriod;
 window.rrsSave = rrsSave;
-window.rrsNext = rrsNext;
-window.rrsRestart = rrsRestart;
-window.rrsShowAll = rrsShowAll;
 window.rrsDeleteTrade = rrsDeleteTrade;
 
 // Trade Analysis — F42 live Kite orders/trades/positions
@@ -270,6 +271,7 @@ initI18n(); applyTranslations();
 window.addEventListener('load', async () => {
   await ensureDevToken();
   initNav();
+  initExpTabs();
   initApp('real');
   kiteHandleLoginReturn();   // F46: back from Zerodha → open Manoeuvre, show outcome, strip query
   checkStatus();

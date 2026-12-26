@@ -1,0 +1,41 @@
+{
+  "run_id": "20261226-1702",
+  "app": "fno",
+  "request": "Feature 61: Risk-Reward page changes, replay with Next, Dow theory trades; deployed v2.0.72 and v2.0.73",
+  "skill_file": "n/a",
+  "agents": [
+    {
+      "role": "engineer",
+      "status": "pass",
+      "steps_required": 3,
+      "steps_completed": 3,
+      "adherence_score": 1.0,
+      "token_estimate": 250000,
+      "grounding_checks": {
+        "branch_created": false,
+        "code_changed": true,
+        "spec_updated": false,
+        "ruff_passed": false,
+        "contract_matches_architect": true
+      },
+      "failure_modes": [
+        "first v2.0.72 deploy run failed on 2 older unit tests"
+      ],
+      "notes": "direct work, no review or QA agent; ruff not run; commits 62e8602, a60509d, 4d4123e"
+    }
+  ],
+  "overall_status": "pass",
+  "total_tokens_estimated": 250000,
+  "duration_minutes": 240,
+  "branch": "master",
+  "merge_status": "merged",
+  "merge_commit": "4d4123e",
+  "human_score": {
+    "accuracy": 4,
+    "relevance": 4,
+    "csat": 4,
+    "planning_ok": true,
+    "time_saved_hours": 8,
+    "notes": ""
+  }
+}

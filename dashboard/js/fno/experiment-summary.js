@@ -5,12 +5,15 @@ import { INTRADAY_PATH } from './experiment.js';
 import { GAPS_PATH } from './experiment-gaps.js';
 import { BN_INTRADAY_PATH } from './banknifty-experiment.js';
 import { BN_GAPS_PATH } from './banknifty-experiment-gaps.js';
+import { openExpTab } from './experiment-tabs.js';
+import { api } from './api.js';
+import { fmt } from './utils.js';
 
 const EXPERIMENTS = [
-  { key: 'intraday',    prefix: 'exp',   path: INTRADAY_PATH,    page: 'experiment-intraday', label: 'Nifty Intraday' },
-  { key: 'gaps',        prefix: 'gap',   path: GAPS_PATH,        page: 'experiment-gaps',     label: 'Nifty Gaps' },
-  { key: 'bn-intraday', prefix: 'bnexp', path: BN_INTRADAY_PATH, page: 'banknifty-intraday',  label: 'BankNifty Intraday' },
-  { key: 'bn-gaps',     prefix: 'bngap', path: BN_GAPS_PATH,     page: 'banknifty-gaps',      label: 'BankNifty Gaps' },
+  { key: 'intraday',    prefix: 'exp',   path: INTRADAY_PATH,    und: 'nifty', tab: 'intraday', label: 'Nifty Intraday' },
+  { key: 'gaps',        prefix: 'gap',   path: GAPS_PATH,        und: 'nifty', tab: 'gaps', label: 'Nifty Gaps' },
+  { key: 'bn-intraday', prefix: 'bnexp', path: BN_INTRADAY_PATH, und: 'banknifty', tab: 'intraday', label: 'BankNifty Intraday' },
+  { key: 'bn-gaps',     prefix: 'bngap', path: BN_GAPS_PATH,     und: 'banknifty', tab: 'gaps', label: 'BankNifty Gaps' },
 ];
 
 let _source = 'nse';
@@ -66,7 +69,35 @@ function _render() {
   _setActiveTab();
 }
 
+// Dow Theory panels: one row per period, bull and bear apart.
+const DOW = { nifty: 'NIFTY', banknifty: 'BANKNIFTY' };
+const PERIODS = [['day', 'Day'], ['week', 'Week'], ['month', 'Month']];
+
+function _points(v) {
+  if (v == null) return '—';
+  return `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt(Math.abs(v))}`;
+}
+
+async function _loadDow(und) {
+  const id = `exs-dow-${und}-body`;
+  setEl(id, '<div class="kpi-sub">Loading...</div>');
+  try {
+    const data = await Promise.all(PERIODS.map(([p]) =>
+      api(`/api/v1/experience/fno/risk-reward?instrument=${DOW[und]}&period=${p}`)));
+    const stats = [['bull', 'Bull'], ['bear', 'Bear']].flatMap(([key, side]) => data.map((d, i) => {
+      const x = d[key];
+      return _stat(`${PERIODS[i][1]} ${side} · ${x.trades} trades`, _points(x.points),
+        x.points == null ? '' : pnlColor(x.points));
+    })).join('');
+    setEl(id, `<div class="exs-stats">${stats}</div>
+      <div class="kpi-sub" style="margin-top:10px">${data[0].start_date} to ${data[0].as_of} · points, before costs</div>`);
+  } catch (e) {
+    setEl(id, `<div style="color:#dc2626;font-size:12px">${e.message}</div>`);
+  }
+}
+
 export async function loadExperimentSummary() {
+  Object.keys(DOW).forEach(_loadDow);
   EXPERIMENTS.forEach(ex => setEl(`exs-${ex.key}-body`, '<div class="kpi-sub">Loading backtest...</div>'));
   _setActiveTab();
   await Promise.all(EXPERIMENTS.map(async ex => {
@@ -84,5 +115,5 @@ export function setExsSummarySource(src) {
 /** Panel click → the experiment's own page (through its sidebar item, so the nav highlight follows). */
 export function openExperiment(key) {
   const ex = EXPERIMENTS.find(e => e.key === key);
-  document.querySelector(`.nav-item[data-page="${ex.page}"]`)?.click();
+  openExpTab(ex.und, ex.tab);
 }

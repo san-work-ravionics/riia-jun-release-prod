@@ -453,7 +453,7 @@ def test_html_ids_handlers_and_loaders():
     main = (ROOT / "dashboard/js/fno/main.js").read_text(encoding="utf-8")
     ids = [f"rrs-{k}-{h}" for k in ("days", "count", "points", "pnl", "chart") for h in ("bull", "bear")] + [
            "rrs-ledger-bull", "rrs-ledger-bear", "rrs-text",
-           "rrs-save", "rrs-delete", "rrs-next", "rrs-day", "rrs-restart", "rrs-all", "rrs-msg", "rrs-prog-table", "page-rr-setup"]
+           "rrs-save", "rrs-delete", "rrs-entry-card", "rrs-msg", "rrs-prog-table", "page-rr-setup"]
     ids += [f"rrs-{k}-{p}" for p in ("day", "week", "month") for k in ("tab", "prog-tab")]
     assert not [i for i in re.findall(r'id="(rrs-[\w-]+)"', html)
                 if html.count(f'id="{i}"') > 1]
