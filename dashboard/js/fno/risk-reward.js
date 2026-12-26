@@ -42,13 +42,15 @@ function _message(text, isError = false) {
 
 // ── Summary + ongoing grid ───────────────────────────────────────────────────
 
-// KPI tiles = all periods.
+// KPI tiles: the chosen period, bull and bear apart.
 function _renderSummary() {
-  const s = _data ? _data.total : null;
-  setEl('rrs-days', s ? String(s.days) : DASH);
-  setEl('rrs-count', s ? String(s.trades) : DASH);
-  _renderSigned('rrs-points', s ? s.points : null, v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt(Math.abs(v))}`);
-  _renderSigned('rrs-total-pnl', s ? s.pnl : null, fmtPnl);
+  const signed = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt(Math.abs(v))}`;
+  for (const [half, s] of [['bull', _data && _data.bull], ['bear', _data && _data.bear]]) {
+    setEl(`rrs-days-${half}`, s ? String(s.days) : DASH);
+    setEl(`rrs-count-${half}`, s ? String(s.trades) : DASH);
+    _renderSigned(`rrs-points-${half}`, s ? s.points : null, signed);
+    _renderSigned(`rrs-pnl-${half}`, s ? s.pnl : null, fmtPnl);
+  }
 }
 
 function _renderSigned(id, value, format) {
@@ -68,8 +70,8 @@ const _SL = '#92480A';
 
 // Close price, the stop-loss of each trade, and a triangle at every buy (▲) and sell (▼).
 function _chartConfig(rows) {
-  const labels = [...new Set(rows.map(r => r.date))].sort();
-  const closes = new Map(rows.filter(r => r.close != null).map(r => [r.date, r.close]));
+  const closes = new Map((_data ? _data.bars : []).map(b => [b.date, b.close]));
+  const labels = [...new Set([...closes.keys(), ...rows.map(r => r.date)])].sort();
   const marks = (action, label, color, rotation) => ({
     label, data: rows.filter(r => r.level != null && r.action === action).map(r => ({ x: r.date, y: r.level })),
     showLine: false, pointStyle: 'triangle', rotation, pointRadius: 7, pointHoverRadius: 9,
@@ -103,14 +105,9 @@ function _chartConfig(rows) {
 function _renderHalves(rows) {
   const sides = new Map((_data ? _data.trades : []).map(x => [x.trade_id, x.side]));
   for (const [half, side] of HALVES) {
-    const trades = _data ? _data.trades.filter(x => x.side === side) : [];
-    const open = trades.filter(x => x.is_open);
-    const pnl = open.length && open.every(x => x.pnl != null) ? open.reduce((sum, x) => sum + x.pnl, 0) : null;
-    setEl(`rrs-sub-${half}`, _data
-      ? `${t('rrs.open_trades')} ${open.length} · ${t('rrs.upnl')} ${_pnl(pnl)}` : DASH);
     const mine = rows ? rows.filter(r => sides.get(r.trade_id) === side) : null;
     _renderLedger(`rrs-ledger-${half}`, mine);
-    if (mine && mine.length) mkChart(`rrs-chart-${half}`, _chartConfig(mine));
+    if (mine && _data && _data.bars.length) mkChart(`rrs-chart-${half}`, _chartConfig(mine));
     else destroyChart(`rrs-chart-${half}`);
   }
 }
@@ -178,14 +175,83 @@ function _setButtons() {
   $('rrs-delete').style.display = trade ? '' : 'none';
 }
 
+// ── Game: the page shows prices up to the game day; Next reveals one more ───
+
+const _dayKey = () => `rrs_game_day_${_period}`;
+const _dowKey = () => `rrs_dow_day_${_period}`;
+let _auto = false;   // generated trades: the whole period shows unless a replay is running
+const _storeKey = () => (_auto ? _dowKey() : _dayKey());
+
+// The saved day, else where the latest trade stands; with no trades, the start date.
+async function _gameDay() {
+  const full = await api(`${READ}?period=${_period}`);
+  _auto = full.auto;
+  if (_auto) return localStorage.getItem(_dowKey()) || full.as_of || full.start_date;
+  if (!full.trades.length) return full.start_date;
+  const latest = full.trades.reduce((a, b) => (b.trade_no > a.trade_no ? b : a));
+  const saved = localStorage.getItem(_dayKey());
+  if (saved && saved >= latest.entry_date) return saved;
+  return latest.exit_date || latest.entry_date;
+}
+
+function _renderDay() {
+  const bar = _data ? _data.bars[_data.bars.length - 1] : null;
+  setEl('rrs-day', bar
+    ? `<strong>${bar.date}</strong> · ${t('rrs.open')} ${_num(bar.open)} · ${t('rrs.high')} ${_num(bar.high)} · ${t('rrs.low')} ${_num(bar.low)} · ${t('rrs.close')} ${_num(bar.close)}`
+    : DASH);
+  const entry = $('rrs-entry');
+  if (entry) entry.style.display = _auto ? 'none' : '';
+  for (const id of ['rrs-restart', 'rrs-all']) if ($(id)) $(id).style.display = _auto ? '' : 'none';
+  const next = $('rrs-next');
+  if (next) next.disabled = _busy || !(_data && _data.next_date);
+}
+
+// Replay from the first day, or go back to the whole period.
+export function rrsRestart() {
+  if (_busy || !_data) return undefined;
+  localStorage.setItem(_dowKey(), _data.start_date);
+  _message('');
+  return loadRrSetup();
+}
+
+export function rrsShowAll() {
+  if (_busy) return undefined;
+  localStorage.removeItem(_dowKey());
+  _message('');
+  return loadRrSetup();
+}
+
+export async function rrsNext() {
+  if (_busy || !_data || !_data.next_date) return;
+  _busy = true;
+  _setButtons();
+  _renderDay();
+  const open = _data.trades.filter(x => x.is_open).map(x => x.trade_id);
+  localStorage.setItem(_storeKey(), _data.next_date);
+  try {
+    await loadRrSetup();
+    const closed = (_data ? _data.trades : []).filter(x => !x.is_open && open.includes(x.trade_id));
+    _message(closed.map(x => {
+      const points = (x.exit_price - x.entry_price) * (x.side === 'buy' ? 1 : -1);
+      return `${t('rrs.trade_no')} ${x.trade_no} ${t('rrs.closed')}: ${points > 0 ? '+' : ''}${fmt(points)}. ${_auto ? '' : t('rrs.take_next')}`;
+    }).join(' '));
+  } finally {
+    _busy = false;
+    _setButtons();
+    _renderDay();
+  }
+}
+
 export async function loadRrSetup() {
   const seq = ++_setupSeq;
   _markTabs('rrs-tab-', _period);
   let data = null;
   let ledger = null;
   try {
-    [data, ledger] = await Promise.all(
-      [api(`${READ}?period=${_period}`), api(`${READ}/progress?period=${_period}`)]);
+    const day = await _gameDay();
+    if (!_auto) localStorage.setItem(_dayKey(), day);
+    [data, ledger] = await Promise.all([api(`${READ}?period=${_period}&as_of=${day}`),
+      api(`${READ}/progress?period=${_period}&as_of=${day}`)]);
   } catch (e) {
     data = null;
   }
@@ -195,6 +261,7 @@ export async function loadRrSetup() {
   _renderSummary();
   if (!_trade()) _selected = '';
   _setButtons();
+  _renderDay();
 }
 
 export function rrsSetPeriod(period) {
@@ -247,10 +314,11 @@ export function rrsSave() {
   let trade = _trade();
   if (!_data || _locked(trade)) return undefined;
   const e = parseEntry($('rrs-text').value);
-  const date = e.date || _data.today;
+  let date = e.date || _data.today;
   const fail = key => _message(t(key), true);
   if (e.unknown) return _message(`${t('rrs.not_understood')} ${e.unknown}`, true);
   trade = trade || _onlyOpen(e);
+  if (e.target != null && (trade ? trade.side : e.side) === 'buy') return fail('rrs.auto_target');
   if (!trade) {
     if (e.level == null && (e.sl != null || e.target != null)) return fail('rrs.pick_trade');
     if (!e.side || e.level == null) return fail('rrs.need_action');
@@ -273,9 +341,11 @@ export function rrsSave() {
       { exit_date: date, exit_price: e.level }));
   }
   if (e.level != null || e.qty != null || (e.sl == null && e.target == null)) return fail('rrs.need_levels');
+  if (!e.date) date = _data.next_date || _data.today;
   const rev = _inForce(trade, date);
   return _write('rrs.saved', () => api(`${WRITE}/trades/${trade.trade_id}/levels`, 'PUT',
-    { effective_date: date, sl: e.sl ?? rev?.sl ?? null, target: e.target ?? rev?.target ?? null }));
+    { effective_date: date, sl: e.sl ?? rev?.sl ?? null,
+      target: trade.side === 'buy' ? null : (e.target ?? rev?.target ?? null) }));
 }
 
 export function rrsDeleteTrade() {

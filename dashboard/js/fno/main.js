@@ -97,7 +97,7 @@ import { haSkipToVerdict } from './hedge-reasoning.js';
 import { loadStudy } from './study.js';
 import { loadStoplossPage, updateStoploss } from './stoploss-page.js';
 import { loadRrSetup, loadRrProgress, rrsSetPeriod, rrsSetProgPeriod, rrsSelectTrade,
-  rrsSave, rrsDeleteTrade } from './risk-reward.js';
+  rrsSave, rrsDeleteTrade, rrsNext, rrsRestart, rrsShowAll } from './risk-reward.js';
 import { loadExperiment, fetchExpData, setExpSource } from './experiment.js';
 import { loadGapExperiment, setGapSource } from './experiment-gaps.js';
 import { loadBnExperiment, setBnExpSource } from './banknifty-experiment.js';
@@ -204,6 +204,9 @@ window.rrsSelectTrade = rrsSelectTrade;
 window.rrsSetPeriod = rrsSetPeriod;
 window.rrsSetProgPeriod = rrsSetProgPeriod;
 window.rrsSave = rrsSave;
+window.rrsNext = rrsNext;
+window.rrsRestart = rrsRestart;
+window.rrsShowAll = rrsShowAll;
 window.rrsDeleteTrade = rrsDeleteTrade;
 
 // Trade Analysis — F42 live Kite orders/trades/positions

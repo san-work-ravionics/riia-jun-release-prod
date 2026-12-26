@@ -670,6 +670,8 @@ class RiskRewardSettings(BaseSettings):
 
     instruments: list[str] = ["NIFTY"]
     start_date: date = date(2024, 12, 31)
+    swing_target: bool = True    # buy target = last swing top above the entry price (Dow theory)
+    auto_dow: bool = True        # trades are generated from prices by the Dow rules (Day / Week / Month)
 
 
 class SkillHistorySettings(BaseSettings):

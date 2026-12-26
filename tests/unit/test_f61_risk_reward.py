@@ -48,6 +48,9 @@ def user(client, monkeypatch):
     app.dependency_overrides[get_current_user] = lambda: u
     monkeypatch.setattr(service, "load_instrument_data", lambda _n: _frame(BARS))
     monkeypatch.setattr(RiskRewardService, "today", property(lambda _s: TODAY))
+    # these tests judge the entered targets; the swing-top target has its own test
+    monkeypatch.setattr(service.get_settings().risk_reward, "swing_target", False)
+    monkeypatch.setattr(service.get_settings().risk_reward, "auto_dow", False)
     yield u
     app.dependency_overrides.pop(get_current_user, None)
 
@@ -448,9 +451,9 @@ def _js():
 def test_html_ids_handlers_and_loaders():
     html = (ROOT / "dashboard/fno.html").read_text(encoding="utf-8")
     main = (ROOT / "dashboard/js/fno/main.js").read_text(encoding="utf-8")
-    ids = ["rrs-days", "rrs-count", "rrs-points", "rrs-total-pnl", "rrs-sub-bull", "rrs-sub-bear",
-           "rrs-chart-bull", "rrs-chart-bear", "rrs-ledger-bull", "rrs-ledger-bear", "rrs-text",
-           "rrs-save", "rrs-delete", "rrs-msg", "rrs-prog-table", "page-rr-setup"]
+    ids = [f"rrs-{k}-{h}" for k in ("days", "count", "points", "pnl", "chart") for h in ("bull", "bear")] + [
+           "rrs-ledger-bull", "rrs-ledger-bear", "rrs-text",
+           "rrs-save", "rrs-delete", "rrs-next", "rrs-day", "rrs-restart", "rrs-all", "rrs-msg", "rrs-prog-table", "page-rr-setup"]
     ids += [f"rrs-{k}-{p}" for p in ("day", "week", "month") for k in ("tab", "prog-tab")]
     assert not [i for i in re.findall(r'id="(rrs-[\w-]+)"', html)
                 if html.count(f'id="{i}"') > 1]
@@ -473,9 +476,57 @@ def test_locale_keys_used_are_defined():
 
 def test_js_reads_only_schema_fields():
     fields: set[str] = set()
-    for name in ("RROverview", "RRSummary", "RRTradeView", "RRRevision",
+    for name in ("RROverview", "RRDay", "RRSummary", "RRTradeView", "RRRevision",
                  "RRLedger", "RRLedgerRow", "RRTradeRef"):
         fields |= set(getattr(schemas, name).model_fields)
     read = set(re.findall(r"\b(?:data|_data|trade|x|r|s|pair|rev|res)\.([a-z_]+)\b", _js()))
     methods = {"map", "filter", "find", "some"}
     assert read - fields - methods == set()
+
+
+def test_buy_target_is_the_last_swing_top_known_before_the_day(client, user, monkeypatch):
+    bars = {"2026-12-14": (100, 95, 98), "2026-12-15": (130, 96, 99),   # top, confirmed on the 16th
+            "2026-12-16": (110, 97, 100), "2026-12-17": (125, 98, 101),
+            "2026-12-18": (131, 99, 120)}
+    monkeypatch.setattr(service, "load_instrument_data", lambda _n: _frame(bars))
+    monkeypatch.setattr(service.get_settings().risk_reward, "swing_target", True)
+    _create(client, entry="2026-12-16", price=100, levels={"sl": 90, "target": 111})
+    trade = _overview(client)["trades"][0]
+    # the entered 111 would hit on the 17th; the swing top 130 is hit on the 18th
+    assert (trade["exit_date"], trade["exit_price"], trade["exit_reason"]) == ("2026-12-18", 130, "target")
+
+
+def test_dow_day_trades_chain_one_at_a_time_on_each_side(client, user, monkeypatch):
+    days = pd.bdate_range("2026-12-01", "2026-12-23")
+    wave = [0, 3, 1, 4, 2, 6, 1, 5, 0, 7, 3, 8, 2, 6, 1, 9, 4]
+    bars = {str(d.date()): (105 + wave[i], 95 + wave[i], 100 + wave[i]) for i, d in enumerate(days)}
+    monkeypatch.setattr(service, "load_instrument_data", lambda _n: _frame(bars))
+    cfg = service.get_settings().risk_reward
+    monkeypatch.setattr(cfg, "auto_dow", True)
+    monkeypatch.setattr(cfg, "start_date", days[2].date())
+    data = _overview(client)
+    assert data["auto"] is True
+    for side in ("buy", "sell"):
+        chain = sorted((t for t in data["trades"] if t["side"] == side), key=lambda t: t["trade_no"])
+        assert chain[0]["entry_date"] == str(days[2].date())
+        assert [t["is_open"] for t in chain] == [False] * (len(chain) - 1) + [True]
+        for done, nxt in zip(chain, chain[1:]):
+            assert nxt["entry_date"] == done["exit_date"]
+    body = {"instrument": "NIFTY", "period": "day", "side": "buy", "entry_date": str(days[2].date()),
+            "entry_price": 100, "quantity": 1, "levels": {}}
+    assert client.post(f"{WRITE}/trades", json=body).status_code == 409
+
+
+@pytest.mark.parametrize("period, ends", [("week", ["2026-12-04", "2026-12-11", "2026-12-18"]),
+                                          ("month", ["2026-10-30", "2026-11-30", "2026-12-18"])])
+def test_dow_week_and_month_trades_use_joined_bars(client, user, monkeypatch, period, ends):
+    days = pd.bdate_range("2026-10-01", "2026-12-18")
+    bars = {str(d.date()): (110 + i % 7, 90 + i % 5, 100 + i % 9) for i, d in enumerate(days)}
+    monkeypatch.setattr(service, "load_instrument_data", lambda _n: _frame(bars))
+    cfg = service.get_settings().risk_reward
+    monkeypatch.setattr(cfg, "auto_dow", True)
+    monkeypatch.setattr(cfg, "start_date", days[0].date())
+    data = _overview(client, period)
+    assert [b["date"] for b in data["bars"]][-3:] == ends
+    assert {r["date"] for r in _ledger(client, period)} <= {b["date"] for b in data["bars"]}
+    assert data["bull"]["trades"] + data["bear"]["trades"] == len(data["trades"])

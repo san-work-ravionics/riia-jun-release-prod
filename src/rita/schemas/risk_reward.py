@@ -105,6 +105,14 @@ class RRSummary(BaseModel):
     pnl: Optional[float] = None          # closed and open
 
 
+class RRDay(BaseModel):
+    date: date
+    open: Optional[float] = None
+    high: float
+    low: float
+    close: float
+
+
 class RROverview(BaseModel):
     instruments: list[str]
     instrument: str
@@ -116,6 +124,11 @@ class RROverview(BaseModel):
     total: RRSummary                     # all periods
     summary: RRSummary                   # this period
     trades: list[RRTradeView]            # this period
+    bull: RRSummary                      # this period's buys
+    bear: RRSummary                      # this period's sells
+    next_date: Optional[date] = None     # the priced day after ``today``
+    auto: bool = False                   # these trades are generated; nothing is entered
+    bars: list[RRDay] = Field(default_factory=list)  # priced days from start_date to ``today``
 
 
 class RRLedgerRow(BaseModel):

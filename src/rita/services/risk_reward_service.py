@@ -21,11 +21,13 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from rita.config import get_settings
+from rita.core.dow_trades import Swing, latest_beyond, stop_path, swing_points
 from rita.core.data_loader import load_instrument_data
 from rita.repositories.rr_trade import RRTradeRepository
 from rita.repositories.rr_trade_level import RRTradeLevelRepository
 from rita.schemas.risk_reward import (
     RRLedger,
+    RRDay,
     RRLedgerRow,
     RRLevelRecord,
     RRLevels,
@@ -46,6 +48,19 @@ class Bar(NamedTuple):
     high: float
     low: float
     close: float
+
+
+def _resample(bars: dict[date, Bar], period: str) -> dict[date, Bar]:
+    """Daily bars joined into weeks or months, each dated its last priced day."""
+    if period == "day":
+        return bars
+    groups: dict[tuple, list[date]] = {}
+    for day in sorted(bars):
+        key = day.isocalendar()[:2] if period == "week" else (day.year, day.month)
+        groups.setdefault(key, []).append(day)
+    return {days[-1]: Bar(bars[days[0]].open, max(bars[d].high for d in days),
+                          min(bars[d].low for d in days), bars[days[-1]].close)
+            for days in groups.values()}
 
 
 def _revision_on(revisions: list[RRLevelRecord], day: date) -> Optional[RRLevelRecord]:
@@ -72,6 +87,30 @@ def _target_hit(side: str, bar: Bar, level: Optional[float]) -> bool:
     if level is None:
         return False
     return bar.high >= level if side == "buy" else bar.low <= level
+
+
+def _swing_target(price: float, tops: list[Swing], day: date,
+                  entry_day: bool) -> Optional[float]:
+    """Buy target: the most recent top above the entry price known on ``day``."""
+    found = latest_beyond(tops, price, day, entry_day, above=True)
+    return None if found is None else round(found, 2)
+
+
+def _with_swing_targets(trade: RRTradeRecord, revisions: list[RRLevelRecord],
+                        bars: dict[date, Bar]) -> list[RRLevelRecord]:
+    """A buy's revisions with the target replaced by the swing top, day by day; SL as entered.
+
+    Stored targets are kept in the database, only not used. Sells are unchanged.
+    """
+    if trade.side != "buy" or not get_settings().risk_reward.swing_target:
+        return revisions
+    tops = swing_points(bars)[0]
+    days = {d for d in bars if d >= trade.entry_date} | {r.effective_date for r in revisions}
+    return [RRLevelRecord(
+        level_id="", trade_id=trade.trade_id, effective_date=day,
+        sl=_level(_revision_on(revisions, day), "sl"),
+        target=_swing_target(trade.entry_price, tops, day, day == trade.entry_date),
+    ) for day in sorted(days | {trade.entry_date})]
 
 
 def _with_exit(trade: RRTradeRecord, revisions: list[RRLevelRecord],
@@ -113,6 +152,38 @@ def _risk_reward(trade: RRTradeRecord, revisions: list[RRLevelRecord], day: date
     return round(reward / risk, 2) if risk > 0 and reward > 0 else None
 
 
+def _dow_trades(user_id: str, instrument: str, period: str, bars: dict[date, Bar],
+                start: date) -> list[tuple[RRTradeRecord, list[RRLevelRecord]]]:
+    """Bull (buy) then bear (sell) chains: one trade at a time on each side, entered at the close,
+    the next one at the close of the day the last one exited. Levels come from the swing points."""
+    days = sorted(d for d in bars if d >= start)
+    tops, bottoms = swing_points(bars)
+    out: list[tuple[RRTradeRecord, list[RRLevelRecord]]] = []
+    for side in ("buy", "sell"):
+        entry, number = (days[0] if days else None), 0
+        while entry is not None:
+            number += 1
+            price = round(bars[entry].close, 2)
+            trade = RRTradeRecord(
+                trade_id=f"dow-{period}-{side}-{number}", user_id=user_id, instrument=instrument,
+                period=period, trade_no=number, side=side, entry_date=entry, entry_price=price,
+                quantity=1)
+            held = [d for d in days if d >= entry]
+            stops = stop_path(side, price, entry, held, tops, bottoms)
+            levels = []
+            for day in held:
+                stop = stops[day]
+                target = latest_beyond(tops if side == "buy" else bottoms, price, day,
+                                       day == entry, above=side == "buy")
+                levels.append(RRLevelRecord(
+                    level_id="", trade_id=trade.trade_id, effective_date=day,
+                    sl=None if stop is None else round(stop, 2),
+                    target=None if target is None else round(target, 2)))
+            out.append((trade, levels))
+            entry = _with_exit(trade, levels, bars)[1]
+    return out
+
+
 class RiskRewardService:
     def __init__(self, db: Session, today: Optional[date] = None) -> None:
         self._db = db
@@ -127,36 +198,46 @@ class RiskRewardService:
     # ── Reads (no commit) ─────────────────────────────────────────────────────
 
     def overview(self, user_id: str, instrument: Optional[str] = None,
-                 period: str = "day") -> RROverview:
+                 period: str = "day", upto: Optional[date] = None) -> RROverview:
         cfg = get_settings().risk_reward
         name = self._instrument(instrument or cfg.instruments[0])
-        today = self.today
-        bars = self._bars(name)
+        today = self._last_day(upto)
+        daily = self._bars(name)
+        every = _resample(daily, period) if self._auto(period) else daily
+        bars = {d: b for d, b in every.items() if d <= today}
         as_of = max(bars) if bars else None
-        trades = self._trades.list_for(user_id, name)          # all periods, trade_no order
-        revisions = self._levels.list_for_trades([t.trade_id for t in trades])
-        views = [(t.period, self._view(t, revisions[t.trade_id], bars, as_of, today))
-                 for t in trades]
+        pairs = self._pairs(user_id, name, period, bars, every)
+        views = [(t.period, self._view(t, levels, bars, as_of, today)) for t, levels in pairs]
         mine = [v for p, v in views if p == period]
+        traded = {d: b for d, b in daily.items() if as_of and d <= as_of}
         return RROverview(
             instruments=cfg.instruments, instrument=name, period=period,
             start_date=cfg.start_date, today=today, as_of=as_of,
             last_close=bars[as_of].close if as_of else None,
-            total=self._totals([v for _, v in views], bars, as_of),
+            total=self._totals([v for _, v in views], traded, as_of),
+            bull=self._totals([v for v in mine if v.side == "buy"], traded, as_of),
+            bear=self._totals([v for v in mine if v.side == "sell"], traded, as_of),
             summary=self._summary(mine, as_of),
             trades=mine,
+            auto=self._auto(period),
+            next_date=min((d for d in every if d > today), default=None),
+            bars=[RRDay(date=d, **bars[d]._asdict()) for d in sorted(bars) if d >= cfg.start_date],
         )
 
     def ledger(self, user_id: str, instrument: Optional[str] = None,
-               period: str = "day") -> RRLedger:
+               period: str = "day", upto: Optional[date] = None) -> RRLedger:
         """One period's trades day by day, oldest first; same date ordered by trade_no."""
         name = self._instrument(instrument or get_settings().risk_reward.instruments[0])
-        trades = self._trades.list_for(user_id, name, period)  # trade_no order
-        revisions = self._levels.list_for_trades([t.trade_id for t in trades])
-        bars = self._bars(name)
+        last = self._last_day(upto)
+        every = self._bars(name)
+        if self._auto(period):
+            every = _resample(every, period)
+        bars = {d: b for d, b in every.items() if d <= last}
         rows: list[RRLedgerRow] = []
-        for trade in trades:
-            rows.extend(self._trade_rows(trade, revisions[trade.trade_id], bars))
+        for trade, levels in self._pairs(user_id, name, period, bars, every):
+            if trade.period == period:
+                rows.extend(self._trade_rows(trade, levels, bars, last,
+                                             daily=period == "day" or not self._auto(period)))
         rows.sort(key=lambda r: r.date)     # stable: trade_no, then entry before exit
         return RRLedger(instrument=name, period=period, rows=rows)
 
@@ -164,6 +245,8 @@ class RiskRewardService:
 
     def create_trade(self, user_id: str, body: RRTradeCreate) -> str:
         name = self._instrument(body.instrument)
+        if self._auto(body.period):
+            raise HTTPException(status_code=409, detail="Trades follow the Dow rules")
         start = get_settings().risk_reward.start_date
         if not start <= body.entry_date <= self.today:
             self._invalid(f"Entry date must be between {start} and {self.today}")
@@ -192,7 +275,9 @@ class RiskRewardService:
         trade = self._open(user_id, trade_id)
         self._check_date("Exit date", body.exit_date, trade.entry_date)
         revisions = self._levels.list_for_trades([trade_id])[trade_id]
-        _, auto_day, reason = _with_exit(trade, revisions, self._bars(trade.instrument))
+        bars = self._bars(trade.instrument)
+        levels = _with_swing_targets(trade, revisions, bars)
+        _, auto_day, reason = _with_exit(trade, levels, bars)
         if auto_day is not None and body.exit_date >= auto_day:
             raise HTTPException(status_code=409,
                                 detail=f"Trade already exited at the {reason} on {auto_day}")
@@ -244,6 +329,23 @@ class RiskRewardService:
             self._invalid("For a buy the SL must be below the target")
         if side == "sell" and not sl > target:
             self._invalid("For a sell the SL must be above the target")
+
+    @staticmethod
+    def _auto(period: str) -> bool:
+        return get_settings().risk_reward.auto_dow
+
+    def _pairs(self, user_id: str, name: str, period: str, bars: dict[date, Bar],
+               every: dict[date, Bar]) -> list[tuple[RRTradeRecord, list[RRLevelRecord]]]:
+        """(trade, its levels): the generated ones of ``period``, else the entered ones (all
+        periods). ``bars`` / ``every`` are the period's bars, up to the shown day / all."""
+        if self._auto(period):
+            return _dow_trades(user_id, name, period, bars, get_settings().risk_reward.start_date)
+        trades = self._trades.list_for(user_id, name)          # trade_no order
+        revisions = self._levels.list_for_trades([t.trade_id for t in trades])
+        return [(t, _with_swing_targets(t, revisions[t.trade_id], every)) for t in trades]
+
+    def _last_day(self, upto: Optional[date]) -> date:
+        return min(upto, self.today) if upto else self.today
 
     def _bars(self, instrument: str) -> dict[date, Bar]:
         """Priced days up to today. A missing price file gives no days."""
@@ -319,14 +421,14 @@ class RiskRewardService:
         return summary
 
     def _trade_rows(self, trade: RRTradeRecord, revisions: list[RRLevelRecord],
-                    bars: dict[date, Bar]) -> list[RRLedgerRow]:
+                    bars: dict[date, Bar], last: date, daily: bool = True) -> list[RRLedgerRow]:
         """Entry row, one Hold row per listed day and, once exited, the exit row."""
         trade, auto_day, reason = _with_exit(trade, revisions, bars)
         entry_action = trade.side.title()
         exit_action = "Sell" if entry_action == "Buy" else "Buy"
         rows: list[RRLedgerRow] = []
         day = trade.entry_date
-        while day <= (trade.exit_date or self.today):
+        while day <= min(trade.exit_date or last, last):
             bar = bars.get(day)
             events: list[tuple[str, Optional[float], Optional[float]]] = []
             if day == trade.entry_date:
@@ -335,7 +437,7 @@ class RiskRewardService:
                 sign = 1 if trade.side == "buy" else -1
                 points = round((trade.exit_price - trade.entry_price) * sign, 2)
                 events.append((exit_action, trade.exit_price, points))
-            if not events and (day.weekday() < 5 or bar is not None):
+            if not events and (bar is not None or (daily and day.weekday() < 5)):
                 events.append(("Hold", None, None))
             rev = _revision_on(revisions, day)
             for index, (action, level, points) in enumerate(events):
