@@ -78,7 +78,8 @@ export async function sendChatMsg() {
     updateChatStats(data.confidence, data.latency_ms ?? (Date.now() - t0));
   } catch (e) {
     removeTyping(tid);
-    appendChatError('Could not reach RITA API. Make sure the server is running.');
+    // e.status is set when the server answered; only its absence means it was unreachable.
+    appendChatError(e.status ? e.message : 'Could not reach RITA API. Make sure the server is running.');
   } finally {
     sendBtn.disabled = false;
     ta.focus();

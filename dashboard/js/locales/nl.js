@@ -226,6 +226,9 @@ export default {
   'compliance.no_data_prompt': 'Start eerst de Agent Panel simulatie om compliance data te laden.',
   // Technical Analysis
   'ta.commentary_header': 'Agentcommentaar — ',
+  'ta.screen_tide': 'Getij — Maandelijks',
+  'ta.screen_wave': 'Golf — Wekelijks',
+  'ta.screen_ripple': 'Rimpel — Dagelijks',
   'ta.label_close': 'Slotkoers',
   'ta.label_volume': 'Volume',
   'ta.label_atr': 'ATR%',

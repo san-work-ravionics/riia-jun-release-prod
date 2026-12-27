@@ -8,61 +8,98 @@ function _getInstrument() {
   return (localStorage.getItem('ritaInstrument') || 'NIFTY').toUpperCase();
 }
 
-function _stateClass(state) {
-  if (state === 'bullish' || state === 'up')   return 'pos';
-  if (state === 'bearish' || state === 'down') return 'neg';
-  return 'neu';
+// Elder's three screens: Tide (monthly), Wave (weekly), Ripple (daily).
+const _SCREENS = [
+  { timeframe: 'monthly', title: 'ta.screen_tide' },
+  { timeframe: 'weekly',  title: 'ta.screen_wave' },
+  { timeframe: 'daily',   title: 'ta.screen_ripple' },
+];
+let _timeframe = 'monthly'; // whose plots are shown
+let _chartRequest = 0;      // drops late responses after a quick second click
+
+const _CHART_IDS = ['pv', 'ha', 'atr', 'trend', 'ema', 'macd', 'bb', 'rsi'].map(k => `chart-ta-${k}`);
+
+function _panelHtml(screen, data) {
+  return `
+    <div class="card" role="button" tabindex="0" data-timeframe="${screen.timeframe}" style="margin:0;cursor:pointer">
+      <div style="font-size:11px;font-weight:600;color:var(--t2);margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px">${t(screen.title)}</div>
+      <div style="font-size:13px;color:var(--t1);line-height:1.6;margin-bottom:0">${data?.commentary || '—'}</div>
+    </div>`;
 }
 
-function _renderCommentary(data) {
+function _markSelected() {
+  document.querySelectorAll('#ta-commentary [data-timeframe]').forEach(el => {
+    const on = el.dataset.timeframe === _timeframe;
+    el.style.outline = on ? `2px solid ${C.run}` : 'none';
+    el.setAttribute('aria-pressed', on);
+  });
+}
+
+function _selectTimeframe(timeframe) {
+  _timeframe = timeframe;
+  _markSelected();
+  _loadCharts(_getInstrument());
+}
+
+async function _loadCommentary(inst) {
   const el = document.getElementById('ta-commentary');
   if (!el) return;
-
-  const summaryHtml = data.signal_summary.length
-    ? data.signal_summary.map(item =>
-        `<span class="kpi-pill ${_stateClass(item.state)}" style="margin-right:10px;font-size:13px;padding:4px 10px">
-          <strong>${item.label}</strong> ${item.value}
-        </span>`
-      ).join('')
-    : '';
-
+  const results = await Promise.all(_SCREENS.map(s =>
+    api(`/api/v1/experience/rita/technical-commentary?instrument=${encodeURIComponent(inst)}&timeframe=${s.timeframe}`)
+      .catch(() => null)
+  ));
+  setEl('ta-commentary-title', `${t('ta.commentary_header')}${inst}`);
   el.innerHTML = `
-    <div style="font-size:11px;font-weight:600;color:var(--t2);margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px">${t('ta.commentary_header')}${data.instrument}</div>
-    <div style="font-size:13px;color:var(--t1);line-height:1.6;margin-bottom:12px">${data.commentary}</div>
-    <div>${summaryHtml}</div>
+    <div class="card-row-3" style="margin:0">${_SCREENS.map((s, i) => _panelHtml(s, results[i])).join('')}</div>
   `;
+  el.querySelectorAll('[data-timeframe]').forEach(panel => {
+    panel.onclick = () => _selectTimeframe(panel.dataset.timeframe);
+    panel.onkeydown = e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); _selectTimeframe(panel.dataset.timeframe); }
+    };
+  });
+  _markSelected();
 }
 
 export async function loadTechnicalAnalysis() {
   const inst = _getInstrument();
+  await Promise.all([_loadCommentary(inst), _loadCharts(inst)]);
+}
 
-  // ── Commentary panel ────────────────────────────────────
-  try {
-    const commentary = await api(`/api/v1/experience/rita/technical-commentary?instrument=${encodeURIComponent(inst)}`);
-    if (commentary) {
-      _renderCommentary(commentary);
-    } else {
-      setEl('ta-commentary', '—');
-    }
-  } catch (e) {
-    setEl('ta-commentary', '—');
-  }
+async function _loadCharts(inst) {
+  const request = ++_chartRequest;
+  const timeframe = _timeframe;
 
   // ── Chart data ───────────────────────────────────────────
   let rows = [];
   try {
-    rows = await api(`/api/v1/market-signals?instrument=${encodeURIComponent(inst)}&timeframe=daily&periods=90`);
+    rows = await api(`/api/v1/market-signals?instrument=${encodeURIComponent(inst)}&timeframe=${timeframe}&periods=90`);
   } catch (e) {
     rows = [];
   }
 
-  if (!rows || !rows.length) return;
+  if (request !== _chartRequest) return;
+  if (!rows || !rows.length) { _CHART_IDS.forEach(destroyChart); return; }
 
   const dates = rows.map(r => r.date);
 
-  // x-axis tick formatter (daily → MM-DD)
-  const _xFmt   = v => typeof v === 'string' ? v.slice(5) : v;
-  const _xTicks = 12;
+  // x-axis: month names at the first bar of a month (daily: every month,
+  // weekly: every quarter), with the year in place of January. Monthly shows years.
+  // Category axes pass the bar index to the callback, not the date.
+  // Returning undefined hides that tick and its gridline.
+  const _xTick = {
+    autoSkip: false,
+    maxRotation: 0,
+    font: { family: C.mono, size: 10 },
+    callback: i => {
+      const month = dates[i]?.slice(0, 7);
+      if (i === 0 || !month || month === dates[i - 1].slice(0, 7)) return undefined;
+      const [year, mm] = month.split('-');
+      if (timeframe !== 'daily' && mm === '01') return year;
+      if (timeframe === 'monthly' || (timeframe === 'weekly' && (mm - 1) % 3)) return undefined;
+      return new Date(`${month}-01T00:00:00`).toLocaleString('en-GB', { month: 'short' });
+    },
+  };
 
   // ── Price + Volume chart ──────────────────────────────────
   try {
@@ -83,9 +120,45 @@ export async function loadTechnicalAnalysis() {
         responsive: true, maintainAspectRatio: false,
         plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
         scales: {
-          x: { grid: { display: false }, ticks: { maxTicksLimit: _xTicks, callback: _xFmt, font: { family: C.mono, size: 10 } } },
+          x: { grid: { display: false }, ticks: _xTick },
           yPrice: { position: 'left',  grid: { color: 'rgba(0,0,0,.04)' }, ticks: { callback: v => v.toFixed(0), font: { family: C.mono, size: 10 } } },
           yVol:   { position: 'right', grid: { display: false }, ticks: { callback: v => v >= 1e7 ? (v/1e7).toFixed(0)+'Cr' : v >= 1e5 ? (v/1e5).toFixed(0)+'L' : v, font: { family: C.mono, size: 10 } } },
+        }
+      }
+    });
+  } catch (e) { /* chart render failed silently */ }
+
+  // ── Heikin Ashi chart ─────────────────────────────────────
+  // Candles as floating bars: a thin wick (low→high) behind the body (open→close).
+  try {
+    const colors = rows.map(r => r.ha_close >= r.ha_open ? '#1a6b3c' : '#9b1c1c');
+    mkChart('chart-ta-ha', {
+      type: 'bar',
+      data: {
+        labels: dates,
+        datasets: [
+          { data: rows.map(r => [r.ha_open, r.ha_close]), backgroundColor: colors,
+            grouped: false, barPercentage: 0.9, categoryPercentage: 0.9, order: 1 },
+          { data: rows.map(r => [r.ha_low, r.ha_high]), backgroundColor: colors,
+            grouped: false, barThickness: 1, order: 2 },
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            filter: item => item.datasetIndex === 0,
+            callbacks: { label: item => {
+              const r = rows[item.dataIndex];
+              return [`O ${r.ha_open}`, `H ${r.ha_high}`, `L ${r.ha_low}`, `C ${r.ha_close}`];
+            } }
+          }
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: _xTick },
+          y: { beginAtZero: false, grid: { color: 'rgba(0,0,0,.04)' }, ticks: { callback: v => v.toFixed(0), font: { family: C.mono, size: 10 } } }
         }
       }
     });
@@ -111,13 +184,13 @@ export async function loadTechnicalAnalysis() {
         responsive: true, maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
-          annotation: { annotations: {
+          annotation: { annotations: timeframe !== 'daily' ? {} : {
             hiLine: { type: 'line', yMin: 1.5, yMax: 1.5, borderColor: 'rgba(155,28,28,0.55)', borderWidth: 1, borderDash: [4,3] },
             loLine: { type: 'line', yMin: 0.8, yMax: 0.8, borderColor: 'rgba(26,107,60,0.45)',  borderWidth: 1, borderDash: [4,3] },
           }}
         },
         scales: {
-          x: { grid: { display: false }, ticks: { maxTicksLimit: _xTicks, callback: _xFmt, font: { family: C.mono, size: 10 } } },
+          x: { grid: { display: false }, ticks: _xTick },
           y: { grid: { color: 'rgba(0,0,0,.04)' }, ticks: { callback: v => v.toFixed(1)+'%', font: { family: C.mono, size: 10 } } }
         }
       }
@@ -150,7 +223,7 @@ export async function loadTechnicalAnalysis() {
           }}
         },
         scales: {
-          x: { grid: { display: false }, ticks: { maxTicksLimit: _xTicks, callback: _xFmt, font: { family: C.mono, size: 10 } } },
+          x: { grid: { display: false }, ticks: _xTick },
           y: { min: -1, max: 1, grid: { color: 'rgba(0,0,0,.04)' }, ticks: { callback: v => v.toFixed(1), font: { family: C.mono, size: 10 } } }
         }
       }
@@ -186,7 +259,7 @@ export async function loadTechnicalAnalysis() {
         responsive: true, maintainAspectRatio: false,
         plugins: { legend: { position: 'top', labels: { font: { size: 11 }, boxWidth: 20 } } },
         scales: {
-          x: { grid: { color: 'rgba(0,0,0,.03)' }, ticks: { maxTicksLimit: _xTicks, callback: _xFmt, font: { family: C.mono, size: 10 } } },
+          x: { grid: { color: 'rgba(0,0,0,.03)' }, ticks: _xTick },
           y: { grid: { color: 'rgba(0,0,0,.04)' }, ticks: { callback: v => v.toFixed(0), font: { family: C.mono, size: 10 } } }
         }
       }
@@ -210,7 +283,7 @@ export async function loadTechnicalAnalysis() {
         responsive: true, maintainAspectRatio: false,
         plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
         scales: {
-          x: { grid: { display: false }, ticks: { maxTicksLimit: _xTicks, callback: _xFmt, font: { family: C.mono, size: 10 } } },
+          x: { grid: { display: false }, ticks: _xTick },
           y: { grid: { color: 'rgba(0,0,0,.04)' }, ticks: { callback: v => v.toFixed(1), font: { family: C.mono, size: 10 } } }
         }
       }
@@ -233,7 +306,7 @@ export async function loadTechnicalAnalysis() {
         responsive: true, maintainAspectRatio: false,
         plugins: { legend: { position: 'top', labels: { font: { size: 11 } } } },
         scales: {
-          x: { grid: { color: 'rgba(0,0,0,.03)' }, ticks: { maxTicksLimit: _xTicks, callback: _xFmt, font: { family: C.mono, size: 10 } } },
+          x: { grid: { color: 'rgba(0,0,0,.03)' }, ticks: _xTick },
           y: { grid: { color: 'rgba(0,0,0,.04)' }, ticks: { callback: v => v.toFixed(0), font: { family: C.mono, size: 10 } } }
         }
       }
@@ -264,7 +337,7 @@ export async function loadTechnicalAnalysis() {
           }}
         },
         scales: {
-          x: { grid: { color: 'rgba(0,0,0,.03)' }, ticks: { maxTicksLimit: _xTicks, callback: _xFmt, font: { family: C.mono, size: 10 } } },
+          x: { grid: { color: 'rgba(0,0,0,.03)' }, ticks: _xTick },
           y: { min: 0, max: 100, grid: { color: 'rgba(0,0,0,.04)' }, ticks: { callback: v => v, font: { family: C.mono, size: 10 } } }
         }
       }

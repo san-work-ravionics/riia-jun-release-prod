@@ -226,6 +226,9 @@ export default {
   'compliance.no_data_prompt': "Lancez d'abord la simulation Agent Panel pour afficher les données de conformité.",
   // Technical Analysis
   'ta.commentary_header': "Commentaire d'Agent — ",
+  'ta.screen_tide': 'Marée — Mensuel',
+  'ta.screen_wave': 'Vague — Hebdomadaire',
+  'ta.screen_ripple': 'Ondulation — Quotidien',
   'ta.label_close': 'Clôture',
   'ta.label_volume': 'Volume',
   'ta.label_atr': 'ATR%',

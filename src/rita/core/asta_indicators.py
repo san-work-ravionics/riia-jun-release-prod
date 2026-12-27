@@ -381,7 +381,16 @@ def _compute_timeframe_indicators(df_daily: pd.DataFrame, rule: str,
 
 # ── Main entry point ─────────────────────────────────────────────────────────
 
-def compute_asta_indicators(df: pd.DataFrame) -> pd.DataFrame:
+# Monthly ADX(14) needs 2 x 14 monthly bars.
+MIN_MONTHLY_BARS = 28
+
+
+def is_short_history(df: pd.DataFrame) -> bool:
+    """True when there are too few monthly bars for the monthly Tide screen."""
+    return len(_resample_ohlcv(df, "ME")) < MIN_MONTHLY_BARS
+
+
+def compute_asta_indicators(df: pd.DataFrame, allow_short_history: bool = False) -> pd.DataFrame:
     """Compute all ASTA GEO PAN indicators on a daily OHLCV DataFrame.
 
     Expects standard RITA columns: Open, High, Low, Close, Volume.
@@ -396,6 +405,10 @@ def compute_asta_indicators(df: pd.DataFrame) -> pd.DataFrame:
         7. Volume analysis
         8. Derived condition flags
         9. Multi-timeframe: Wave (weekly) and Tide (monthly) indicators
+
+    With ``allow_short_history`` and fewer than ``MIN_MONTHLY_BARS`` months of data,
+    every screen moves down one level: Tide = weekly, Wave = daily. Display only —
+    training and backtests leave it off, so such labels never reach a model.
     """
     log.info("asta_indicators.compute", rows=len(df))
 
@@ -455,8 +468,9 @@ def compute_asta_indicators(df: pd.DataFrame) -> pd.DataFrame:
     out["adx_above_15"] = out["adx"] > 15
 
     # Step 9: Multi-timeframe indicators
-    wave_cols = _compute_timeframe_indicators(df, "W", "wave_")
-    tide_cols = _compute_timeframe_indicators(df, "ME", "tide_")
+    short = allow_short_history and is_short_history(df)
+    wave_cols = _compute_timeframe_indicators(df, "D" if short else "W", "wave_")
+    tide_cols = _compute_timeframe_indicators(df, "W" if short else "ME", "tide_")
     out = pd.concat([out, wave_cols, tide_cols], axis=1)
 
     # Tide-level derived flags

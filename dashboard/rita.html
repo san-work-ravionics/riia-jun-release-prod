@@ -556,11 +556,21 @@ tr:hover td{background:var(--surface2);}
 
 <!-- ════════════════ TECHNICAL ANALYSIS ════════════════ -->
 <section id="sec-technical-analysis" class="section">
-  <div class="page-header">
-    <div><div class="page-title">Technical Analysis</div><div class="page-sub">RSI, ATR and price action — instrument-level technical commentary</div></div>
+  <div class="page-header" style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:12px">
+    <div><div class="page-title">Technical Analysis</div></div>
+    <div id="ta-commentary-title" style="font-size:11px;font-weight:600;color:var(--t2);text-transform:uppercase;letter-spacing:.5px"></div>
   </div>
-  <div id="ta-commentary" class="card" style="margin-bottom:16px">Loading commentary…</div>
-  <div class="chart-wrap"><canvas id="chart-ta-pv"></canvas></div>
+  <div id="ta-commentary" style="margin-bottom:16px">Loading commentary…</div>
+  <div style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:16px">
+    <div class="chart-wrap" style="margin:0;flex:2 1 420px;min-width:0">
+      <div class="chart-title">Price &amp; Volume</div>
+      <div class="chart-box" style="height:150px"><canvas id="chart-ta-pv"></canvas></div>
+    </div>
+    <div class="chart-wrap" style="margin:0;flex:1 1 210px;min-width:0">
+      <div class="chart-title">Heikin Ashi</div>
+      <div class="chart-box" style="height:150px"><canvas id="chart-ta-ha"></canvas></div>
+    </div>
+  </div>
 
   <!-- ATR% row: Trend Score + EMA + ATR% -->
   <div class="card-row-3">
@@ -598,10 +608,12 @@ tr:hover td{background:var(--surface2);}
 
 <!-- ════════════════ ASTA SIGNALS ════════════════ -->
 <section id="sec-asta-signals" class="section">
-  <div class="page-header">
+  <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px">
     <div><div class="page-title">Signals</div><div class="page-sub">ASTA Double Screen &amp; Triple Screen signal analysis — setup-level BUY / SELL labels with confidence scoring</div></div>
     <div class="hdr-actions"><button class="btn btn-ghost btn-sm" onclick="loadAstaSignals()">Refresh</button></div>
   </div>
+
+  <div id="asta-fallback-note" class="card" role="status" style="display:none;margin-bottom:16px;border-color:var(--warn);color:var(--warn);font-size:13px"></div>
 
   <!-- KPI Summary -->
   <div id="asta-summary" class="card" style="margin-bottom:16px">Loading signal data…</div>
@@ -1191,21 +1203,22 @@ tr:hover td{background:var(--surface2);}
     <!-- Quick-select preset periods -->
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
       <span style="font-size:11px;color:var(--t3);align-self:center">Quick select:</span>
-      <button class="btn btn-ghost btn-sm" onclick="setScenarioPeriod('2025-01-01','2025-03-31')">Q1 2025</button>
-      <button class="btn btn-ghost btn-sm" onclick="setScenarioPeriod('2025-04-01','2025-06-30')">Q2 2025</button>
-      <button class="btn btn-ghost btn-sm" onclick="setScenarioPeriod('2025-07-01','2025-09-30')">Q3 2025</button>
-      <button class="btn btn-ghost btn-sm" onclick="setScenarioPeriod('2025-10-01','2025-12-31')">Q4 2025</button>
+      <button class="btn btn-ghost btn-sm" onclick="setScenarioPeriod('2026-01-01','2026-03-31')">Q1 2026</button>
+      <button class="btn btn-ghost btn-sm" onclick="setScenarioPeriod('2026-04-01','2026-06-30')">Q2 2026</button>
+      <button class="btn btn-ghost btn-sm" onclick="setScenarioPeriod('2026-07-01','2026-09-30')">Q3 2026</button>
+      <button class="btn btn-ghost btn-sm" onclick="setScenarioPeriod('2026-10-01','2026-12-31')">Q4 2026</button>
+      <button class="btn btn-ghost btn-sm" onclick="setScenarioPeriod('2026-01-01','2026-12-31')">Full 2026</button>
       <button class="btn btn-ghost btn-sm" onclick="setScenarioPeriod('2025-01-01','2025-12-31')">Full 2025</button>
       <button class="btn btn-ghost btn-sm" onclick="setScenarioPeriod('2024-01-01','2024-12-31')">Full 2024</button>
     </div>
     <div class="form-grid">
       <div class="form-group">
         <label class="form-label">From Date</label>
-        <input class="form-input" type="date" id="inp-bt-from" value="2025-01-01" min="2023-01-01" max="2026-12-31">
+        <input class="form-input" type="date" id="inp-bt-from" value="2026-01-01" min="2023-01-01" max="2026-12-31">
       </div>
       <div class="form-group">
         <label class="form-label">To Date</label>
-        <input class="form-input" type="date" id="inp-bt-to" value="2025-12-31" min="2023-01-01" max="2026-12-31">
+        <input class="form-input" type="date" id="inp-bt-to" value="2026-12-31" min="2023-01-01" max="2026-12-31">
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">

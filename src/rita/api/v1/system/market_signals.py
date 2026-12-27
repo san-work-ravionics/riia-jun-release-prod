@@ -24,7 +24,7 @@ def market_signals(
     instrument: str = "NIFTY",
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    """Return RSI-14, MACD, Bollinger Bands, ATR-14, EMA-5/13/26/50, trend score per bar.
+    """Return RSI-14, MACD, Bollinger Bands, ATR-14, EMA-5/13/26/50, trend score and Heikin Ashi OHLC per bar.
 
     Params:
     - instrument: uppercase instrument id (default NIFTY)
@@ -43,6 +43,7 @@ def market_signals(
         try:
             _df = load_instrument_data(inst)
             daily_close  = _df["Close"].astype(float)
+            daily_open   = _df["Open"].astype(float)
             daily_high   = _df["High"].astype(float)
             daily_low    = _df["Low"].astype(float)
             daily_volume = (_df["Volume"].astype(float) if "Volume" in _df.columns else pd.Series([0.0] * len(_df)))
@@ -53,6 +54,7 @@ def market_signals(
     else:
         nifty.sort(key=lambda r: r.date)
         daily_close  = pd.Series([r.close for r in nifty], dtype=float)
+        daily_open   = pd.Series([getattr(r, "open",  r.close) for r in nifty], dtype=float)
         daily_high   = pd.Series([getattr(r, "high",  r.close) for r in nifty], dtype=float)
         daily_low    = pd.Series([getattr(r, "low",   r.close) for r in nifty], dtype=float)
         daily_volume = pd.Series([int(getattr(r, "shares_traded", None) or 0) for r in nifty], dtype=float)
@@ -61,20 +63,22 @@ def market_signals(
 
     if timeframe in ("weekly", "monthly"):
         df_daily = pd.DataFrame(
-            {"close": daily_close.values, "high": daily_high.values,
+            {"open": daily_open.values, "close": daily_close.values, "high": daily_high.values,
              "low": daily_low.values, "volume": daily_volume.values},
             index=daily_dates,
         )
         rule = "W-FRI" if timeframe == "weekly" else "ME"
         df = df_daily.resample(rule).agg(
-            {"close": "last", "high": "max", "low": "min", "volume": "sum"}
+            {"open": "first", "close": "last", "high": "max", "low": "min", "volume": "sum"}
         ).dropna(subset=["close"])
+        open_  = df["open"]
         close  = df["close"]
         high   = df["high"]
         low    = df["low"]
         volume = df["volume"]
         bar_dates = [str(d.date()) for d in df.index]
     else:
+        open_  = daily_open
         close  = daily_close
         high   = daily_high
         low    = daily_low
@@ -122,6 +126,15 @@ def market_signals(
                     + 0.3 * (close > ema26_s).astype(float))
     trend_score_s = (raw_trend - 0.5) * 2
 
+    # Heikin Ashi, seeded at the first bar of the full history
+    ha_close = (open_.values + high.values + low.values + close.values) / 4
+    ha_open = np.empty(len(ha_close))
+    for i in range(len(ha_close)):
+        ha_open[i] = ((open_.values[0] + close.values[0]) / 2 if i == 0
+                      else (ha_open[i - 1] + ha_close[i - 1]) / 2)
+    ha_high = np.maximum.reduce([high.values, ha_open, ha_close])
+    ha_low  = np.minimum.reduce([low.values, ha_open, ha_close])
+
     def _v(val: Any) -> Any:
         if val is None:
             return None
@@ -136,6 +149,10 @@ def market_signals(
         rows.append({
             "date":        bar_dates[i],
             "Close":       _v(close.iloc[i]),
+            "ha_open":     _v(ha_open[i]),
+            "ha_high":     _v(ha_high[i]),
+            "ha_low":      _v(ha_low[i]),
+            "ha_close":    _v(ha_close[i]),
             "Volume":      int(volume.iloc[i]) if volume.iloc[i] else 0,
             "rsi_14":      _v(rsi.iloc[i]),
             "macd":        _v(macd_line.iloc[i]),

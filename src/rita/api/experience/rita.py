@@ -1009,6 +1009,7 @@ def stress_scenarios(
 @router.get("/experience/rita/technical-commentary", summary="Technical commentary + signal summary")
 def technical_commentary(
     instrument: str = "NIFTY",
+    timeframe: str = "daily",
     db: Session = Depends(get_db),
 ) -> dict:
     """Return a short technical commentary and signal summary for the active instrument.
@@ -1047,6 +1048,17 @@ def technical_commentary(
         close  = pd.Series([r.close for r in nifty], dtype=float)
         high   = pd.Series([getattr(r, "high", r.close) for r in nifty], dtype=float)
         low    = pd.Series([getattr(r, "low",  r.close) for r in nifty], dtype=float)
+
+    # ── Weekly / monthly bars (same rules as the market-signals router) ────────
+    if timeframe in ("weekly", "monthly"):
+        dates = pd.to_datetime([str(r.date) for r in nifty]) if nifty else _df.index
+        bars = pd.DataFrame(
+            {"close": close.values, "high": high.values, "low": low.values},
+            index=dates,
+        ).resample("W-FRI" if timeframe == "weekly" else "ME").agg(
+            {"close": "last", "high": "max", "low": "min"}
+        ).dropna(subset=["close"])
+        close, high, low = bars["close"], bars["high"], bars["low"]
 
     # ── Compute indicators ─────────────────────────────────────────────────────
     # RSI-14
@@ -1090,6 +1102,10 @@ def technical_commentary(
 
     rsi_label  = "Overbought" if rsi_val > 70 else "Oversold" if rsi_val < 30 else "Neutral"
     atr_label  = "High volatility" if atr_pct > 1.5 else "Compressed" if atr_pct < 0.8 else "Normal range"
+    # The 0.8% / 1.5% ATR bands are daily-bar levels, so weekly and monthly get no label.
+    is_daily = timeframe not in ("weekly", "monthly")
+    if not is_daily:
+        atr_state = "neutral"
     trend_label = "Strong uptrend" if trend_val > 0.5 else "Mild uptrend" if trend_val > 0.2 else "Strong downtrend" if trend_val < -0.5 else "Mild downtrend" if trend_val < -0.2 else "Sideways"
 
     # ── Commentary string ──────────────────────────────────────────────────────
@@ -1097,7 +1113,7 @@ def technical_commentary(
     if rsi_valid:
         parts.append(f"RSI at {rsi_val:.1f} — {rsi_label}.")
     if atr_valid:
-        parts.append(f"ATR% at {atr_pct:.2f}% — {atr_label}.")
+        parts.append(f"ATR% at {atr_pct:.2f}% — {atr_label}." if is_daily else f"ATR% at {atr_pct:.2f}%.")
     if trend_valid:
         parts.append(f"Trend score {trend_val:.2f} — {trend_label}.")
     commentary = " ".join(parts) if parts else "Insufficient data for commentary."
@@ -2376,20 +2392,27 @@ def asta_signals(
     inst = instrument.upper()
     csv_path = Path(_settings.data.input_dir) / inst / "asta_labeled_dataset.csv"
 
+    df = None
+    fallback = False
     if not csv_path.exists():
         try:
             from rita.core.data_loader import load_instrument_data
-            from rita.core.asta_indicators import compute_asta_indicators
+            from rita.core.asta_indicators import compute_asta_indicators, is_short_history
             from rita.core.asta_labeler import label_asta_signals
             raw_df = load_instrument_data(inst)
-            gen_df = compute_asta_indicators(raw_df)
-            gen_df = label_asta_signals(gen_df)
-            csv_path.parent.mkdir(parents=True, exist_ok=True)
-            gen_df.to_csv(str(csv_path))
+            fallback = is_short_history(raw_df)
+            gen_df = label_asta_signals(compute_asta_indicators(raw_df, allow_short_history=True))
+            if fallback:
+                df = gen_df   # never saved: the CSV is what model training reads
+            else:
+                csv_path.parent.mkdir(parents=True, exist_ok=True)
+                gen_df.to_csv(str(csv_path))
         except Exception:
+            log.warning("asta_signals.dataset_failed", instrument=inst, exc_info=True)
             return {"error": "dataset_not_found", "instrument": inst, "summary": {}, "rows": []}
 
-    df = pd.read_csv(str(csv_path), index_col=0, parse_dates=True)
+    if df is None:
+        df = pd.read_csv(str(csv_path), index_col=0, parse_dates=True)
 
     total = len(df)
     buy_count = int((df["asta_signal"] == "BUY").sum())
@@ -2497,6 +2520,7 @@ def asta_signals(
     }
 
     summary = {
+        "short_history_fallback": fallback,
         "instrument": inst,
         "total_rows": total,
         "buy_count": buy_count,

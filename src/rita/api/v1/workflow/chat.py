@@ -198,6 +198,9 @@ def chat(req: ChatRequest, db: Session = Depends(get_db)) -> dict:
             time_horizon_days=req.time_horizon_days,
         )
         classify_ms = (_time.perf_counter() - t_classify) * 1000
+    except ValueError as exc:
+        # The question cannot be answered from the data we have (e.g. history too short).
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Classification error: {exc}") from exc
 

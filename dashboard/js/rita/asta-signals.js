@@ -307,6 +307,8 @@ function _renderRecentSignals(rows) {
 
 export async function loadAstaSignals() {
   const inst = _getInstrument();
+  const note = document.getElementById('asta-fallback-note');
+  if (note) note.style.display = 'none';
 
   let data;
   try {
@@ -322,6 +324,11 @@ export async function loadAstaSignals() {
   }
 
   const { summary, rows } = data;
+
+  if (note && summary.short_history_fallback) {
+    note.textContent = `${inst} has less than 28 months of price history, so these signals use Tide = Weekly and Wave = Daily (normally Monthly and Weekly). They are for viewing only and are not used to train models.`;
+    note.style.display = '';
+  }
 
   _renderSummary(summary);
   _renderSetupBreakdown(summary);

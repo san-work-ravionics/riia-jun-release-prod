@@ -241,6 +241,9 @@ export default {
   'compliance.no_data_prompt': 'Run the Agent Panel simulation first to populate compliance data.',
   // Technical Analysis
   'ta.commentary_header': 'Agent Commentary — ',
+  'ta.screen_tide': 'Tide — Monthly',
+  'ta.screen_wave': 'Wave — Weekly',
+  'ta.screen_ripple': 'Ripple — Daily',
   'ta.label_close': 'Close',
   'ta.label_volume': 'Volume',
   'ta.label_atr': 'ATR%',

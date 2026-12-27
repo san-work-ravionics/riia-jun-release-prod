@@ -99,8 +99,10 @@ def run_backtest(config: BacktestConfig) -> BacktestOutcome:
         )
     model_path = str(candidates[0])
 
-    _is_asta = config.model_version.startswith("rita_ddqn_asta")
-    _is_v2   = config.model_version.startswith("rita_ddqn_v2")
+    # Read the type from the file that was picked: with model_version="latest" the
+    # requested string says nothing about which observation space the model needs.
+    _is_asta = candidates[0].stem.startswith("rita_ddqn_asta")
+    _is_v2   = candidates[0].stem.startswith("rita_ddqn_v2")
 
     # ── 2. Load data ────────────────────────────────────────────────────────
     _WARMUP_ROWS = 250

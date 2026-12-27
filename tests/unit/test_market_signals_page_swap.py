@@ -52,6 +52,7 @@ def _make_market_row(
     row = MagicMock()
     row.date = date.fromisoformat(date_val)
     row.underlying = underlying
+    row.open = close
     row.close = close
     row.high = close + 100.0
     row.low = close - 100.0
