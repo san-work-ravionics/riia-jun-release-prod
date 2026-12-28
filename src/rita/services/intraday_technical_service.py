@@ -20,6 +20,7 @@ from rita.core.technical_indicators import build_technical_commentary, compute_i
 from rita.repositories.instrument import InstrumentRepository
 from rita.repositories.kite_session_file import IST
 from rita.schemas.technical import IntradayTechnicalResponse, IntradayTimeframe
+from rita.services.data_refresh import YF_TICKER_MAP
 from rita.services.kite_client import INTRADAY_INTERVALS, REASON_KITE_ERROR, REASON_NOT_CONFIGURED
 from rita.services.kite_market_data import _NFO_NAME_ALIAS
 
@@ -57,6 +58,8 @@ def kite_symbol(instrument_id: str, yf_ticker: Optional[str]) -> str:
         return index_symbols[instrument_id]
     if instrument_id in _NFO_NAME_ALIAS:
         return f"NSE:{_NFO_NAME_ALIAS[instrument_id]}"
+    # A stored ticker can be missing (ATHER on prod), and the NSE symbol differs from the id.
+    yf_ticker = YF_TICKER_MAP.get(instrument_id) or yf_ticker
     if yf_ticker and yf_ticker.endswith(".NS"):
         return f"NSE:{yf_ticker[:-3]}"
     return f"NSE:{instrument_id}"

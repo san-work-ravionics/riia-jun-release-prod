@@ -212,6 +212,11 @@ def test_kite_symbol(instrument_id, ticker, symbol) -> None:
     assert service.kite_symbol(instrument_id, ticker) == symbol
 
 
+@pytest.mark.parametrize("ticker", [None, "ATHER.NS"])
+def test_kite_symbol_without_stored_ticker(ticker) -> None:
+    assert service.kite_symbol("ATHER", ticker) == "NSE:ATHERENERG"
+
+
 def test_service_returns_three_panels(db_session) -> None:
     _seed(db_session)
     fake = _FakeClient()
