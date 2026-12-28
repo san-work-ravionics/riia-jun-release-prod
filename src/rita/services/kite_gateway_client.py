@@ -304,6 +304,40 @@ class KiteGatewayClient:
             return _payload_failure(payload)
         return KiteResult(data=payload.get("candles"))
 
+    def historical_intraday_candles(
+        self,
+        instrument_token: int,
+        interval: str,
+        from_date: date,
+        to_date: date,
+    ) -> KiteResult:
+        """GET /historical/intraday → KiteResult with data = list of OHLCV candle lists."""
+        path = "/historical/intraday"
+        try:
+            resp = self._get(
+                path,
+                interval=interval,
+                instrument_token=instrument_token,
+                from_date=from_date.isoformat(),
+                to_date=to_date.isoformat(),
+            )
+        except httpx.RequestError as exc:
+            log.warning("kite_gateway.unreachable", path=path, error=type(exc).__name__)
+            return KiteResult(data=None, reason=REASON_UNREACHABLE)
+        except Exception as exc:
+            log.warning("kite_gateway.error", path=path, error=type(exc).__name__)
+            return KiteResult(data=None, reason=REASON_KITE_ERROR)
+        if resp.status_code == 401:
+            return KiteResult(data=None, reason=REASON_NOT_CONFIGURED,
+                              message="Gateway key rejected.")
+        if resp.status_code != 200:
+            log.warning("kite_gateway.non_200", path=path, status=resp.status_code)
+            return KiteResult(data=None, reason=REASON_KITE_ERROR)
+        payload = resp.json()
+        if payload.get("error"):
+            return _payload_failure(payload)
+        return KiteResult(data=payload.get("candles"))
+
     # ── Auth ──────────────────────────────────────────────────────────────────
 
     def auth_status(self) -> KiteStatusResponse:

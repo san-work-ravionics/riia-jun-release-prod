@@ -1,5 +1,5 @@
 """F52 — Gateway market data router: positions, quote, orders, trades, holdings, mf/holdings,
-instruments/nfo, historical/day.
+instruments/nfo, historical/day, historical/intraday.
 
 All endpoints require the X-Kite-Gateway-Key header (via _require_gateway_key from auth.py).
 KiteClient is created per request via KiteClient.from_settings() — no state held here.
@@ -9,7 +9,7 @@ Responses follow the two-field pattern: {"<data_key>": [...], "error": str|null}
 from __future__ import annotations
 
 from datetime import date
-from typing import Optional
+from typing import Literal, Optional
 
 import structlog
 from fastapi import APIRouter, Depends, Query
@@ -173,5 +173,33 @@ def gateway_historical_day(
         )
     return JSONResponse(
         content={"candles": result.data or [], "error": None},
+        headers=_NO_STORE,
+    )
+
+
+@market_router.get("/historical/intraday")
+def gateway_historical_intraday(
+    interval: Literal["5minute", "15minute", "60minute"] = Query(description="Candle interval"),
+    instrument_token: int = Query(description="Kite instrument token (integer)"),
+    from_date: date = Query(description="Start date inclusive, YYYY-MM-DD"),
+    to_date: date = Query(description="End date inclusive, YYYY-MM-DD"),
+    _key: None = Depends(_require_gateway_key),
+    client: KiteClient = Depends(_client),
+) -> JSONResponse:
+    """GET /historical/intraday — 5 / 15 / 60 minute OHLCV candles for the given instrument token.
+
+    Response: ``{"candles": [...], "error": str|null, "reason": str|null}``; each candle is a Kite
+    ``[datetime, open, high, low, close, volume]`` list.
+    """
+    result = client.historical_intraday_candles(instrument_token, interval, from_date, to_date)
+    if not result.ok:
+        log.warning("gateway.historical_intraday_error", instrument_token=instrument_token,
+                    interval=interval, reason=result.reason)
+        return JSONResponse(
+            content={"candles": [], "error": result.message or result.reason, "reason": result.reason},
+            headers=_NO_STORE,
+        )
+    return JSONResponse(
+        content={"candles": result.data or [], "error": None, "reason": None},
         headers=_NO_STORE,
     )

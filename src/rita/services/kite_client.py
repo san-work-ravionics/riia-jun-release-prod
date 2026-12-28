@@ -89,8 +89,10 @@ _ALLOWED_GET_PATHS = frozenset({
     _PATH_HOLDINGS, _PATH_MF_HOLDINGS,
 })
 _SESSION_TOKEN_PATH = "/session/token"   # the ONLY POST
-# F46 P4 — historical day candles: validated by regex instead of the allow-list.
-_PATH_HISTORICAL_RE = re.compile(r"^/instruments/historical/\d+/day$")
+# F46 P4 — historical candles: validated by regex instead of the allow-list.
+_PATH_HISTORICAL_RE = re.compile(r"^/instruments/historical/\d+/(day|5minute|15minute|60minute)$")
+# F62 — intraday intervals offered by historical_intraday_candles.
+INTRADAY_INTERVALS = ("5minute", "15minute", "60minute")
 # 403 (not a TokenException) message per path; other paths keep _PLAN_MESSAGE.
 _PLAN_MESSAGES = {
     _PATH_ORDERS: _ORDER_HISTORY_PLAN_MESSAGE,
@@ -406,6 +408,29 @@ class KiteClient:
         ``[datetime, open, high, low, close, volume, oi]`` list.  F46 P4.
         """
         path = f"/instruments/historical/{instrument_token}/day"
+        params = [("from", from_date.isoformat()), ("to", to_date.isoformat())]
+        return self._historical(path, params)
+
+    def historical_intraday_candles(
+        self,
+        instrument_token: int,
+        interval: str,
+        from_date: date,
+        to_date: date,
+    ) -> KiteResult:
+        """GET /instruments/historical/{instrument_token}/{interval} — intraday OHLCV candles,
+        whole days ``from_date``..``to_date``. ``interval``: one of ``INTRADAY_INTERVALS``. F62.
+        """
+        if interval not in INTRADAY_INTERVALS:
+            log.warning("kite.historical_interval_invalid", reason=REASON_KITE_ERROR)
+            return KiteResult(reason=REASON_KITE_ERROR, message="Invalid historical interval.")
+        path = f"/instruments/historical/{instrument_token}/{interval}"
+        params = [("from", f"{from_date.isoformat()} 00:00:00"),
+                  ("to", f"{to_date.isoformat()} 23:59:59")]
+        return self._historical(path, params)
+
+    def _historical(self, path: str, params: list[tuple[str, str]]) -> KiteResult:
+        """The HTTP half of the two historical candle calls."""
         if not _PATH_HISTORICAL_RE.match(path):
             log.warning("kite.historical_path_invalid", path=path, reason=REASON_KITE_ERROR)
             return KiteResult(reason=REASON_KITE_ERROR, message="Invalid historical data path.")
@@ -424,7 +449,6 @@ class KiteClient:
             "X-Kite-Version": _KITE_VERSION,
             "Authorization": f"token {creds.api_key}:{session.access_token.get_secret_value()}",
         }
-        params = [("from", from_date.isoformat()), ("to", to_date.isoformat())]
         try:
             with httpx.Client(transport=self._transport, timeout=self._timeout) as client:
                 resp = client.get(self._base_url + path, params=params, headers=headers)

@@ -31,6 +31,7 @@ from rita.core.performance import (
 )
 from rita.schemas.geography import GeographyOverviewResponse, GeoInstrument, GeoRegion
 from rita.core.geography import country_to_region
+from rita.core.technical_indicators import build_technical_commentary
 from rita.core.investment_horizons import INVESTMENT_HORIZONS as _INVESTMENT_HORIZONS
 from rita.schemas.strategy_comparison import (
     StrategyComparisonResponse,
@@ -1018,8 +1019,6 @@ def technical_commentary(
     if DB empty) and derives commentary from RSI-14, ATR%, and trend score.
     Read-only — no db.commit().
     """
-    import math
-    import numpy as np
     import pandas as pd
 
     from rita.repositories.market_data import MarketDataCacheRepository
@@ -1060,72 +1059,10 @@ def technical_commentary(
         ).dropna(subset=["close"])
         close, high, low = bars["close"], bars["high"], bars["low"]
 
-    # ── Compute indicators ─────────────────────────────────────────────────────
-    # RSI-14
-    delta    = close.diff()
-    gain     = delta.clip(lower=0)
-    loss     = -delta.clip(upper=0)
-    avg_gain = gain.ewm(com=13, adjust=False).mean()
-    avg_loss = loss.ewm(com=13, adjust=False).mean()
-    rs       = avg_gain / avg_loss.replace(0, np.nan)
-    rsi_series = 100 - (100 / (1 + rs))
-
-    # ATR-14
-    tr       = pd.concat([high - low, (high - close.shift()).abs(), (low - close.shift()).abs()], axis=1).max(axis=1)
-    atr_series = tr.ewm(com=13, adjust=False).mean()
-
-    # Trend score (simple EMA crossover composite)
-    ema5_s  = close.ewm(span=5,  adjust=False).mean()
-    ema13_s = close.ewm(span=13, adjust=False).mean()
-    ema26_s = close.ewm(span=26, adjust=False).mean()
-    raw_trend = (0.4 * (ema5_s > ema13_s).astype(float)
-                 + 0.3 * (ema13_s > ema26_s).astype(float)
-                 + 0.3 * (close > ema26_s).astype(float))
-    trend_score_series = (raw_trend - 0.5) * 2
-
-    # ── Latest values ──────────────────────────────────────────────────────────
-    rsi_val    = float(rsi_series.iloc[-1])   if not rsi_series.empty    else float("nan")
-    atr_val    = float(atr_series.iloc[-1])   if not atr_series.empty    else float("nan")
-    price_val  = float(close.iloc[-1])        if not close.empty         else float("nan")
-    trend_val  = float(trend_score_series.iloc[-1]) if not trend_score_series.empty else float("nan")
-
-    atr_pct = (atr_val / price_val * 100) if (math.isfinite(atr_val) and math.isfinite(price_val) and price_val) else float("nan")
-
-    # ── Derive labels ──────────────────────────────────────────────────────────
-    rsi_valid  = math.isfinite(rsi_val)
-    atr_valid  = math.isfinite(atr_pct)
-    trend_valid = math.isfinite(trend_val)
-
-    rsi_state  = ("bearish" if rsi_val > 70 else "bullish" if rsi_val < 30 else "neutral") if rsi_valid else "neutral"
-    atr_state  = ("bearish" if atr_pct > 1.5 else "bullish" if atr_pct < 0.8 else "normal") if atr_valid else "normal"
-    trend_state = ("up" if trend_val > 0.2 else "down" if trend_val < -0.2 else "neutral") if trend_valid else "neutral"
-
-    rsi_label  = "Overbought" if rsi_val > 70 else "Oversold" if rsi_val < 30 else "Neutral"
-    atr_label  = "High volatility" if atr_pct > 1.5 else "Compressed" if atr_pct < 0.8 else "Normal range"
     # The 0.8% / 1.5% ATR bands are daily-bar levels, so weekly and monthly get no label.
-    is_daily = timeframe not in ("weekly", "monthly")
-    if not is_daily:
-        atr_state = "neutral"
-    trend_label = "Strong uptrend" if trend_val > 0.5 else "Mild uptrend" if trend_val > 0.2 else "Strong downtrend" if trend_val < -0.5 else "Mild downtrend" if trend_val < -0.2 else "Sideways"
-
-    # ── Commentary string ──────────────────────────────────────────────────────
-    parts = []
-    if rsi_valid:
-        parts.append(f"RSI at {rsi_val:.1f} — {rsi_label}.")
-    if atr_valid:
-        parts.append(f"ATR% at {atr_pct:.2f}% — {atr_label}." if is_daily else f"ATR% at {atr_pct:.2f}%.")
-    if trend_valid:
-        parts.append(f"Trend score {trend_val:.2f} — {trend_label}.")
-    commentary = " ".join(parts) if parts else "Insufficient data for commentary."
-
-    # ── Signal summary items ───────────────────────────────────────────────────
-    signal_summary = []
-    if rsi_valid:
-        signal_summary.append(SignalSummaryItem(label="RSI-14", value=f"{rsi_val:.1f}", state=rsi_state))
-    if atr_valid:
-        signal_summary.append(SignalSummaryItem(label="ATR%", value=f"{atr_pct:.2f}%", state=atr_state))
-    if trend_valid:
-        signal_summary.append(SignalSummaryItem(label="Trend", value=f"{trend_val:.2f}", state=trend_state))
+    commentary, items = build_technical_commentary(
+        close, high, low, label_atr=timeframe not in ("weekly", "monthly"))
+    signal_summary = [SignalSummaryItem(**item) for item in items]
 
     return TechnicalCommentaryResponse(
         instrument=inst,
