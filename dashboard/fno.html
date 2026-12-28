@@ -2406,7 +2406,11 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
   <div class="section" id="page-technical-analysis">
     <div class="page-hdr">
       <div><div class="page-title" data-i18n="nav.technical_analysis">Technical Analysis</div></div>
-      <div id="fta-commentary-title" style="font-size:11px;font-weight:600;color:var(--t2);text-transform:uppercase;letter-spacing:.5px"></div>
+      <div style="display:flex;align-items:center;gap:12px">
+        <div id="fta-commentary-title" style="font-size:11px;font-weight:600;color:var(--t2);text-transform:uppercase;letter-spacing:.5px"></div>
+        <span id="fta-last-fetched" style="font-size:0.75rem;color:var(--t3)">Last fetched: —</span>
+        <button onclick="ftaRefresh()" style="padding:6px 16px;border:none;border-radius:6px;background:var(--p02);color:#fff;font-family:var(--fm);font-size:12px;font-weight:600;cursor:pointer">Refresh</button>
+      </div>
     </div>
     <div id="fta-geo-panels"></div>
     <div id="fta-commentary" style="margin-bottom:16px">Loading commentary…</div>

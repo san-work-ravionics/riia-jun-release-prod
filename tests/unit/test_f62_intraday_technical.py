@@ -217,6 +217,16 @@ def test_kite_symbol_without_stored_ticker(ticker) -> None:
     assert service.kite_symbol("ATHER", ticker) == "NSE:ATHERENERG"
 
 
+def test_refresh_skips_the_candle_cache(db_session) -> None:
+    _seed(db_session)
+    fake = _FakeClient()
+    first = _analyse(db_session, fake)
+    cached = _analyse(db_session, fake)
+    assert cached.fetched_at == first.fetched_at and len(fake.fetched) == 3
+    refreshed = service.IntradayTechnicalService(db_session, lambda: fake).analyse("NIFTY", refresh=True)
+    assert len(fake.fetched) == 6 and refreshed.fetched_at >= first.fetched_at
+
+
 def test_service_returns_three_panels(db_session) -> None:
     _seed(db_session)
     fake = _FakeClient()

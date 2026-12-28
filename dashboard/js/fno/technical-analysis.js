@@ -61,21 +61,27 @@ function _showMessage(text) {
   destroyTaCharts(_PREFIX);
 }
 
-async function _loadData() {
+function _showFetched(iso) {
+  const at = iso ? new Date(iso).toLocaleTimeString('en-GB') : '—';
+  setEl('fta-last-fetched', `Last fetched: ${at}`);
+}
+
+async function _loadData(refresh = false) {
   const request = ++_request;
   const inst = _getInstrument();
   setEl('fta-commentary-title', '');
+  _showFetched(null);
   _showMessage('Loading…');
 
   let data;
   try {
-    data = await api(`/api/v1/experience/fno/technical-analysis?instrument=${encodeURIComponent(inst)}`);
+    data = await api(`/api/v1/experience/fno/technical-analysis?instrument=${encodeURIComponent(inst)}${refresh ? '&refresh=true' : ''}`);
   } catch (e) {
     if (request !== _request) return;
     if (e.status === 404 && inst !== _DEFAULT) {   // stale saved instrument
       localStorage.setItem(_STORE, _DEFAULT);
       _markInstrument(_DEFAULT);
-      return _loadData();
+      return _loadData(refresh);
     }
     _showMessage(e.message || '—');
     return;
@@ -84,6 +90,7 @@ async function _loadData() {
   if (!data.available) { _showMessage(data.message || '—'); return; }
 
   _data = data;
+  _showFetched(data.fetched_at);
   setEl('fta-commentary-title', `${t('ta.commentary_header')}${data.instrument}`);
   const el = document.getElementById('fta-commentary');
   if (!el) return;
@@ -106,4 +113,8 @@ export function ftaSelectInstrument(id) {
   localStorage.setItem(_STORE, id);
   _markInstrument(id);
   _loadData();
+}
+
+export function ftaRefresh() {
+  _loadData(true);
 }

@@ -42,7 +42,7 @@ _DEFAULT_MESSAGES = {
 }
 
 _token_cache: dict[str, tuple[date, int]] = {}
-_candle_cache: dict[tuple[int, str], tuple[float, list[Any]]] = {}
+_candle_cache: dict[tuple[int, str], tuple[float, datetime, list[Any]]] = {}  # (age, fetched at, candles)
 
 
 def reset_caches() -> None:
@@ -78,8 +78,11 @@ class IntradayTechnicalService:
         self._instruments = InstrumentRepository(db)
         self._client_factory = client_factory
 
-    def analyse(self, instrument: str) -> Optional[IntradayTechnicalResponse]:
-        """Panels for one instrument, or ``None`` when it is not an available Indian instrument."""
+    def analyse(self, instrument: str, refresh: bool = False) -> Optional[IntradayTechnicalResponse]:
+        """Panels for one instrument, or ``None`` when it is not an available Indian instrument.
+
+        ``refresh`` skips the candle cache, so Zerodha is asked again.
+        """
         inst_id = instrument.upper()
         record = next(
             (i for i in self._instruments.read_all()
@@ -96,12 +99,12 @@ class IntradayTechnicalService:
                 raise _Unavailable(REASON_NOT_CONFIGURED)
             today = datetime.now(IST).date()
             token = self._token(client, kite_symbol(inst_id, record.yf_ticker), today)
-            timeframes = self._timeframes(client, token, today)
+            timeframes = self._timeframes(client, token, today, refresh)
         except _Unavailable as exc:
             return IntradayTechnicalResponse(
                 instrument=inst_id, available=False, reason=exc.reason, message=exc.message)
         return IntradayTechnicalResponse(
-            instrument=inst_id, available=True, fetched_at=datetime.now(IST), timeframes=timeframes)
+            instrument=inst_id, available=True, fetched_at=_fetched_at(token), timeframes=timeframes)
 
     def _token(self, client: Any, symbol: str, today: date) -> int:
         cached = _token_cache.get(symbol)
@@ -117,25 +120,28 @@ class IntradayTechnicalService:
         _token_cache[symbol] = (today, token)
         return token
 
-    def _candles(self, client: Any, token: int, interval: str, today: date) -> list[Any]:
+    def _candles(self, client: Any, token: int, interval: str, today: date,
+                 refresh: bool) -> list[Any]:
         cached = _candle_cache.get((token, interval))
-        if cached is not None and time.monotonic() - cached[0] < CANDLE_CACHE_SECONDS:
-            return cached[1]
+        if not refresh and cached is not None and time.monotonic() - cached[0] < CANDLE_CACHE_SECONDS:
+            return cached[2]
         result = client.historical_intraday_candles(
             token, interval, today - timedelta(days=HISTORY_DAYS[interval]), today)
         if not result.ok:
+            _candle_cache.pop((token, interval), None)
             raise _Unavailable(result.reason, result.message)
         candles = result.data or []
-        _candle_cache[(token, interval)] = (time.monotonic(), candles)
+        _candle_cache[(token, interval)] = (time.monotonic(), datetime.now(IST), candles)
         return candles
 
-    def _timeframes(self, client: Any, token: int, today: date) -> list[IntradayTimeframe]:
+    def _timeframes(self, client: Any, token: int, today: date,
+                    refresh: bool) -> list[IntradayTimeframe]:
         """One panel per interval. A failed interval is an empty panel; all failed is unavailable."""
         panels: list[IntradayTimeframe] = []
         failures: list[_Unavailable] = []
         for interval in INTRADAY_INTERVALS:   # sequential: Kite rate limit
             try:
-                panels.append(_panel(interval, self._candles(client, token, interval, today)))
+                panels.append(_panel(interval, self._candles(client, token, interval, today, refresh)))
                 continue
             except _Unavailable as exc:
                 failures.append(exc)
@@ -147,6 +153,12 @@ class IntradayTechnicalService:
         if len(failures) == len(INTRADAY_INTERVALS):
             raise failures[0]
         return panels
+
+
+def _fetched_at(token: int) -> datetime:
+    """When the oldest candles in the response were read from Zerodha."""
+    times = [_candle_cache[(token, i)][1] for i in INTRADAY_INTERVALS if (token, i) in _candle_cache]
+    return min(times, default=datetime.now(IST))
 
 
 def _panel(interval: str, candles: list[Any]) -> IntradayTimeframe:

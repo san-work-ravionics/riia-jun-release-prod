@@ -27,10 +27,11 @@ def _get_service(db: Session = Depends(get_db)) -> IntradayTechnicalService:
 @router.get("/technical-analysis", response_model=IntradayTechnicalResponse)
 def technical_analysis(
     instrument: str = Query("NIFTY"),
+    refresh: bool = Query(False),
     user=Depends(get_current_user),
     svc: IntradayTechnicalService = Depends(_get_service),
 ) -> IntradayTechnicalResponse:
-    result = svc.analyse(instrument)
+    result = svc.analyse(instrument, refresh)
     if result is None:
         raise HTTPException(status_code=404, detail="Unknown instrument.")
     return result

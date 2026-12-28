@@ -95,7 +95,7 @@ import { initI18n, setLanguage, applyTranslations } from '../shared/i18n.js';
 import { loadPortfolioHedge, phSetCoverage, phSetDuration, phToggleHedge, phPickStrategy, phSetScenarioTab } from './portfolio-hedge.js';
 import { haSkipToVerdict } from './hedge-reasoning.js';
 import { loadStudy } from './study.js';
-import { loadFnoTechnical, ftaSelectInstrument } from './technical-analysis.js';
+import { loadFnoTechnical, ftaSelectInstrument, ftaRefresh } from './technical-analysis.js';
 import { loadStoplossPage, updateStoploss } from './stoploss-page.js';
 import { loadRrSetup, loadRrProgress, rrsSetPeriod, rrsSetProgPeriod, rrsSelectTrade,
   rrsSave, rrsDeleteTrade } from './risk-reward.js';
@@ -254,6 +254,7 @@ window.taUpDelete = taUpDelete;
 // F62 — intraday Technical Analysis page
 _sectionLoaders['technical-analysis'] = loadFnoTechnical;
 window.ftaSelectInstrument = ftaSelectInstrument;
+window.ftaRefresh = ftaRefresh;
 
 // My Portfolio CTA — navigates to the Hedge Workflow (Exposure step) from Overview.
 // Was "navItem = ...[data-section=...]" (stale selector — nav markup uses
