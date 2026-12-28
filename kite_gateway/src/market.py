@@ -179,7 +179,7 @@ def gateway_historical_day(
 
 @market_router.get("/historical/intraday")
 def gateway_historical_intraday(
-    interval: Literal["5minute", "15minute", "60minute"] = Query(description="Candle interval"),
+    interval: Literal["5minute", "15minute", "30minute", "60minute"] = Query(description="Candle interval"),
     instrument_token: int = Query(description="Kite instrument token (integer)"),
     from_date: date = Query(description="Start date inclusive, YYYY-MM-DD"),
     to_date: date = Query(description="End date inclusive, YYYY-MM-DD"),

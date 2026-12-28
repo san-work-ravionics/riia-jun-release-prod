@@ -47,7 +47,7 @@ class IntradayRow(BaseModel):
 
 
 class IntradayTimeframe(BaseModel):
-    interval: Literal["5minute", "15minute", "60minute"]
+    interval: Literal["5minute", "15minute", "30minute", "60minute"]
     commentary: str
     signal_summary: List[SignalSummaryItem]
     rows: List[IntradayRow]

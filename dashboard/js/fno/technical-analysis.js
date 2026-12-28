@@ -1,4 +1,4 @@
-// ── FnO Technical Analysis — intraday (5 / 15 / 60 minute) ──
+// ── FnO Technical Analysis — intraday (5 / 15 / 30 / 60 minute) ──
 import { t } from '../shared/i18n.js';
 import { api } from './api.js';
 import { setEl } from '../shared/utils.js';
@@ -8,6 +8,7 @@ import { renderGeoPanels, markGeoInstrument } from '../shared/geo-panels.js';
 const _SCREENS = [
   { timeframe: '5minute',  title: 'ta.screen_5m' },
   { timeframe: '15minute', title: 'ta.screen_15m' },
+  { timeframe: '30minute', title: 'ta.screen_30m' },
   { timeframe: '60minute', title: 'ta.screen_60m' },
 ];
 const _STORE = 'fnoTaInstrument';   // own key: never the RITA or server active instrument

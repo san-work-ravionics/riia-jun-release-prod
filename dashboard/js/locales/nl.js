@@ -231,6 +231,7 @@ export default {
   'ta.screen_ripple': 'Rimpel — Dagelijks',
   'ta.screen_5m': '5 minuten',
   'ta.screen_15m': '15 minuten',
+  'ta.screen_30m': '30 minuten',
   'ta.screen_60m': '60 minuten',
   'ta.label_close': 'Slotkoers',
   'ta.label_volume': 'Volume',

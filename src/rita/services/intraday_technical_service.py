@@ -1,4 +1,4 @@
-"""F62 — intraday (5 / 15 / 60 minute) Technical Analysis from Zerodha candles.
+"""F62 — intraday (5 / 15 / 30 / 60 minute) Technical Analysis from Zerodha candles.
 
 Read-only: candles come from the kite_gateway service, indicators and commentary from
 ``rita.core.technical_indicators`` (the same calculations as the daily RITA page). Nothing is
@@ -31,7 +31,7 @@ from rita.services.kite_market_data import _NFO_NAME_ALIAS
 log = structlog.get_logger()
 
 # Calendar days of history requested per interval (enough to warm up the indicators).
-HISTORY_DAYS = {"5minute": 12, "15minute": 18, "60minute": 30}
+HISTORY_DAYS = {"5minute": 12, "15minute": 18, "30minute": 24, "60minute": 30}
 DAYS_SHOWN = 5  # trading days returned per panel
 CANDLE_CACHE_SECONDS = 60.0
 REASON_UNKNOWN_SYMBOL = "unknown_symbol"

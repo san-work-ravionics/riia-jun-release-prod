@@ -246,6 +246,7 @@ export default {
   'ta.screen_ripple': 'Ripple — Daily',
   'ta.screen_5m': '5-minute',
   'ta.screen_15m': '15-minute',
+  'ta.screen_30m': '30-minute',
   'ta.screen_60m': '60-minute',
   'ta.label_close': 'Close',
   'ta.label_volume': 'Volume',

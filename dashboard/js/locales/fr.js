@@ -231,6 +231,7 @@ export default {
   'ta.screen_ripple': 'Ondulation — Quotidien',
   'ta.screen_5m': '5 minutes',
   'ta.screen_15m': '15 minutes',
+  'ta.screen_30m': '30 minutes',
   'ta.screen_60m': '60 minutes',
   'ta.label_close': 'Clôture',
   'ta.label_volume': 'Volume',

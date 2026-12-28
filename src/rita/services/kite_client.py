@@ -90,9 +90,9 @@ _ALLOWED_GET_PATHS = frozenset({
 })
 _SESSION_TOKEN_PATH = "/session/token"   # the ONLY POST
 # F46 P4 — historical candles: validated by regex instead of the allow-list.
-_PATH_HISTORICAL_RE = re.compile(r"^/instruments/historical/\d+/(day|5minute|15minute|60minute)$")
+_PATH_HISTORICAL_RE = re.compile(r"^/instruments/historical/\d+/(day|5minute|15minute|30minute|60minute)$")
 # F62 — intraday intervals offered by historical_intraday_candles.
-INTRADAY_INTERVALS = ("5minute", "15minute", "60minute")
+INTRADAY_INTERVALS = ("5minute", "15minute", "30minute", "60minute")
 # 403 (not a TokenException) message per path; other paths keep _PLAN_MESSAGE.
 _PLAN_MESSAGES = {
     _PATH_ORDERS: _ORDER_HISTORY_PLAN_MESSAGE,

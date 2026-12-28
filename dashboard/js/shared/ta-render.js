@@ -28,7 +28,7 @@ export function markTaPanel(el, selected) {
 /** screens: [{ timeframe, title }]; results[i]: { commentary } or null. */
 export function renderTaPanels(el, screens, results, selected, onSelect) {
   el.innerHTML = `
-    <div class="card-row-3" style="margin:0">${screens.map((s, i) => _panelHtml(s, results[i])).join('')}</div>
+    <div class="card-row-3" style="margin:0;grid-template-columns:repeat(${screens.length},1fr)">${screens.map((s, i) => _panelHtml(s, results[i])).join('')}</div>
   `;
   el.querySelectorAll('[data-timeframe]').forEach(panel => {
     panel.onclick = () => onSelect(panel.dataset.timeframe);

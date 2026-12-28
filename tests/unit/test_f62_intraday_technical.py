@@ -144,7 +144,7 @@ def _analyse(db, fake, instrument="NIFTY"):
     return service.IntradayTechnicalService(db, lambda: fake).analyse(instrument)
 
 
-@pytest.mark.parametrize("interval", ["5minute", "15minute", "60minute"])
+@pytest.mark.parametrize("interval", ["5minute", "15minute", "30minute", "60minute"])
 def test_kite_client_intraday_request(tmp_path, interval) -> None:
     rec = Recorder(lambda req: httpx.Response(
         200, json={"status": "success", "data": {"candles": _candles(2)}}))
@@ -230,9 +230,9 @@ def test_refresh_skips_the_candle_cache(db_session) -> None:
     fake = _FakeClient()
     first = _analyse(db_session, fake)
     cached = _analyse(db_session, fake)
-    assert cached.fetched_at == first.fetched_at and len(fake.fetched) == 3
+    assert cached.fetched_at == first.fetched_at and len(fake.fetched) == 4
     refreshed = service.IntradayTechnicalService(db_session, lambda: fake).analyse("NIFTY", refresh=True)
-    assert len(fake.fetched) == 6 and refreshed.fetched_at >= first.fetched_at
+    assert len(fake.fetched) == 8 and refreshed.fetched_at >= first.fetched_at
 
 
 def test_service_returns_three_panels(db_session) -> None:
@@ -240,8 +240,9 @@ def test_service_returns_three_panels(db_session) -> None:
     fake = _FakeClient()
     result = _analyse(db_session, fake, "nifty")
     assert result.available and result.reason is None and result.fetched_at is not None
-    assert [p.interval for p in result.timeframes] == ["5minute", "15minute", "60minute"]
-    assert fake.fetched == [(256265, "5minute", 12), (256265, "15minute", 18), (256265, "60minute", 30)]
+    assert [p.interval for p in result.timeframes] == ["5minute", "15minute", "30minute", "60minute"]
+    assert fake.fetched == [(256265, "5minute", 12), (256265, "15minute", 18),
+                             (256265, "30minute", 24), (256265, "60minute", 30)]
     panel = result.timeframes[0]
     assert len({r.date[:10] for r in panel.rows}) == service.DAYS_SHOWN
     assert panel.rows[-1].Volume == 0
@@ -250,7 +251,7 @@ def test_service_returns_three_panels(db_session) -> None:
     assert "Normal range" not in panel.commentary and "Compressed" not in panel.commentary
     # Token and candles are cached.
     _analyse(db_session, fake)
-    assert len(fake.quoted) == 1 and len(fake.fetched) == 3
+    assert len(fake.quoted) == 1 and len(fake.fetched) == 4
 
 
 @pytest.mark.parametrize("reason", ["not_configured", "not_logged_in", "token_expired",
@@ -281,7 +282,7 @@ def test_service_one_failed_interval_keeps_the_others(db_session) -> None:
     result = _analyse(db_session, fake)
     assert result.available
     assert [p.commentary for p in result.timeframes[:2]] == ["No data available."] * 2
-    assert len(result.timeframes[2].rows) == 3 and result.timeframes[2].rows[0].rsi_14 is None
+    assert len(result.timeframes[-1].rows) == 3 and result.timeframes[-1].rows[0].rsi_14 is None
 
 
 def test_service_all_intervals_failed_shows_the_kite_message(db_session) -> None:
@@ -311,7 +312,7 @@ def test_endpoint(db_session) -> None:
     finally:
         app.dependency_overrides.pop(get_current_user, None)
         app.dependency_overrides.pop(get_db, None)
-    assert body["available"] is True and len(body["timeframes"]) == 3
+    assert body["available"] is True and len(body["timeframes"]) == 4
     assert set(body["timeframes"][0]["rows"][0]) == set(_bars_row_keys())
 
 

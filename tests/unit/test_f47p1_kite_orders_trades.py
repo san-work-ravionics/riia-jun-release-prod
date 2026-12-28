@@ -129,7 +129,7 @@ def test_path_historical_re_matches_valid_path() -> None:
     from rita.services.kite_client import _PATH_HISTORICAL_RE
     assert _PATH_HISTORICAL_RE.match("/instruments/historical/256265/day")
     assert _PATH_HISTORICAL_RE.match("/instruments/historical/738561/day")
-    for interval in ("5minute", "15minute", "60minute"):   # F62
+    for interval in ("5minute", "15minute", "30minute", "60minute"):   # F62
         assert _PATH_HISTORICAL_RE.match(f"/instruments/historical/256265/{interval}")
 
 
