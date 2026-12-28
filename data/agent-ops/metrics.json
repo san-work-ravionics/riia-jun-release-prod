@@ -1,42 +1,42 @@
 {
-  "generated_at": "2026-12-26T17:03:22",
-  "total_runs": 140,
+  "generated_at": "2026-12-28T10:01:26",
+  "total_runs": 142,
   "status_counts": {
-    "pass": 97,
+    "pass": 99,
     "pass_with_warnings": 40,
     "fail": 1,
     "unknown": 2
   },
   "app_counts": {
-    "rita": 31,
+    "rita": 32,
     "invest-game": 40,
     "ops": 23,
     "ds": 5,
     "backend + ops + rita": 1,
-    "fno": 34,
+    "fno": 35,
     "ds+investor-flow": 1,
     "rl": 2,
     "core": 3
   },
-  "total_estimated_tokens": 18289093,
+  "total_estimated_tokens": 18824093,
   "total_actual_tokens": 19547026,
-  "total_duration_minutes": 8727.2,
-  "avg_duration_minutes": 62.3,
+  "total_duration_minutes": 8912.2,
+  "avg_duration_minutes": 62.8,
   "per_agent": {
     "pm": {
-      "runs": 106,
+      "runs": 107,
       "avg_adherence": 1.0,
-      "total_estimated_tokens": 1613946,
-      "total_actual_tokens": 1265435,
-      "token_overrun_ratio": 0.78,
+      "total_estimated_tokens": 1648946,
+      "total_actual_tokens": 1311852,
+      "token_overrun_ratio": 0.8,
       "top_failure_modes": {}
     },
     "architect": {
-      "runs": 107,
+      "runs": 108,
       "avg_adherence": 0.996,
-      "total_estimated_tokens": 1527400,
-      "total_actual_tokens": 1598071,
-      "token_overrun_ratio": 1.05,
+      "total_estimated_tokens": 1557400,
+      "total_actual_tokens": 1749464,
+      "token_overrun_ratio": 1.12,
       "top_failure_modes": {
         "FC-MISSING-DELIVERABLE": 1,
         "design 1 rule-based (rejected by user: 'Its a model based approach not a rule based approach')": 1,
@@ -46,11 +46,11 @@
       }
     },
     "engineer": {
-      "runs": 135,
+      "runs": 137,
       "avg_adherence": 0.972,
-      "total_estimated_tokens": 5966320,
-      "total_actual_tokens": 5192454,
-      "token_overrun_ratio": 0.87,
+      "total_estimated_tokens": 6206320,
+      "total_actual_tokens": 5456138,
+      "token_overrun_ratio": 0.88,
       "top_failure_modes": {
         "FC-001": 6,
         "FC-PARTIAL-IMPL": 2,
@@ -60,22 +60,22 @@
       }
     },
     "qa": {
-      "runs": 104,
-      "avg_adherence": 0.986,
-      "total_estimated_tokens": 3457112,
+      "runs": 105,
+      "avg_adherence": 0.983,
+      "total_estimated_tokens": 3532112,
       "total_actual_tokens": 3393762,
-      "token_overrun_ratio": 0.98,
+      "token_overrun_ratio": 0.96,
       "top_failure_modes": {
         "FC-004": 3,
         "No unit tests \u2014 no RITA backend code to test (external middleware)": 1
       }
     },
     "techwriter": {
-      "runs": 103,
+      "runs": 104,
       "avg_adherence": 0.955,
-      "total_estimated_tokens": 2312515,
+      "total_estimated_tokens": 2367515,
       "total_actual_tokens": 2201333,
-      "token_overrun_ratio": 0.95,
+      "token_overrun_ratio": 0.93,
       "top_failure_modes": {
         "FC-001": 2,
         "FC-005": 2,
@@ -84,22 +84,22 @@
       }
     },
     "design_reviewer": {
-      "runs": 40,
+      "runs": 41,
       "avg_adherence": 1.0,
-      "total_estimated_tokens": 1067000,
-      "total_actual_tokens": 1088006,
-      "token_overrun_ratio": 1.02,
+      "total_estimated_tokens": 1097000,
+      "total_actual_tokens": 1134647,
+      "token_overrun_ratio": 1.03,
       "top_failure_modes": {
         "DR-001": 1,
         "DR-004-frozen-repo-paths-pass1": 1
       }
     },
     "code_reviewer": {
-      "runs": 37,
-      "avg_adherence": 0.977,
-      "total_estimated_tokens": 2143000,
-      "total_actual_tokens": 2543007,
-      "token_overrun_ratio": 1.19,
+      "runs": 38,
+      "avg_adherence": 0.978,
+      "total_estimated_tokens": 2213000,
+      "total_actual_tokens": 2675491,
+      "token_overrun_ratio": 1.21,
       "top_failure_modes": {
         "CR-001": 2,
         "n_shares field missing from response schema (advisory, non-blocking)": 1,
@@ -122,191 +122,24 @@
   ],
   "skill_version_history": [
     {
-      "skill_file": ".claude/commands/aws-production-deploy.md",
-      "aliases": [
-        "aws-production-deploy"
+      "skill_file": ".claude/commands/enhance.md",
+      "last_updated": "20260711",
+      "improvement_applied": "TOKEN-FORECAST-RECALIBRATE + TECHWRITER-BRANCH-NOTED",
+      "changes": [
+        "design_reviewer token_estimate: 8000 \u2192 30000 (actual avg ~34k across 3 runs)",
+        "code_reviewer token_estimate: 12000 \u2192 60000 (actual avg ~68k across 3 runs)",
+        "TechWriter prompt: added explicit branch_noted instruction to prevent adherence miss"
       ],
-      "last_updated": "20261225",
-      "recent_commits": [
-        {
-          "hash": "a42e708",
-          "message": "feat(deploy): export skill file history from committed git into the release"
-        },
-        {
-          "hash": "ff7e740",
-          "message": "chore(deploy): check the Actions run every 3 minutes; fix and redeploy without asking"
-        },
-        {
-          "hash": "b15f05f",
-          "message": "docs(ops): end of day 2026-12-06 \u2014 v2.0.38 deployed, deploy skill improved"
-        }
-      ],
-      "improvement_applied": null,
       "before_first_pass_rate": null,
       "after_first_pass_rate": null
     },
     {
       "skill_file": ".claude/commands/enhance.md",
-      "aliases": [],
-      "last_updated": "20261107",
-      "recent_commits": [
-        {
-          "hash": "4eece1a",
-          "message": "docs(F43): P5 /enhance run \u2014 Jarvis skill, task brief, spec updates; Code Review pending"
-        },
-        {
-          "hash": "99c0bb2",
-          "message": "feat(agent-ops): sync run logs + metrics to aug-release deploy folder"
-        },
-        {
-          "hash": "5a37658",
-          "message": "chore(ops): F35 Phases 2-4 \u2014 token recalibration, stale brief cleanup, failure drift alerts"
-        }
+      "last_updated": "20261227",
+      "improvement_applied": "REVIEWER-ADHERENCE-SCORING",
+      "changes": [
+        "design_reviewer and code_reviewer adherence_score now counts checklist items checked, not items passed"
       ],
-      "improvement_applied": "TOKEN-FORECAST-RECALIBRATE + TECHWRITER-BRANCH-NOTED",
-      "before_first_pass_rate": null,
-      "after_first_pass_rate": null
-    },
-    {
-      "skill_file": "project-office/features/invest-game/Invest_Gamification_Requirements.md",
-      "aliases": [],
-      "last_updated": null,
-      "recent_commits": [],
-      "improvement_applied": null,
-      "before_first_pass_rate": null,
-      "after_first_pass_rate": null
-    },
-    {
-      "skill_file": "project-office/skills/skill-add-core-feature.md",
-      "aliases": [],
-      "last_updated": "20261028",
-      "recent_commits": [
-        {
-          "hash": "093d361",
-          "message": "docs(f44): P3 reviews done \u2014 Code Review CONDITIONAL (0 blocking), QA 52 tests, specs + Confluence"
-        },
-        {
-          "hash": "2b88195",
-          "message": "Initial commit \u2014 RITA project management repo"
-        }
-      ],
-      "improvement_applied": null,
-      "before_first_pass_rate": null,
-      "after_first_pass_rate": null
-    },
-    {
-      "skill_file": "project-office/skills/skill-add-ds-feature.md",
-      "aliases": [],
-      "last_updated": "20260706",
-      "recent_commits": [
-        {
-          "hash": "2b88195",
-          "message": "Initial commit \u2014 RITA project management repo"
-        }
-      ],
-      "improvement_applied": null,
-      "before_first_pass_rate": null,
-      "after_first_pass_rate": null
-    },
-    {
-      "skill_file": "project-office/skills/skill-add-fno-feature.md",
-      "aliases": [],
-      "last_updated": "20261129",
-      "recent_commits": [
-        {
-          "hash": "d57f70d",
-          "message": "docs(f46,f47): F47 P1+P2, F46 P3 built and pushed as v2.0.15; status, specs, briefs, reviews, deploy log"
-        },
-        {
-          "hash": "7da8727",
-          "message": "docs(f46): closed legs per group, Save Snapshot removed; F47 behaviour advice recorded"
-        },
-        {
-          "hash": "d578bf7",
-          "message": "docs(f46): Phase 2 built and user-verified; status, as-built and pending steps"
-        }
-      ],
-      "improvement_applied": null,
-      "before_first_pass_rate": null,
-      "after_first_pass_rate": null
-    },
-    {
-      "skill_file": "project-office/skills/skill-add-ops-feature.md",
-      "aliases": [],
-      "last_updated": "20261026",
-      "recent_commits": [
-        {
-          "hash": "00f91be",
-          "message": "docs(f44): P2 complete \u2014 TechWriter specs + Confluence v75, PLAN_STATUS, run log 20261025-1801"
-        },
-        {
-          "hash": "8661954",
-          "message": "docs(f44): P1 complete \u2014 QA PASS, TechWriter specs + Confluence v73, run log 20261025-1150"
-        },
-        {
-          "hash": "2b88195",
-          "message": "Initial commit \u2014 RITA project management repo"
-        }
-      ],
-      "improvement_applied": null,
-      "before_first_pass_rate": null,
-      "after_first_pass_rate": null
-    },
-    {
-      "skill_file": "project-office/skills/skill-add-rita-feature.md",
-      "aliases": [
-        "project-office/skills/add-rita-feature.md"
-      ],
-      "last_updated": "20261026",
-      "recent_commits": [
-        {
-          "hash": "8e612c7",
-          "message": "docs(f44): P2 multi-currency specs \u2014 user_portfolios currency/location, FX rows + /rita/fx, MCP market.fx_rate, JS currency helpers"
-        },
-        {
-          "hash": "8661954",
-          "message": "docs(f44): P1 complete \u2014 QA PASS, TechWriter specs + Confluence v73, run log 20261025-1150"
-        },
-        {
-          "hash": "2b88195",
-          "message": "Initial commit \u2014 RITA project management repo"
-        }
-      ],
-      "improvement_applied": null,
-      "before_first_pass_rate": null,
-      "after_first_pass_rate": null
-    },
-    {
-      "skill_file": "project-office/skills/skill-fix-js-bug.md",
-      "aliases": [],
-      "last_updated": "20261026",
-      "recent_commits": [
-        {
-          "hash": "00f91be",
-          "message": "docs(f44): P2 complete \u2014 TechWriter specs + Confluence v75, PLAN_STATUS, run log 20261025-1801"
-        },
-        {
-          "hash": "2b88195",
-          "message": "Initial commit \u2014 RITA project management repo"
-        }
-      ],
-      "improvement_applied": null,
-      "before_first_pass_rate": null,
-      "after_first_pass_rate": null
-    },
-    {
-      "skill_file": "project-office/skills/skill-ops-engineer.md",
-      "aliases": [
-        "skill-ops-engineer.md"
-      ],
-      "last_updated": "20260706",
-      "recent_commits": [
-        {
-          "hash": "2b88195",
-          "message": "Initial commit \u2014 RITA project management repo"
-        }
-      ],
-      "improvement_applied": null,
       "before_first_pass_rate": null,
       "after_first_pass_rate": null
     }
