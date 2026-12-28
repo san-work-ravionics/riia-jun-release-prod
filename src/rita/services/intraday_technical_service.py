@@ -19,7 +19,11 @@ from rita.core.geography import country_to_region
 from rita.core.technical_indicators import build_technical_commentary, compute_indicator_rows
 from rita.repositories.instrument import InstrumentRepository
 from rita.repositories.kite_session_file import IST
-from rita.schemas.technical import IntradayTechnicalResponse, IntradayTimeframe
+from rita.schemas.technical import (
+    IntradayPricesResponse,
+    IntradayTechnicalResponse,
+    IntradayTimeframe,
+)
 from rita.services.data_refresh import YF_TICKER_MAP
 from rita.services.kite_client import INTRADAY_INTERVALS, REASON_KITE_ERROR, REASON_NOT_CONFIGURED
 from rita.services.kite_market_data import _NFO_NAME_ALIAS
@@ -105,6 +109,28 @@ class IntradayTechnicalService:
                 instrument=inst_id, available=False, reason=exc.reason, message=exc.message)
         return IntradayTechnicalResponse(
             instrument=inst_id, available=True, fetched_at=_fetched_at(token), timeframes=timeframes)
+
+    def live_prices(self) -> IntradayPricesResponse:
+        """Last traded price of every available Indian instrument, in one Kite /quote call."""
+        symbols = {
+            i.instrument_id.upper(): kite_symbol(i.instrument_id.upper(), i.yf_ticker)
+            for i in self._instruments.read_all()
+            if i.is_available and country_to_region(i.country_code) == "India"
+        }
+        try:
+            client = self._client_factory()
+        except RuntimeError:
+            return IntradayPricesResponse(prices={}, reason=REASON_NOT_CONFIGURED)
+        result = client.quote(list(symbols.values()))
+        if not result.ok or not isinstance(result.data, dict):
+            return IntradayPricesResponse(prices={}, reason=result.reason or REASON_KITE_ERROR)
+        prices = {}
+        for inst_id, symbol in symbols.items():
+            quote = result.data.get(symbol)
+            price = quote.get("last_price") if isinstance(quote, dict) else None
+            if isinstance(price, (int, float)):
+                prices[inst_id] = float(price)
+        return IntradayPricesResponse(prices=prices)
 
     def _token(self, client: Any, symbol: str, today: date) -> int:
         cached = _token_cache.get(symbol)

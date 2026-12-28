@@ -61,6 +61,21 @@ function _showMessage(text) {
   destroyTaCharts(_PREFIX);
 }
 
+// Tiles show the live Zerodha price, never the saved daily close; "—" without a quote.
+async function _loadPrices() {
+  let prices = {};
+  try {
+    prices = (await api('/api/v1/experience/fno/technical-analysis/prices'))?.prices || {};
+  } catch (e) {
+    prices = {};
+  }
+  document.querySelectorAll('#fta-geo-panels [data-id]').forEach(tile => {
+    const price = prices[tile.dataset.id];
+    const value = tile.querySelector('.kpi-value');
+    if (value) value.textContent = price != null ? price.toFixed(2) : '—';
+  });
+}
+
 function _showFetched(iso) {
   const at = iso ? new Date(iso).toLocaleTimeString('en-GB') : '—';
   setEl('fta-last-fetched', `Last fetched: ${at}`);
@@ -104,7 +119,7 @@ export async function loadFnoTechnical() {
     renderGeoPanels({
       containerId: 'fta-geo-panels', activeId: _getInstrument(),
       onSelect: 'ftaSelectInstrument', region: 'India',
-    }).then(() => _markInstrument(_getInstrument())),
+    }).then(() => { _markInstrument(_getInstrument()); return _loadPrices(); }),
     _loadData(),
   ]);
 }
@@ -116,5 +131,6 @@ export function ftaSelectInstrument(id) {
 }
 
 export function ftaRefresh() {
+  _loadPrices();
   _loadData(true);
 }

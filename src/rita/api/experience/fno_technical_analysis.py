@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from rita.auth import get_current_user
 from rita.database import get_db
-from rita.schemas.technical import IntradayTechnicalResponse
+from rita.schemas.technical import IntradayPricesResponse, IntradayTechnicalResponse
 from rita.services.intraday_technical_service import IntradayTechnicalService
 from rita.services.kite_gateway_client import KiteGatewayClient
 
@@ -35,3 +35,11 @@ def technical_analysis(
     if result is None:
         raise HTTPException(status_code=404, detail="Unknown instrument.")
     return result
+
+
+@router.get("/technical-analysis/prices", response_model=IntradayPricesResponse)
+def technical_analysis_prices(
+    user=Depends(get_current_user),
+    svc: IntradayTechnicalService = Depends(_get_service),
+) -> IntradayPricesResponse:
+    return svc.live_prices()

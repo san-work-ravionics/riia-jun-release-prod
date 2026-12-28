@@ -217,6 +217,14 @@ def test_kite_symbol_without_stored_ticker(ticker) -> None:
     assert service.kite_symbol("ATHER", ticker) == "NSE:ATHERENERG"
 
 
+def test_live_prices_are_india_only(db_session) -> None:
+    _seed(db_session)
+    fake = _FakeClient(quote=KiteResult(data={SYMBOL: {"last_price": 25351.2}}))
+    result = service.IntradayTechnicalService(db_session, lambda: fake).live_prices()
+    assert result.prices == {"NIFTY": 25351.2} and result.reason is None
+    assert sorted(fake.quoted[0]) == sorted([SYMBOL, "NSE:SBIN"])
+
+
 def test_refresh_skips_the_candle_cache(db_session) -> None:
     _seed(db_session)
     fake = _FakeClient()

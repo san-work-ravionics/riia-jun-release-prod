@@ -61,3 +61,10 @@ class IntradayTechnicalResponse(BaseModel):
     message: Optional[str] = None
     fetched_at: Optional[datetime] = None
     timeframes: List[IntradayTimeframe] = []
+
+
+class IntradayPricesResponse(BaseModel):
+    """Live Zerodha prices for the instrument tiles; an instrument without a quote is left out."""
+
+    prices: dict[str, float]
+    reason: Optional[str] = None
