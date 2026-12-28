@@ -43,6 +43,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@300;400;500&family=Epilogue:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
@@ -629,6 +630,20 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
 .hw-nav-btn{padding:6px 16px;border:none;border-radius:6px;background:var(--p03);color:#fff;font-family:var(--fm);font-size:12px;font-weight:600;cursor:pointer;}
 .hw-nav-btn:disabled{opacity:.4;cursor:not-allowed;}
 .hw-nav-btn.hw-secondary{background:transparent;color:var(--p03);border:1px solid var(--p03);}
+/* F62 — Technical Analysis (layout of the RITA page). :where() keeps the id out of the
+   specificity so the breakpoints in css/responsive.css still apply. */
+#page-technical-analysis{--t1:var(--text);--run:var(--p02);--run-bg:var(--p02-bg);--mon:var(--p04);--warn:var(--p03);--build:var(--p01);--danger:var(--neg);}
+:where(#page-technical-analysis) .card{padding:18px;margin-bottom:16px;}
+:where(#page-technical-analysis) .card-hdr{padding:0;border-bottom:none;margin-bottom:14px;}
+:where(#page-technical-analysis) .card-row-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:16px;}
+:where(#page-technical-analysis) .chart-wrap{height:auto;min-width:0;background:var(--surface);border:1.5px solid var(--border);border-radius:var(--r);padding:18px;box-shadow:var(--sh);margin-bottom:16px;}
+:where(#page-technical-analysis) .chart-title{font-size:12px;font-weight:600;margin-bottom:14px;color:var(--t2);}
+:where(#page-technical-analysis) .chart-box{position:relative;height:220px;width:100%;}
+:where(#page-technical-analysis) .empty{text-align:center;padding:40px 20px;color:var(--t4);font-size:12px;}
+:where(#page-technical-analysis) .kpi-value.neu{color:var(--run);}
+#page-technical-analysis .geo-kpi{cursor:pointer;border:1.5px solid transparent;border-radius:var(--r);transition:border-color .15s,background .15s;}
+#page-technical-analysis .geo-kpi:hover{border-color:var(--border2);background:var(--surface2);}
+#page-technical-analysis .geo-kpi-active{border-color:var(--run) !important;background:var(--run-bg) !important;}
 </style>
 <link rel="stylesheet" href="css/responsive.css">
 </head>
@@ -724,6 +739,9 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
     </div>
     <div class="nav-item p02" data-page="trade-analysis">
       <span class="nav-icon">📈</span> Trade Analysis
+    </div>
+    <div class="nav-item p02" data-page="technical-analysis">
+      <span class="nav-icon">📊</span> <span data-i18n="nav.technical_analysis">Technical Analysis</span>
     </div>
   </div>
 
@@ -2381,6 +2399,58 @@ td.neg{color:var(--neg);font-family:var(--fm);font-weight:500;}
         <span id="ta-an-sg-counts" class="kpi-sub"></span>
       </div>
       <div id="ta-an-sg-host" class="ta-cq"><div id="ta-an-sg-grid" class="ta-sg-grid"></div></div>
+    </div>
+  </div>
+
+  <!-- ── Technical Analysis (F62) — 5 / 15 / 60 minute candles from Zerodha ── -->
+  <div class="section" id="page-technical-analysis">
+    <div class="page-hdr">
+      <div><div class="page-title" data-i18n="nav.technical_analysis">Technical Analysis</div></div>
+      <div id="fta-commentary-title" style="font-size:11px;font-weight:600;color:var(--t2);text-transform:uppercase;letter-spacing:.5px"></div>
+    </div>
+    <div id="fta-geo-panels"></div>
+    <div id="fta-commentary" style="margin-bottom:16px">Loading commentary…</div>
+    <div style="display:flex;flex-wrap:wrap;gap:14px;margin-bottom:16px">
+      <div class="chart-wrap" style="margin:0;flex:2 1 420px;min-width:0">
+        <div class="chart-title">Price &amp; Volume</div>
+        <div class="chart-box" style="height:150px"><canvas id="chart-fta-pv"></canvas></div>
+      </div>
+      <div class="chart-wrap" style="margin:0;flex:1 1 210px;min-width:0">
+        <div class="chart-title">Heikin Ashi</div>
+        <div class="chart-box" style="height:150px"><canvas id="chart-fta-ha"></canvas></div>
+      </div>
+    </div>
+
+    <!-- ATR% row: Trend Score + EMA + ATR% -->
+    <div class="card-row-3">
+      <div class="chart-wrap" style="margin:0">
+        <div class="chart-title">Trend Score <span style="font-weight:400;color:var(--t3);font-size:11px">— normalized EMA50 slope · −1 bearish → +1 bullish</span></div>
+        <div class="chart-box" style="height:150px"><canvas id="chart-fta-trend"></canvas></div>
+      </div>
+      <div class="chart-wrap" style="margin:0">
+        <div class="chart-title">EMA <span style="font-weight:400;color:var(--t3);font-size:11px">— price · EMA 5 · EMA 13 · EMA 26</span></div>
+        <div class="chart-box" style="height:150px"><canvas id="chart-fta-ema"></canvas></div>
+      </div>
+      <div class="chart-wrap" style="margin:0">
+        <div class="chart-title">ATR% (14) <span style="font-weight:400;color:var(--t3);font-size:11px">— volatility as % of price</span></div>
+        <div class="chart-box" style="height:150px"><canvas id="chart-fta-atr"></canvas></div>
+      </div>
+    </div>
+
+    <!-- RSI-14 row: MACD + Bollinger Bands + RSI-14 -->
+    <div class="card-row-3">
+      <div class="chart-wrap" style="margin:0">
+        <div class="chart-title">MACD <span style="font-weight:400;color:var(--t3);font-size:11px">— line · signal · histogram</span></div>
+        <div class="chart-box" style="height:150px"><canvas id="chart-fta-macd"></canvas></div>
+      </div>
+      <div class="chart-wrap" style="margin:0">
+        <div class="chart-title">Bollinger Bands <span style="font-weight:400;color:var(--t3);font-size:11px">— price · upper · lower</span></div>
+        <div class="chart-box" style="height:150px"><canvas id="chart-fta-bb"></canvas></div>
+      </div>
+      <div class="chart-wrap" style="margin:0">
+        <div class="chart-title">RSI-14 <span style="font-weight:400;color:var(--t3);font-size:11px">— 30 oversold · 70 overbought</span></div>
+        <div class="chart-box" style="height:150px"><canvas id="chart-fta-rsi"></canvas></div>
+      </div>
     </div>
   </div>
 
