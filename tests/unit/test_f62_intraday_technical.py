@@ -102,10 +102,11 @@ def _reset():
     service.reset_caches()
 
 
-def _candles(n: int = 200, volume: int = 0) -> list[list]:
+def _candles(n: int = 600, volume: int = 0) -> list[list]:
+    """``n`` 5-minute candles, 75 per day (8 days by default)."""
     out, start = [], datetime(2026, 12, 1, 9, 15)
     for i in range(n):
-        ts = (start + timedelta(minutes=5 * i)).strftime("%Y-%m-%dT%H:%M:%S") + IST_SUFFIX
+        ts = (start + timedelta(days=i // 75, minutes=5 * (i % 75))).strftime("%Y-%m-%dT%H:%M:%S") + IST_SUFFIX
         c = 24000 + 80 * math.sin(i / 9) + i
         out.append([ts, c - 5, c + 12, c - 14, c, volume])
     return out
@@ -217,10 +218,10 @@ def test_service_returns_three_panels(db_session) -> None:
     result = _analyse(db_session, fake, "nifty")
     assert result.available and result.reason is None and result.fetched_at is not None
     assert [p.interval for p in result.timeframes] == ["5minute", "15minute", "60minute"]
-    assert fake.fetched == [(256265, "5minute", 15), (256265, "15minute", 30), (256265, "60minute", 90)]
+    assert fake.fetched == [(256265, "5minute", 12), (256265, "15minute", 18), (256265, "60minute", 30)]
     panel = result.timeframes[0]
-    assert len(panel.rows) == 90 and panel.rows[-1].Volume == 0
-    assert panel.rows[0].date == "2026-12-01 18:25"
+    assert len({r.date[:10] for r in panel.rows}) == service.DAYS_SHOWN
+    assert panel.rows[-1].Volume == 0
     atr = next(s for s in panel.signal_summary if s.label == "ATR%")
     assert atr.state == "neutral"
     assert "Normal range" not in panel.commentary and "Compressed" not in panel.commentary

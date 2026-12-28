@@ -27,10 +27,9 @@ function _markInstrument(inst) {
   if (panels) markGeoInstrument(panels, inst);
 }
 
-// x-axis: the day of the month where a new day starts (month name on a new month);
-// 5-minute bars also mark each full hour.
-function _xTick(timeframe) {
-  return dates => i => {
+// x-axis: the day of the month where a new day starts (month name on a new month).
+function _xTick(dates) {
+  return i => {
     const date = dates[i];
     if (i === 0 || !date) return undefined;
     const day = date.slice(0, 10);
@@ -38,13 +37,13 @@ function _xTick(timeframe) {
       if (day.slice(0, 7) === dates[i - 1].slice(0, 7)) return String(Number(day.slice(8)));
       return new Date(`${day}T00:00:00`).toLocaleString('en-GB', { month: 'short' });
     }
-    return timeframe === '5minute' && date.endsWith(':00') ? date.slice(11) : undefined;
+    return undefined;
   };
 }
 
 function _renderCharts() {
   const panel = _data?.timeframes?.find(p => p.interval === _timeframe);
-  renderTaCharts(panel?.rows || [], { prefix: _PREFIX, xTick: _xTick(_timeframe), atrDecimals: 2 });
+  renderTaCharts(panel?.rows || [], { prefix: _PREFIX, xTick: _xTick, atrDecimals: 2 });
 }
 
 function _selectTimeframe(timeframe) {

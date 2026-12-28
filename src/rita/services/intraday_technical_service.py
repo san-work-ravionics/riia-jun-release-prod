@@ -26,8 +26,8 @@ from rita.services.kite_market_data import _NFO_NAME_ALIAS
 log = structlog.get_logger()
 
 # Calendar days of history requested per interval (enough to warm up the indicators).
-HISTORY_DAYS = {"5minute": 15, "15minute": 30, "60minute": 90}
-ROWS_PER_PANEL = 90
+HISTORY_DAYS = {"5minute": 12, "15minute": 18, "60minute": 30}
+DAYS_SHOWN = 5  # trading days returned per panel
 CANDLE_CACHE_SECONDS = 60.0
 REASON_UNKNOWN_SYMBOL = "unknown_symbol"
 _NO_DATA = "No data available."
@@ -147,7 +147,7 @@ class IntradayTechnicalService:
 
 
 def _panel(interval: str, candles: list[Any]) -> IntradayTimeframe:
-    """Indicators over the whole fetched history; the last ``ROWS_PER_PANEL`` rows are returned."""
+    """Indicators over the whole fetched history; rows of the last ``DAYS_SHOWN`` trading days are returned."""
     if not candles:
         return IntradayTimeframe(interval=interval, commentary=_NO_DATA, signal_summary=[], rows=[])
     # Kite candle: [ISO datetime (IST), open, high, low, close, volume, ...]
@@ -157,5 +157,6 @@ def _panel(interval: str, candles: list[Any]) -> IntradayTimeframe:
     rows = compute_indicator_rows(dates, open_, high, low, close, volume)
     # The ATR% bands are daily-bar levels, so intraday gets the value without a label.
     commentary, summary = build_technical_commentary(close, high, low, label_atr=False)
+    shown = set(sorted({d[:10] for d in dates})[-DAYS_SHOWN:])
     return IntradayTimeframe(interval=interval, commentary=commentary, signal_summary=summary,
-                             rows=rows[-ROWS_PER_PANEL:])
+                             rows=[r for d, r in zip(dates, rows) if d[:10] in shown])
