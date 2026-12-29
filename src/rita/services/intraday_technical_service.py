@@ -66,7 +66,8 @@ def kite_symbol(instrument_id: str, yf_ticker: Optional[str]) -> str:
     yf_ticker = YF_TICKER_MAP.get(instrument_id) or yf_ticker
     if yf_ticker and yf_ticker.endswith(".NS"):
         return f"NSE:{yf_ticker[:-3]}"
-    return f"NSE:{instrument_id}"
+    # An instrument can be stored under its Yahoo ticker (M&M.NS); Kite rejects the suffix.
+    return f"NSE:{instrument_id.removesuffix('.NS')}"
 
 
 class _Unavailable(Exception):

@@ -319,3 +319,9 @@ def test_endpoint(db_session) -> None:
 def _bars_row_keys() -> list[str]:
     """The row fields of the daily ``/market-signals`` rows: intraday rows must match."""
     return list(json.loads(_GOLDEN.read_text())["db-daily"]["tail"][0])
+
+
+def test_kite_symbol_drops_yahoo_suffix_from_instrument_id():
+    from rita.services.intraday_technical_service import kite_symbol
+
+    assert kite_symbol("M&M.NS", None) == "NSE:M&M"
