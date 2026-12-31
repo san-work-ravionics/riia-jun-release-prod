@@ -125,5 +125,13 @@
   "duration_minutes": 65,
   "branch": "feature/f62-intraday-ta",
   "merge_status": "merged",
-  "merge_commit": "8e273e1"
+  "merge_commit": "8e273e1",
+  "human_score": {
+    "accuracy": 4,
+    "relevance": 4,
+    "csat": 4,
+    "planning_ok": true,
+    "time_saved_hours": 2,
+    "notes": ""
+  }
 }

@@ -226,7 +226,7 @@
   ],
   "commentary": {
    "instrument": "NIFTY",
-   "commentary": "RSI at 83.2 — Overbought. ATR% at 0.96% — Normal range. Trend score 1.00 — Strong uptrend.",
+   "commentary": "RSI at 83.2 \u2014 Overbought. ATR% at 0.96% \u2014 Normal range. Trend score 1.00 \u2014 Strong uptrend. Price in Upper BB.",
    "signal_summary": [
     {
      "label": "RSI-14",
@@ -242,6 +242,11 @@
      "label": "Trend",
      "value": "1.00",
      "state": "up"
+    },
+    {
+     "label": "BB",
+     "value": "In Upper BB",
+     "state": "neutral"
     }
    ]
   }
@@ -473,7 +478,7 @@
   ],
   "commentary": {
    "instrument": "NIFTY",
-   "commentary": "RSI at 54.5 — Neutral. ATR% at 1.61%. Trend score 0.40 — Mild uptrend.",
+   "commentary": "RSI at 54.5 \u2014 Neutral. ATR% at 1.61%. Trend score 0.40 \u2014 Mild uptrend. Price in Upper BB.",
    "signal_summary": [
     {
      "label": "RSI-14",
@@ -489,6 +494,11 @@
      "label": "Trend",
      "value": "0.40",
      "state": "up"
+    },
+    {
+     "label": "BB",
+     "value": "In Upper BB",
+     "state": "neutral"
     }
    ]
   }
@@ -720,7 +730,7 @@
   ],
   "commentary": {
    "instrument": "NIFTY",
-   "commentary": "RSI at 67.8 — Neutral. ATR% at 3.91%. Trend score 1.00 — Strong uptrend.",
+   "commentary": "RSI at 67.8 \u2014 Neutral. ATR% at 3.91%. Trend score 1.00 \u2014 Strong uptrend. Price in Upper BB.",
    "signal_summary": [
     {
      "label": "RSI-14",
@@ -736,6 +746,11 @@
      "label": "Trend",
      "value": "1.00",
      "state": "up"
+    },
+    {
+     "label": "BB",
+     "value": "In Upper BB",
+     "state": "neutral"
     }
    ]
   }
@@ -967,7 +982,7 @@
   ],
   "commentary": {
    "instrument": "NIFTY",
-   "commentary": "RSI at 83.2 — Overbought. ATR% at 0.96% — Normal range. Trend score 1.00 — Strong uptrend.",
+   "commentary": "RSI at 83.2 \u2014 Overbought. ATR% at 0.96% \u2014 Normal range. Trend score 1.00 \u2014 Strong uptrend. Price in Upper BB.",
    "signal_summary": [
     {
      "label": "RSI-14",
@@ -983,6 +998,11 @@
      "label": "Trend",
      "value": "1.00",
      "state": "up"
+    },
+    {
+     "label": "BB",
+     "value": "In Upper BB",
+     "state": "neutral"
     }
    ]
   }
@@ -1214,7 +1234,7 @@
   ],
   "commentary": {
    "instrument": "NIFTY",
-   "commentary": "RSI at 54.5 — Neutral. ATR% at 1.61%. Trend score 0.40 — Mild uptrend.",
+   "commentary": "RSI at 54.5 \u2014 Neutral. ATR% at 1.61%. Trend score 0.40 \u2014 Mild uptrend. Price in Upper BB.",
    "signal_summary": [
     {
      "label": "RSI-14",
@@ -1230,6 +1250,11 @@
      "label": "Trend",
      "value": "0.40",
      "state": "up"
+    },
+    {
+     "label": "BB",
+     "value": "In Upper BB",
+     "state": "neutral"
     }
    ]
   }
@@ -1461,7 +1486,7 @@
   ],
   "commentary": {
    "instrument": "NIFTY",
-   "commentary": "RSI at 67.8 — Neutral. ATR% at 3.91%. Trend score 1.00 — Strong uptrend.",
+   "commentary": "RSI at 67.8 \u2014 Neutral. ATR% at 3.91%. Trend score 1.00 \u2014 Strong uptrend. Price in Upper BB.",
    "signal_summary": [
     {
      "label": "RSI-14",
@@ -1477,6 +1502,11 @@
      "label": "Trend",
      "value": "1.00",
      "state": "up"
+    },
+    {
+     "label": "BB",
+     "value": "In Upper BB",
+     "state": "neutral"
     }
    ]
   }

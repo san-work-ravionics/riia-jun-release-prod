@@ -148,6 +148,13 @@ def build_technical_commentary(
 
     atr_pct = (atr_val / price_val * 100) if (math.isfinite(atr_val) and math.isfinite(price_val) and price_val) else float("nan")
 
+    # Bollinger position, on the same (20, 2σ) bands the chart draws
+    sma20 = close.rolling(20).mean()
+    std20 = close.rolling(20).std()
+    mid = float(sma20.iloc[-1]) if not sma20.empty else float("nan")
+    half = 2 * float(std20.iloc[-1]) if not std20.empty else float("nan")
+    bb_valid = math.isfinite(mid) and math.isfinite(half) and half > 0 and math.isfinite(price_val)
+
     # ── Derive labels ──────────────────────────────────────────────────────────
     rsi_valid  = math.isfinite(rsi_val)
     atr_valid  = math.isfinite(atr_pct)
@@ -171,6 +178,13 @@ def build_technical_commentary(
         parts.append(f"ATR% at {atr_pct:.2f}% — {atr_label}." if label_atr else f"ATR% at {atr_pct:.2f}%.")
     if trend_valid:
         parts.append(f"Trend score {trend_val:.2f} — {trend_label}.")
+    if bb_valid:
+        side = "Upper" if price_val > mid else "Lower"
+        if abs(price_val - mid) > half:
+            bb_label = f"{'Above' if side == 'Upper' else 'Below'} {side} BB"
+        else:
+            bb_label = f"In {side} BB"
+        parts.append(f"Price {bb_label[0].lower()}{bb_label[1:]}.")
     commentary = " ".join(parts) if parts else "Insufficient data for commentary."
 
     # ── Signal summary items ───────────────────────────────────────────────────
@@ -181,5 +195,8 @@ def build_technical_commentary(
         signal_summary.append(dict(label="ATR%", value=f"{atr_pct:.2f}%", state=atr_state))
     if trend_valid:
         signal_summary.append(dict(label="Trend", value=f"{trend_val:.2f}", state=trend_state))
+
+    if bb_valid:
+        signal_summary.append(dict(label="BB", value=bb_label, state="neutral"))
 
     return commentary, signal_summary
